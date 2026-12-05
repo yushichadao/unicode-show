@@ -49,10 +49,11 @@ function loadPlaywright() {
 
 function findFfmpeg() {
   const candidates = [
+    process.env.FFMPEG,
     'C:/Users/yushi/CodeBuddy/ffmpeg/ffmpeg/ffmpeg-master-latest-win64-gpl/bin/ffmpeg.exe',
     'C:/Users/yushi/CodeBuddy/666666/video/ffmpeg.exe',
     'ffmpeg'
-  ];
+  ].filter(Boolean);
   for (const bin of candidates) {
     if (bin === 'ffmpeg') return bin;
     if (fs.existsSync(bin)) return bin;
@@ -61,6 +62,7 @@ function findFfmpeg() {
 }
 
 const FFMPEG = findFfmpeg();
+const FFPROBE = process.env.FFPROBE || FFMPEG.replace(/ffmpeg(\.exe)?$/i, 'ffprobe$1');
 const pad = (n, width) => String(n).padStart(width, '0');
 
 // fs.rmSync is intercepted by the IDE sandbox safe-delete shim and can time out.
@@ -300,7 +302,7 @@ async function startEncode(framesPattern, out, fps, crf, preset) {
 }
 
 function probe(out) {
-  const res = spawnSync(FFMPEG.replace(/ffmpeg(\.exe)?$/i, 'ffprobe$1'), [
+  const res = spawnSync(FFPROBE, [
     '-v', 'error', '-select_streams', 'v:0',
     '-show_entries', 'stream=nb_frames,width,height,r_frame_rate',
     '-show_entries', 'format=duration', '-of', 'json', out

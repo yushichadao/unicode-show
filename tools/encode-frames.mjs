@@ -13,8 +13,8 @@ const OUT = path.resolve(ROOT, String(process.argv[2] || 'build'));
 const FPS = 10;
 const framesRoot = path.join(OUT, 'frames');
 const segDir = path.join(OUT, 'segments');
-const FFMPEG = 'C:/Users/yushi/CodeBuddy/ffmpeg/ffmpeg/ffmpeg-master-latest-win64-gpl/bin/ffmpeg.exe';
-const FFPROBE = path.join(path.dirname(FFMPEG), 'ffprobe.exe');
+const FFMPEG = process.env.FFMPEG || 'ffmpeg';
+const FFPROBE = process.env.FFPROBE || (FFMPEG === 'ffmpeg' ? 'ffprobe' : path.join(path.dirname(FFMPEG), 'ffprobe.exe'));
 const verified = new Set();
 
 function acquireDirLock(dir) {

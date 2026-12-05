@@ -854,6 +854,7 @@
 
   function openSearch() {
     setPlaying(false);
+    closeAbout();
     const cp = currentCodePoint();
     el('query').value = codePointLabel(cp);
     renderSearch(el('query').value);
@@ -864,6 +865,23 @@
 
   function closeSearch() {
     el('searchPanel').classList.remove('open');
+  }
+
+  function openAbout() {
+    setPlaying(false);
+    closeSearch();
+    el('aboutPanel').hidden = false;
+    el('aboutBtn').classList.add('active');
+  }
+
+  function closeAbout() {
+    el('aboutPanel').hidden = true;
+    el('aboutBtn').classList.remove('active');
+  }
+
+  function toggleAbout() {
+    if (el('aboutPanel').hidden) openAbout();
+    else closeAbout();
   }
 
   function toggleJumpMode() {
@@ -1122,6 +1140,8 @@
     el('guidesBtn').onclick = toggleGuides;
     el('searchBtn').onclick = openSearch;
     el('searchClose').onclick = closeSearch;
+    el('aboutBtn').onclick = toggleAbout;
+    el('aboutClose').onclick = closeAbout;
     el('query').onkeydown = (event) => { if (event.key === 'Escape') { closeSearch(); event.preventDefault(); } };
     el('jumpMode').onclick = toggleJumpMode;
     el('jumpBtn').onclick = jumpFromInput;
@@ -1171,7 +1191,8 @@
       else if (event.key === 'Home') showAt(0);
       else if (event.key === 'End') showAt(state.order.length - 1);
       else if (event.key === '/') openSearch();
-      else if (event.key === 'Escape') closeSearch();
+      else if (event.key === '?') toggleAbout();
+      else if (event.key === 'Escape') { closeSearch(); closeAbout(); }
       else if (event.key === 'g' || event.key === 'G') toggleGuides();
       else return;
       event.preventDefault();

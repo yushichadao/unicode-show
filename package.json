@@ -1,0 +1,23 @@
+{
+  "name": "unicode-show",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Unicode 18.0 全码位查看器与逐帧视频生成工具",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "data:build": "python tools/build-unicode-data.py",
+    "data:charts": "python tools/export-codecharts.py",
+    "render:probe": "node tools/capture-unicode.mjs probe",
+    "render:sample": "node tools/capture-unicode.mjs sample",
+    "render:segment": "node tools/capture-unicode.mjs segment --start 0 --count 6000",
+    "render:all": "node tools/capture-unicode.mjs all --batch 6000",
+    "render:concat": "node tools/capture-unicode.mjs concat",
+    "render:supervise": "node tools/supervise-render.mjs --batch 6000 --shards 3"
+  },
+  "devDependencies": {
+    "playwright": ">=1.50.0 <2"
+  }
+}

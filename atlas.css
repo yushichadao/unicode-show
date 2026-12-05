@@ -167,6 +167,25 @@ body.guides-off .canvas::before{display:none}
 .search-panel .item .glyph-cell{font-size:18px;text-align:center}
 .search-panel .item .name{color:var(--fg)}
 .search-panel .item .point{color:var(--muted);text-align:right}
+[hidden]{display:none!important}
+.about-panel{
+  position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:31;
+  width:min(760px,92vw);max-height:min(80vh,680px);overflow:auto;
+  background:var(--panel);border:1px solid var(--line);padding:18px;scrollbar-width:none;
+}
+.about-panel::-webkit-scrollbar{display:none}
+.about-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-bottom:10px;border-bottom:1px solid var(--line);font:9px var(--pixel);color:var(--dim);letter-spacing:.08em}
+.about-head .close{height:26px;padding:0 8px;border:1px solid var(--line);background:transparent;color:var(--fg-soft);font:9px var(--pixel);cursor:pointer}
+.about-head .close:hover{background:var(--accent-soft)}
+.about-body h1{margin:18px 0 8px;font:16px/1.6 var(--pixel);color:var(--fg);letter-spacing:.04em}
+.about-body p{margin:0 0 10px;font:11px/1.9 var(--pixel);color:var(--fg-soft)}
+.about-body .about-note{color:var(--muted)}
+.about-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:16px 0}
+.about-grid div{border:1px solid var(--line);padding:10px;display:grid;gap:6px;min-width:0}
+.about-grid span{font:9px var(--pixel);color:var(--muted);letter-spacing:.08em}
+.about-grid b{font:11px/1.7 var(--pixel);color:var(--fg);font-weight:400;overflow-wrap:anywhere}
+.about-link{display:inline-flex;align-items:center;height:30px;padding:0 10px;border:1px solid var(--accent);color:var(--bg);background:var(--accent);font:10px var(--pixel);text-decoration:none}
+.about-link:hover{background:var(--fg);border-color:var(--fg)}
 @media(max-width:1100px){.ctl-label{display:none}.ctl-row{gap:8px 10px}}
 @media(max-width:900px){.ctl .cats{display:none}.ctl .counter{display:none}}
-@media(max-width:700px){.ctl .sep{display:none}.ctl input[type=range]{width:72px}}
+@media(max-width:700px){.ctl .sep{display:none}.ctl input[type=range]{width:72px}.about-grid{grid-template-columns:1fr}}

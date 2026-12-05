@@ -38,6 +38,7 @@
       <span class="ctl-label">VIEW</span>
       <button id="guidesBtn" class="active" title="TOGGLE GUIDES / G">GUIDES ON</button>
       <button id="searchBtn" title="SEARCH CODE POINT OR NAME / SLASH">SEARCH</button>
+      <button id="aboutBtn" title="PROJECT INFORMATION / QUESTION MARK">ABOUT</button>
       <div class="dataset-menu" id="datasetMenu">
         <button id="setBtn" title="DATASET">ALL CHARACTERS</button>
         <div class="dataset-pop" id="datasetPop">
@@ -79,6 +80,24 @@
   <div class="search-head"><span>SEARCH</span><button class="close" id="searchClose" title="CLOSE / ESC">CLOSE</button></div>
   <input id="query" placeholder="CODE POINT / NAME / CHARACTER" autocomplete="off" spellcheck="false">
   <div class="list" id="results"></div>
+</div>
+
+<div class="about-panel" id="aboutPanel" hidden>
+  <div class="about-head"><span>PROJECT / 项目信息</span><button class="close" id="aboutClose" title="CLOSE / ESC">CLOSE</button></div>
+  <div class="about-body">
+    <h1>UNICODE 18.0 / FULL CODE POINT ATLAS</h1>
+    <p>从 U+0000 到 U+10FFFF，17 个平面，1,114,112 个码位，一帧一个。片头固定 U+0000，片尾落在 U+10FFFF。</p>
+    <div class="about-grid">
+      <div><span>AUTHOR</span><b>Yushichadao</b></div>
+      <div><span>BUILT</span><b>2026-12-03 — 2026-12-05</b></div>
+      <div><span>DATA</span><b>UCD 18.0 / CodeCharts.pdf</b></div>
+      <div><span>OUTPUT</span><b>1920×1080 / 10 fps / 30:57:16.2</b></div>
+      <div><span>BLOCKS</span><b>353 命名区块 + 77 段未分配 / 非字符</b></div>
+      <div><span>FONTS</span><b>Press Start 2P / PDF Unihan / CJK / Seal Radicals</b></div>
+    </div>
+    <p class="about-note">字形优先取自 CodeCharts.pdf 导出的 SVG 路径；没有标准字形的码位会标成 RESERVED / NONCHARACTER，不会拿别的字符顶替。每个码位的属性、编码和来源都显示在画面上。</p>
+    <a class="about-link" href="https://github.com/yushichadao/unicode-show" target="_blank" rel="noreferrer">REPO / 源码与生成工具</a>
+  </div>
 </div>
 
 <script src="chart-glyphs-loader.js?v=158"></script>
