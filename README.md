@@ -213,7 +213,7 @@ npm run data:build
 npm run data:charts
 ```
 
-这一步会写出 `chart-glyphs-0.js` ～ `chart-glyphs-6.js`、`chart-glyphs-loader.js` 和 `radical-data.js`；`pdf-*.woff2` 也会在本地生成。生成后刷新本地页面即可看到 PDF 字形。仓库只保留这条完整构建链路，不再保留早期按区块导出的旧脚本。
+这一步会写出 `chart-glyphs-0.js` ～ `chart-glyphs-6.js`、`chart-glyphs-loader.js` 和 `radical-data.js`；`pdf-*.woff2` 也会在本地生成。生成后刷新本地页面即可看到 PDF 字形。
 
 ## 渲染视频
 
