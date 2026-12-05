@@ -21,7 +21,7 @@
     playing: false,
     fps: 1,
     timer: null,
-    guides: true,
+    guides: false,
     manual: null,
     cps: new Set()
   };
@@ -809,13 +809,17 @@
     else renderFrame();
   }
 
-  function toggleGuides() {
-    state.guides = !state.guides;
+  function syncGuides() {
     document.body.classList.toggle('guides-off', !state.guides);
     el('guides').classList.toggle('off', !state.guides);
     const button = el('guidesBtn');
     button.textContent = 'GUIDES ' + (state.guides ? 'ON' : 'OFF');
     button.classList.toggle('active', state.guides);
+  }
+
+  function toggleGuides() {
+    state.guides = !state.guides;
+    syncGuides();
   }
 
   function markInvalid(input) {
@@ -1212,6 +1216,7 @@
     fitCanvas();
     buildOrder();
     bindControls();
+    syncGuides();
     renderFrame();
     fitCanvas();
     drawGuides();
