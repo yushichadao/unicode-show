@@ -6,6 +6,8 @@
   const strings = unicode.S;
   const records = unicode.D;
   const chart = window.CHART_GLYPHS || {};
+  const chartIndex = window.CHART_INDEX || {};
+  const hasChartEntry = (cp) => Object.prototype.hasOwnProperty.call(chartIndex, String(cp));
   const hasChartLayer = () => Object.keys(chart).length > 0;
   const radicalData = window.RADICAL_DATA || {};
   const radicalPaths = window.RADICAL_PATHS || {};
@@ -14,7 +16,7 @@
   const root = document.documentElement;
 
   const state = {
-    collection: 'pdf',
+    collection: 'all',
     category: '',
     order: [],
     cursor: 0,
@@ -133,7 +135,7 @@
   records.forEach((row) => {
     const block = row[3];
     const counts = blockTags[block] || (blockTags[block] = {});
-    (chart[String(row[0])] || []).forEach((item) => { if (item.t) counts[item.t] = (counts[item.t] || 0) + 1; });
+    (chartIndex[String(row[0])] || []).forEach((tag) => { if (tag) counts[tag] = (counts[tag] || 0) + 1; });
   });
   Object.keys(blockTags).forEach((block) => {
     const counts = blockTags[block];
@@ -175,7 +177,7 @@
 
   const collections = [
     { id: 'all', group: 'GLYPH LIBRARY', label: 'ALL CHARACTERS', match: null },
-    { id: 'pdf', group: 'GLYPH LIBRARY', label: 'PDF GLYPH LIBRARY', match: (r) => (chart[String(r[0])] || []).some((item) => item.p && item.p.length) }
+    { id: 'pdf', group: 'GLYPH LIBRARY', label: 'PDF GLYPH LIBRARY', match: (r) => hasChartEntry(r[0]) }
   ];
 
   [
@@ -239,7 +241,7 @@
     const rank = versionRank.get(ageKey(strings[row[5]] || ''));
     if (rank != null) meta.rank = Math.min(meta.rank, rank);
     meta.cp = Math.min(meta.cp, row[0]);
-    if ((chart[String(row[0])] || []).some((item) => item.p && item.p.length)) meta.glyphs++;
+    if (hasChartEntry(row[0])) meta.glyphs++;
   }
   records.forEach((row) => {
     const script = strings[row[4]] || '';
@@ -279,7 +281,7 @@
     const category = (strings[row[2]] || '').charAt(0);
     const cp = row[0];
     bumpCollection('all', category);
-    if ((chart[String(cp)] || []).some((item) => item.p && item.p.length)) bumpCollection('pdf', category);
+    if (hasChartEntry(cp)) bumpCollection('pdf', category);
     if (cp <= 0xFFFF) bumpCollection('bmp', category);
     else if (cp <= 0x1FFFF) bumpCollection('smp', category);
     else if (cp <= 0x2FFFF) bumpCollection('sip', category);
@@ -499,7 +501,7 @@
     if (/reserve|private use/i.test(name)) return undefinedMarkup('reserved');
     if (!glyph && reserved) return undefinedMarkup('reserved');
     if (glyph) return chartSvg(glyph, 420);
-    if (!chartLayer) return systemGlyphMarkup(cp);
+    if (!hasChartLayer()) return systemGlyphMarkup(cp);
     return '';
   }
 

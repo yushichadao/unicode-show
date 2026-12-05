@@ -12,6 +12,7 @@ PDF_PATH = os.environ.get(
     os.path.join(ROOT, '18.0.0', 'charts', 'CodeCharts.pdf')
 )
 OUT = os.path.join(ROOT, 'chart-glyphs.js')
+INDEX = os.path.join(ROOT, 'chart-index.js')
 LOADER = os.path.join(ROOT, 'chart-glyphs-loader.js')
 RADICAL_PATH = os.path.join(ROOT, 'radical-data.js')
 PDF_UNIHANINFO_FONT = os.path.join(ROOT, 'pdf-unihaninfo.woff2')
@@ -491,7 +492,7 @@ def main():
     write_pdf_fonts(doc)
     doc.close()
     print('collected', len(gmap), 'code points,', len(font_cache), 'font instances,', unresolved, 'unresolved')
-    result = {}; path_cache = {}; seen = set()
+    result = {}; chart_index = {}; path_cache = {}; seen = set()
     sample_cps = {int(x, 16) for x in a.sample.split(',') if x} if a.sample else set()
     for cp, entries in sorted(gmap.items()):
         if not entries: continue
@@ -522,7 +523,13 @@ def main():
                 seen.add(dedupe)
                 arr.append({'p': path, 't': tag, 'c': code, 'f': f, 'u': font['upm']})
                 break
-        if arr: result[str(cp)] = arr
+        if arr:
+            result[str(cp)] = arr
+            tags = []
+            for item in arr:
+                tag = item.get('t') or ''
+                if tag and tag not in tags: tags.append(tag)
+            chart_index[str(cp)] = tags
         if a.limit and len(result) >= a.limit: break
     chunks = []; buf = []; buf_size = 0; chunk_cps = []
     def flush_chunk():
@@ -542,6 +549,8 @@ def main():
     flush_chunk()
     with open(OUT, 'w', encoding='utf-8') as fo:
         fo.write('window.CHART_GLYPHS=window.CHART_GLYPHS||{};')
+    with open(INDEX, 'w', encoding='utf-8') as fo:
+        fo.write('window.CHART_INDEX=' + json.dumps(chart_index, ensure_ascii=False, separators=(',', ':')) + ';')
     files = [[first, last, name + '?v=' + CHUNK_VERSION] for name, _, first, last in chunks]
     loader = '''(function () {
   'use strict';

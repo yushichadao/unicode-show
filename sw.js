@@ -17,7 +17,7 @@
     if (request.method !== 'GET') return false;
     var url = new URL(request.url);
     if (url.origin !== self.location.origin || url.pathname.indexOf(SCOPE) !== 0) return false;
-    return /\/(chart-glyphs-\d+|chart-glyphs|chart-glyphs-loader|unicode-data|radical-data|atlas)\.js$/.test(url.pathname)
+    return /\/(chart-glyphs-\d+|chart-glyphs|chart-glyphs-loader|chart-index|unicode-data|radical-data|atlas)\.js$/.test(url.pathname)
       || /\/(atlas\.css|PressStart2P\.woff2|pdf-(unihaninfo|cjkradicals|sealradicals)\.woff2)$/.test(url.pathname);
   }
 
