@@ -54,6 +54,8 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:var(--bg-de
 .glyph svg{width:560px;height:560px;display:block}
 .glyph .fallback,.glyph .token{font-family:var(--pixel)}
 .glyph .fallback{font-size:120px;line-height:1.2}
+.glyph .sysglyph{font-family:"Segoe UI Symbol","Segoe UI Historic","Noto Sans CJK SC","Noto Sans","Microsoft YaHei","SimSun",system-ui,sans-serif;font-size:300px;line-height:1;color:var(--fg-soft)}
+.glyph .sysglyph.wide{font-size:260px}
 .glyph .token{font-size:56px;line-height:1.2;letter-spacing:.06em}
 .glyph .undefined-stack{position:absolute;inset:0;display:block}
 .glyph .undefined-mark{position:absolute;left:50%;top:50%;width:280px;height:280px;transform:translate(-50%,-50%);display:flex;align-items:center;justify-content:center}

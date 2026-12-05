@@ -6,6 +6,7 @@
   const strings = unicode.S;
   const records = unicode.D;
   const chart = window.CHART_GLYPHS || {};
+  const chartLayer = Object.keys(chart).length > 0;
   const radicalData = window.RADICAL_DATA || {};
   const radicalPaths = window.RADICAL_PATHS || {};
   const el = (id) => document.getElementById(id);
@@ -484,6 +485,13 @@
     }).join('') + '</div>';
   }
 
+  function systemGlyphMarkup(cp) {
+    if (cp > 0x10FFFF) return '';
+    const ch = String.fromCodePoint(cp);
+    const width = /[\u1100-\u11FF\u2E80-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF]|[\uD840-\uD8BF][\uDC00-\uDFFF]/.test(ch) ? 'wide' : '';
+    return '<div class="sysglyph ' + width + '">' + escapeHtml(ch) + '</div>';
+  }
+
   function glyphMarkup(cp, name, category, glyph) {
     const noncharacter = isNoncharacter(cp) || /not a character/i.test(name);
     const reserved = category === 'Cn' || category === 'Co' || category === 'Cs' || /reserve|private use/i.test(name);
@@ -491,6 +499,7 @@
     if (/reserve|private use/i.test(name)) return undefinedMarkup('reserved');
     if (!glyph && reserved) return undefinedMarkup('reserved');
     if (glyph) return chartSvg(glyph, 420);
+    if (!chartLayer) return systemGlyphMarkup(cp);
     return '';
   }
 
@@ -623,7 +632,7 @@
       line('VERSION:', '-') +
       line('ALIAS:', '-') +
       line('DECOMPOSITION:', '-') +
-      line('FONT:', outOfRange ? '-' : isPlaceholderCp(cp, row) ? 'SpecialsUC6' : glyph ? glyph.f : 'PDF CHART REFERENCE');
+      line('FONT:', outOfRange ? '-' : isPlaceholderCp(cp, row) ? 'SpecialsUC6' : glyph ? glyph.f : chartLayer ? 'PDF CHART REFERENCE' : 'SYSTEM FONT / NO PDF LAYER');
     el('pct').innerHTML =
       line('PERCENT:', '0.0000%') +
       line('BLOCK TOTAL:', '0') +
@@ -685,7 +694,7 @@
       line('VERSION:', age ? readable('UNICODE ' + age) : '-') +
       line('ALIAS:', dash(strings[row[12]] || strings[row[9]] || '')) +
       line('DECOMPOSITION:', dash(strings[row[10]] || '')) +
-      line('FONT:', placeholder ? 'SpecialsUC6' : glyph ? glyph.f : 'PDF CHART REFERENCE');
+      line('FONT:', placeholder ? 'SpecialsUC6' : glyph ? glyph.f : chartLayer ? 'PDF CHART REFERENCE' : 'SYSTEM FONT / NO PDF LAYER');
 
     const span = blockSpan[row[3]] || { first: cp, last: cp };
     el('pct').innerHTML =

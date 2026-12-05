@@ -78,6 +78,8 @@ tools/smoke-test.mjs          数据覆盖与资源完整性检查
 
 `chart-glyphs-0.js` 到 `chart-glyphs-6.js` 每个约 110 MiB，超过 GitHub 单文件 100 MB 限制，因此故意不提交。它们可以从 `CodeCharts.pdf` 本地生成。
 
+在线页面没有这些分片，字形会自动回退到系统字体（元数据里的 `FONT` 会显示 `SYSTEM FONT / NO PDF LAYER`）；本地生成分片后刷新页面，就是与视频一致的 PDF 字形。
+
 ## 从零开始完整步骤
 
 ```bash
