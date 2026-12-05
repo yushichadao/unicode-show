@@ -6,12 +6,12 @@
 
 ```bash
 python tools/fetch-data.py --skip-charts
-npm install
+npm ci
 npm test
 python -m http.server 8000
 ```
 
-打开 <http://localhost:8000>。如果只改页面，不需要下载 178 MB 的 `CodeCharts.pdf`。
+打开 <http://localhost:8000>。如果只改页面，不需要下载 178 MB 的 `CodeCharts.pdf`。干净 clone 能按这组命令启动页面，说明仓库自带的数据和工具链是完整的。
 
 完整字形和视频渲染需要：
 
@@ -50,3 +50,4 @@ CI 也会跑这些检查。不要提交 `chart-glyphs-*.js`、`18.0.0/`、`build
 - 不跳过码位：任何筛选只影响浏览顺序，不影响全量数据的完整性。
 - 路径可移植：不要把作者本机的绝对路径写进脚本，使用 `FFMPEG` / `FFPROBE` 环境变量或 `PATH`。
 - 保持纯像素字体：界面文字使用 Press Start 2P；不要引入会破坏像素风格的中文 UI 字体。
+- 字体边界：PDF 字形仅用于展示、学习与非商业个人研究；生成的字体子集和字形分片不得提交或分发。

@@ -11,3 +11,5 @@ node_modules/
 .playwright-cli/
 chart-glyphs-*.js
 !chart-glyphs-loader.js
+
+pdf-*.woff2

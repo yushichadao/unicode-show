@@ -2,6 +2,8 @@
 
 这是一个可以逐个查看 Unicode 18.0 全部码位的网页查看器。范围从 `U+0000` 到 `U+10FFFF`，17 个平面，1,114,112 个码位；页面上的视频只是把这个查看器逐帧导出后的成片，不是项目主体。
 
+> **REFERENCE ONLY / 仅展示学习，非商用。** Code Charts 字形来自官方 Unicode 18.0 Code Charts PDF；字体权利归各自权利人。仓库不提供字库下载，也不授予字体许可。详见 `REFERENCE-ONLY.md` 和 `THIRD_PARTY_NOTICES.md`。
+
 打开页面后可以按码位顺序播放，也可以搜索、跳转、按区块/文字系统/加入版本/通用类别筛选，并查看当前码位的字形、名称、UTF-8/16/32 编码、属性、来源和部首。
 
 作者：Yushichadao
@@ -12,7 +14,7 @@
 
 仓库：<https://github.com/yushichadao/unicode-show>
 
-在线页面：<https://yushichadao.github.io/unicode-show/>
+在线页面：<https://cub3d-editor.cn/unicode-show/>
 
 ## 直接运行页面
 
@@ -28,7 +30,9 @@ python tools/serve.py
 python -m http.server 8000
 ```
 
-打开 <http://localhost:8000>。这时字形会回退到系统字体；要显示 CodeCharts.pdf 里的完整字形库，需要继续生成字形分片。
+打开 <http://localhost:8000>。公开落地页没有 PDF 字形层，字形会回退到系统字体；要显示 CodeCharts.pdf 里的完整字形库，需要使用者自己下载 PDF 并用仓库工具在本地生成字形分片和三个 PDF 字体子集。它们都不随仓库分发，原因见 `THIRD_PARTY_NOTICES.md`。
+
+字体使用边界：PDF 字形及本地提取出的字体、字形路径数据仅用于展示、学习与个人研究，非商业使用；不得随仓库、落地页或其他公开产品分发。商业使用需另行取得字体权利人授权。
 
 页面功能：
 
@@ -64,11 +68,12 @@ unicode-data.js               UCD 18.0 精简数据（已提交）
 radical-data.js               部首数据（已提交）
 chart-glyphs.js               字形分片入口桩
 chart-glyphs-loader.js        字形分片加载器
+REFERENCE-ONLY.md             非商用参考展示声明
+THIRD_PARTY_NOTICES.md        第三方来源与许可
 tools/serve.py                本地静态服务器
 tools/fetch-data.py           下载 UCD.zip 和 CodeCharts.pdf
 tools/build-unicode-data.py   UCD 文本 -> unicode-data.js
 tools/export-codecharts.py    CodeCharts.pdf -> 字形分片 / 部首数据
-tools/export-chart-glyphs.py  旧版按区块导出脚本
 tools/capture-unicode.mjs     Playwright 截图 + 分段编码
 tools/capture-intro-outro.mjs 片头 / 片尾生成
 tools/encode-frames.mjs       已有帧目录的独立编码器
@@ -76,15 +81,15 @@ tools/supervise-render.mjs    多分片渲染监督器
 tools/smoke-test.mjs          数据覆盖与资源完整性检查
 ```
 
-`chart-glyphs-0.js` 到 `chart-glyphs-6.js` 每个约 110 MiB，超过 GitHub 单文件 100 MB 限制，因此故意不提交。它们可以从 `CodeCharts.pdf` 本地生成。
+`chart-glyphs-0.js` 到 `chart-glyphs-6.js` 以及三个 `pdf-*.woff2` 不随仓库分发：它们由使用者从自己下载的 `CodeCharts.pdf` 本地生成，仅供展示、学习与个人研究，非商业使用。
 
-在线页面没有这些分片，字形会自动回退到系统字体（元数据里的 `FONT` 会显示 `SYSTEM FONT / NO PDF LAYER`）；本地生成分片后刷新页面，就是与视频一致的 PDF 字形。
+公开落地页没有这些文件，字形会回退到系统字体（元数据里的 `FONT` 会显示 `SYSTEM FONT / NO PDF LAYER`）；本地生成后刷新页面，就是与视频一致的 PDF 字形。
 
 ## 从零开始完整步骤
 
 ```bash
 pip install -r requirements.txt
-npm install
+npm ci
 python tools/fetch-data.py
 npm run data:build
 npm run data:charts
@@ -92,6 +97,42 @@ npm run serve
 ```
 
 `data:charts` 会生成约 700 MB 的字形分片，耗时取决于机器；只改页面样式不需要跑它。
+
+### 干净 clone 自检
+
+用户从仓库自己搭建时，按下面顺序确认每一层都能独立通过：
+
+```bash
+npm ci
+npm test
+node --check atlas.js
+python -m py_compile tools/*.py
+python tools/fetch-data.py --skip-charts
+npm run data:build
+python tools/serve.py
+```
+
+这一步完成后，页面、UCD 数据和静态服务器已经可用；字形会显示为系统字体回退。继续生成完整 PDF 字形层：
+
+```bash
+python tools/fetch-data.py
+npm run data:charts
+```
+
+预期产物：
+
+```text
+18.0.0/ucd/                          UCD 原始文本
+18.0.0/charts/CodeCharts.pdf         PDF 字形来源
+unicode-data.js                      UCD 18.0 派生数据（已提交）
+radical-data.js                      部首数据（已提交）
+chart-glyphs-0.js ... chart-glyphs-6.js
+pdf-unihaninfo.woff2
+pdf-cjkradicals.woff2
+pdf-sealradicals.woff2
+```
+
+这些生成物都不提交 Git。生成后刷新本地页面，元数据里的 `FONT` 会从 `SYSTEM FONT / NO PDF LAYER` 变成 PDF 字体名或 `PDF CHART REFERENCE`。
 
 ## 准备完整数据
 
@@ -157,9 +198,7 @@ npm run data:build
 npm run data:charts
 ```
 
-这一步会写出 `chart-glyphs-0.js` ～ `chart-glyphs-6.js`、`chart-glyphs-loader.js` 和 `radical-data.js`。生成后刷新页面即可看到 PDF 字形。
-
-`tools/export-chart-glyphs.py` 是早期按区块导出的脚本，日常不需要运行。
+这一步会写出 `chart-glyphs-0.js` ～ `chart-glyphs-6.js`、`chart-glyphs-loader.js` 和 `radical-data.js`；`pdf-*.woff2` 也会在本地生成。生成后刷新本地页面即可看到 PDF 字形。仓库只保留这条完整构建链路，不再保留早期按区块导出的旧脚本。
 
 ## 渲染视频
 
@@ -239,7 +278,7 @@ BGM 文件不在仓库里，请自行确认授权。
 
 属性数据来自 Unicode Character Database 18.0，包括 `UnicodeData.txt`、`Blocks.txt`、`DerivedAge.txt`、`Scripts.txt`、`EastAsianWidth.txt` 等。
 
-字形优先从 `CodeCharts.pdf` 中导出 SVG 路径，保留 PDF 里的字体和来源标签。CJK、西夏、女真、印章等部分还接了 CJK 部首、篆书部首和 Unihan 信息字体。没有标准字形的码位会明确标成 `RESERVED` / `NONCHARACTER`，不会拿其他字符冒充。
+本地工具链从 `CodeCharts.pdf` 中导出 SVG 路径，保留 PDF 里的字体和来源标签；该链路仅用于本地展示、学习与个人研究，不构成字体授权。CJK、西夏、女真、印章等部分还接了 CJK 部首、篆书部首和 Unihan 信息字体。没有标准字形的码位会明确标成 `RESERVED` / `NONCHARACTER`，不会拿其他字符冒充。
 
 页面里的 353 个命名区块来自 `Blocks.txt`。除此之外，查看器还会为未分配码位和非字符生成虚拟区块，按实际显示合并后共 430 段，正好覆盖全部 1,114,112 个码位。
 
@@ -269,7 +308,7 @@ npm test
 
 ## 已知限制
 
-- 完整字形分片超过 GitHub 单文件限制，必须本地生成。
+- 完整字形分片和 PDF 字体不随仓库分发，必须由使用者本地自行提取。
 - 页面需要通过 HTTP 打开；直接用 `file://` 可能加载不了分片。
 - 没有分片时字形会回退到系统字体，不代表最终 PDF 字形效果。
 - 全量渲染依赖本机磁盘空间和 ffmpeg 性能。
@@ -279,4 +318,4 @@ npm test
 
 仓库代码使用 MIT 许可，见 `LICENSE`。
 
-Unicode 数据、Code Charts、字体和 Python 依赖的授权情况见 `THIRD_PARTY_NOTICES.md`。使用或再分发前请确认 Unicode Terms of Use 以及 PyMuPDF、fontTools 等依赖的许可。
+Unicode 数据、Code Charts、字体和 Python 依赖的授权情况见 `THIRD_PARTY_NOTICES.md`。PDF 字形与本地提取字体仅用于展示、学习与非商业个人研究；仓库不授予字体许可，也不提供字库下载。使用或再分发前请确认 Unicode Terms of Use 以及 PyMuPDF、fontTools 等依赖的许可。
