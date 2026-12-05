@@ -289,7 +289,7 @@ BGM 文件不在仓库里，请自行确认授权。
 
 属性数据来自 Unicode Character Database 18.0，包括 `UnicodeData.txt`、`Blocks.txt`、`DerivedAge.txt`、`Scripts.txt`、`EastAsianWidth.txt` 等。
 
-本地工具链从 `CodeCharts.pdf` 中导出 SVG 路径，保留 PDF 里的字体和来源标签；该链路仅用于本地展示、学习与个人研究，不构成字体授权。CJK、西夏、女真、印章等部分还接了 CJK 部首、篆书部首和 Unihan 信息字体。没有标准字形的码位会明确标成 `RESERVED` / `NONCHARACTER`，不会拿其他字符冒充。
+本地工具链从 `CodeCharts.pdf` 中导出 SVG 路径，保留 PDF 里的字体和来源标签；该链路仅用于本地展示、学习与个人研究，不构成字体授权。CJK、西夏、女真、印章等部分还接了对应的部首和来源字形数据。没有标准字形的码位会明确标成 `RESERVED` / `NONCHARACTER`，不会拿其他字符冒充。
 
 页面里的 353 个命名区块来自 `Blocks.txt`。除此之外，查看器还会为未分配码位和非字符生成虚拟区块，按实际显示合并后共 430 段，正好覆盖全部 1,114,112 个码位。
 

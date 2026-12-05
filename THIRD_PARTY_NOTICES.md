@@ -24,13 +24,13 @@ Unicode Terms of Use 02.2 明确把 PDF code charts 排除在 Unicode Data Files
 因此本仓库**不包含**下列文件，它们由使用者在本地从自己下载的 `CodeCharts.pdf` 生成，仅供展示、学习与个人研究，非商业使用；不得随仓库再分发。线上落地页的字形层由部署目录单独提供，仅作为该页展示内容加载，不提供独立下载：
 
 - `chart-glyphs-0.js` 到 `chart-glyphs-6.js`（从 PDF 字形轮廓导出的路径数据）
-- `pdf-unihaninfo.woff2`、`pdf-cjkradicals.woff2`、`pdf-sealradicals.woff2`（从 PDF 内嵌字体提取的子集，内部名分别为 `UnihanInfo`、`CJKRadicals`、`CMEXShuowenSeal`）
+- `pdf-unihaninfo.woff2`、`pdf-cjkradicals.woff2`、`pdf-sealradicals.woff2`（从 PDF 内嵌字体提取的子集）
 
 生成入口是 `npm run data:charts`。刷新页面后字形是否完整取决于这些文件是否在本地生成；公开落地页 <https://cub3d-editor.cn/unicode-show/> 的部署目录带有这些文件，首次加载较大，之后由浏览器缓存。
 
 ## 字体
 
-- `PressStart2P.woff2`：Press Start 2P 3.000，版权 2012 The Press Start 2P Project Authors (cody@zone38.net)，保留字体名 "Press Start 2P"，SIL Open Font License 1.1。字体元数据 ID 14 指向 <http://scripts.sil.org/OFL>。随字体分发时应保留版权声明与 OFL 全文：<https://openfontlicense.org/open-font-license-official-text/>
+- 仓库自带像素字体：SIL Open Font License 1.1。字体版权与许可声明见文件内嵌元数据；OFL 全文见 <https://openfontlicense.org/open-font-license-official-text/>
 
 上面三个 `pdf-*.woff2` 的授权见上一节，不随仓库分发；本地提取后也仅限展示、学习与非商业个人研究，不构成字体许可。
 
