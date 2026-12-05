@@ -16,6 +16,15 @@
 
 在线页面：<https://cub3d-editor.cn/unicode-show/>
 
+## 不想敲命令
+
+Windows 用户可以按“零基础”方式使用：
+
+- 双击 `一键启动.bat`：自动准备依赖、打开浏览器、启动本地查看器。默认不下载 PDF、不生成字形分片，几秒到几十秒就能看到页面。
+- 双击 `一键完整字形.bat`：只在想看 PDF 原字形时运行一次；它会下载 `CodeCharts.pdf`、生成字体和分片，完成后自动打开查看器。之后再用 `一键启动.bat` 就会自动使用完整字形。
+
+生成物不进仓库，也不公开分发。需要 Node.js 20+ 和 Python 3.10+；如果电脑没装，脚本会提示安装地址。
+
 ## 直接运行页面
 
 仓库已经带了 `unicode-data.js` 和 `radical-data.js`，所以不下载额外数据也能启动查看器：
@@ -70,6 +79,8 @@ chart-glyphs.js               字形分片入口桩
 chart-glyphs-loader.js        字形分片加载器
 REFERENCE-ONLY.md             非商用参考展示声明
 THIRD_PARTY_NOTICES.md        第三方来源与许可
+一键启动.bat                  Windows 零命令启动
+一键完整字形.bat              Windows 可选完整字形生成
 tools/serve.py                本地静态服务器
 tools/fetch-data.py           下载 UCD.zip 和 CodeCharts.pdf
 tools/build-unicode-data.py   UCD 文本 -> unicode-data.js
