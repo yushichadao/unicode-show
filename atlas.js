@@ -18,7 +18,7 @@
     category: '',
     order: [],
     cursor: 0,
-    playing: true,
+    playing: false,
     fps: 1,
     timer: null,
     guides: true,
@@ -1215,7 +1215,7 @@
     renderFrame();
     fitCanvas();
     drawGuides();
-    setPlaying(true);
+    setPlaying(false);
     addEventListener('resize', () => { fitCanvas(); drawGuides(); });
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(drawGuides);
   }

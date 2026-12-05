@@ -30,7 +30,7 @@
       <span class="ctl-label">FRAME</span>
       <button id="first" title="FIRST FRAME / HOME">FIRST</button>
       <button id="prev" title="PREVIOUS FRAME / LEFT ARROW">PREV</button>
-      <button id="play" class="active" title="PLAY OR PAUSE / SPACE">PAUSE</button>
+      <button id="play" title="PLAY OR PAUSE / SPACE">PLAY</button>
       <button id="next" title="NEXT FRAME / RIGHT ARROW">NEXT</button>
       <button id="last" title="LAST FRAME / END">LAST</button>
     </div>
@@ -109,6 +109,23 @@
 <script src="chart-glyphs-loader.js?v=158"></script>
 <script src="unicode-data.js?v=158"></script>
 <script src="radical-data.js?v=158"></script>
-<script src="atlas.js?v=158"></script>
+<script src="atlas.js?v=159"></script>
+<script>
+(function () {
+  if (!('serviceWorker' in navigator)) return;
+  window.addEventListener('load', function () {
+    navigator.serviceWorker.register('sw.js?v=159').then(function () {
+      if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {});
+      return navigator.serviceWorker.ready;
+    }).then(function () {
+      var send = function () {
+        if (navigator.serviceWorker.controller) navigator.serviceWorker.controller.postMessage({ type: 'PRECACHE' });
+      };
+      send();
+      navigator.serviceWorker.addEventListener('controllerchange', send);
+    }).catch(function () {});
+  });
+})();
+</script>
 </body>
 </html>

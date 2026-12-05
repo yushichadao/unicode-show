@@ -4,7 +4,7 @@
 
 > **REFERENCE ONLY / 仅展示学习，非商用。** Code Charts 字形来自官方 Unicode 18.0 Code Charts PDF；字体权利归各自权利人。仓库不提供字库下载，也不授予字体许可。详见 `REFERENCE-ONLY.md` 和 `THIRD_PARTY_NOTICES.md`。
 
-打开页面后可以按码位顺序播放，也可以搜索、跳转、按区块/文字系统/加入版本/通用类别筛选，并查看当前码位的字形、名称、UTF-8/16/32 编码、属性、来源和部首。
+打开页面后默认暂停，按 PLAY 或空格开始播放；也可以搜索、跳转、按区块/文字系统/加入版本/通用类别筛选，并查看当前码位的字形、名称、UTF-8/16/32 编码、属性、来源和部首。线上落地页会把字形分片缓存到浏览器，第一次加载较慢，之后同一浏览器直接走缓存。
 
 作者：Yushichadao
 
@@ -79,6 +79,7 @@ unicode-data.js               UCD 18.0 精简数据（已提交）
 radical-data.js               部首数据（已提交）
 chart-glyphs.js               字形分片入口桩
 chart-glyphs-loader.js        字形分片加载器
+sw.js                         字形分片浏览器缓存
 REFERENCE-ONLY.md             非商用参考展示声明
 BILIBILI-TIMESTAMPS.md        视频分段时间表（置顶短版 + 完整 430 段）
 THIRD_PARTY_NOTICES.md        第三方来源与许可
@@ -97,7 +98,7 @@ tools/smoke-test.mjs          数据覆盖与资源完整性检查
 
 `chart-glyphs-0.js` 到 `chart-glyphs-6.js` 以及三个 `pdf-*.woff2` 不随仓库分发：它们由使用者从自己下载的 `CodeCharts.pdf` 本地生成，仅供展示、学习与个人研究，非商业使用。
 
-公开落地页没有这些文件，字形会回退到系统字体（元数据里的 `FONT` 会显示 `SYSTEM FONT / NO PDF LAYER`）；本地生成后刷新页面，就是与视频一致的 PDF 字形。
+公开落地页的部署目录另外带有完整字形层，首次打开会下载约 700 MB 分片，之后由浏览器缓存复用；本地生成后刷新页面，就是与视频一致的 PDF 字形。重新生成字形后，必须同步抬高 `chart-glyphs-loader.js` 和 `sw.js` 里的 `?v=` 版本号，否则一年不可变缓存不会更新。
 
 ## 从零开始完整步骤
 

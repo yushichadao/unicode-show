@@ -21,12 +21,12 @@ Code Charts 字形、从 PDF 提取的字体子集和字形路径数据**仅用�
 
 Unicode Terms of Use 02.2 明确把 PDF code charts 排除在 Unicode Data Files 之外；03.2.2 规定不得从任何 Unicode 产品（包括 Code Charts）复制或提取字体或字体数据；Code Charts 帮助页进一步说明，图表所用字体由多位字体设计者提供、权利归各自所有者，未经字体所有者许可不得提取、复制、修改或分发。
 
-因此本仓库**不包含**下列文件，它们由使用者在本地从自己下载的 `CodeCharts.pdf` 生成，仅供展示、学习与个人研究，非商业使用；不得随仓库或任何公开产品再分发：
+因此本仓库**不包含**下列文件，它们由使用者在本地从自己下载的 `CodeCharts.pdf` 生成，仅供展示、学习与个人研究，非商业使用；不得随仓库再分发。线上落地页的字形层由部署目录单独提供，仅作为该页展示内容加载，不提供独立下载：
 
 - `chart-glyphs-0.js` 到 `chart-glyphs-6.js`（从 PDF 字形轮廓导出的路径数据）
 - `pdf-unihaninfo.woff2`、`pdf-cjkradicals.woff2`、`pdf-sealradicals.woff2`（从 PDF 内嵌字体提取的子集，内部名分别为 `UnihanInfo`、`CJKRadicals`、`CMEXShuowenSeal`）
 
-生成入口是 `npm run data:charts`。刷新页面后字形是否完整取决于这些文件是否在本地生成；公开落地页 <https://cub3d-editor.cn/unicode-show/> 没有这些文件，字形会回退到系统字体。
+生成入口是 `npm run data:charts`。刷新页面后字形是否完整取决于这些文件是否在本地生成；公开落地页 <https://cub3d-editor.cn/unicode-show/> 的部署目录带有这些文件，首次加载较大，之后由浏览器缓存。
 
 ## 字体
 
