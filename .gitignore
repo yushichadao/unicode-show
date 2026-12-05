@@ -1,0 +1,11 @@
+18.0.0/
+build/
+bgm/
+*.mp4
+*.bak*
+_*.png
+layout-review.html
+__pycache__/
+*.pyc
+chart-glyphs-*.js
+!chart-glyphs-loader.js

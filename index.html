@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<title>UNICODE 18.0 / FULL CHARACTER ATLAS</title>
+<link rel="stylesheet" href="atlas.css?v=158">
+</head>
+<body>
+<div class="viewport">
+  <div class="canvas" id="canvas">
+    <div class="progress" id="progress"><div class="fill" id="progFill"></div><span class="pl" id="progLeft">000000 / 000000</span><span class="pr" id="progRight">0.00%</span></div>
+    <div class="stamp" id="stamp">CANVAS 1920X1080 / 1 FPS / SCALED</div>
+    <div class="meta" id="meta"></div>
+    <div class="pct" id="pct"></div>
+    <div class="plane" id="plane"></div>
+    <div class="glyph" id="glyph"></div>
+    <div class="block" id="block"></div>
+    <div class="encoding" id="encoding"></div>
+    <div class="props" id="props"></div>
+    <div class="regions" id="regions"></div>
+    <div class="guides" id="guides"></div>
+  </div>
+</div>
+
+<div class="ctl" id="ctl">
+  <div class="ctl-row ctl-main">
+    <div class="ctl-group transport">
+      <span class="ctl-label">FRAME</span>
+      <button id="first" title="FIRST FRAME / HOME">FIRST</button>
+      <button id="prev" title="PREVIOUS FRAME / LEFT ARROW">PREV</button>
+      <button id="play" class="active" title="PLAY OR PAUSE / SPACE">PAUSE</button>
+      <button id="next" title="NEXT FRAME / RIGHT ARROW">NEXT</button>
+      <button id="last" title="LAST FRAME / END">LAST</button>
+    </div>
+    <div class="ctl-group view">
+      <span class="ctl-label">VIEW</span>
+      <button id="guidesBtn" class="active" title="TOGGLE GUIDES / G">GUIDES ON</button>
+      <button id="searchBtn" title="SEARCH CODE POINT OR NAME / SLASH">SEARCH</button>
+      <div class="dataset-menu" id="datasetMenu">
+        <button id="setBtn" title="DATASET">ALL CHARACTERS</button>
+        <div class="dataset-pop" id="datasetPop">
+          <div class="dataset-scroll" id="datasetScroll"><div class="dataset-list" id="datasetList"></div></div>
+          <div class="dataset-rail" id="datasetRail"><div class="dataset-thumb" id="datasetThumb" role="scrollbar" tabindex="0" aria-controls="datasetList" aria-orientation="vertical"></div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="ctl-row ctl-sub">
+    <div class="ctl-group filter">
+      <span class="ctl-label">FILTER</span>
+      <div class="cats" id="categories"></div>
+    </div>
+    <div class="ctl-group jump">
+      <span class="ctl-label">JUMP</span>
+      <span class="jump-prefix" id="jumpPrefix">U+</span>
+      <input id="jumpInput" placeholder="4E00" title="CODE POINT OR POSITION" autocomplete="off" spellcheck="false">
+      <button id="jumpMode" title="TOGGLE CODE POINT / POSITION">POS</button>
+      <button id="jumpBtn" title="JUMP / ENTER">GO</button>
+    </div>
+  </div>
+  <div class="ctl-row ctl-motion">
+    <div class="ctl-group motion">
+      <span class="ctl-label">POSITION</span>
+      <span class="counter" id="counter">000000 / 000000</span>
+      <span class="sep"></span>
+      <span class="ctl-label">SPEED</span>
+      <button id="slower" title="SLOWER">-</button>
+      <div class="speed-slider" id="fpsSlider" role="slider" tabindex="0" aria-label="FRAME RATE" aria-valuemin="1" aria-valuemax="60" aria-valuenow="1" title="FRAME RATE 1-60"><span class="speed-track"></span><span class="speed-fill" id="fpsFill"></span><span class="speed-thumb" id="fpsThumb"></span></div>
+      <button id="faster" title="FASTER">+</button>
+      <input id="fpsInput" class="fps-input" type="text" inputmode="numeric" value="1" title="FRAME RATE 1-60">
+      <span class="fps-unit">FPS</span>
+    </div>
+  </div>
+</div>
+
+<div class="search-panel" id="searchPanel">
+  <div class="search-head"><span>SEARCH</span><button class="close" id="searchClose" title="CLOSE / ESC">CLOSE</button></div>
+  <input id="query" placeholder="CODE POINT / NAME / CHARACTER" autocomplete="off" spellcheck="false">
+  <div class="list" id="results"></div>
+</div>
+
+<script src="chart-glyphs-loader.js?v=158"></script>
+<script src="unicode-data.js?v=158"></script>
+<script src="radical-data.js?v=158"></script>
+<script src="atlas.js?v=158"></script>
+</body>
+</html>
