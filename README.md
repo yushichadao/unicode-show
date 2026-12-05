@@ -75,9 +75,7 @@ ABOUT 面板介绍的是这个网页查看器本身：怎么浏览、怎么筛�
 ```text
 index.html                    页面入口
 atlas.css / atlas.js          查看器样式与逻辑
-unicode-data.js               UCD 18.0 精简数据（已提交）
-radical-data.js               部首数据（已提交）
-chart-glyphs.js               字形分片入口桩
+unicode-data.js               UCD 18.0 精简数据radical-data.js               部首数据chart-glyphs.js               字形分片入口桩
 chart-glyphs-loader.js        字形分片加载器
 sw.js                         字形分片浏览器缓存
 REFERENCE-ONLY.md             非商用参考展示声明
@@ -139,9 +137,7 @@ npm run data:charts
 ```text
 18.0.0/ucd/                          UCD 原始文本
 18.0.0/charts/CodeCharts.pdf         PDF 字形来源
-unicode-data.js                      UCD 18.0 派生数据（已提交）
-radical-data.js                      部首数据（已提交）
-chart-glyphs-0.js ... chart-glyphs-6.js
+unicode-data.js                      UCD 18.0 派生数据radical-data.js                      部首数据chart-glyphs-0.js ... chart-glyphs-6.js
 pdf-unihaninfo.woff2
 pdf-cjkradicals.woff2
 pdf-sealradicals.woff2
