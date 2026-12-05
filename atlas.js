@@ -6,7 +6,7 @@
   const strings = unicode.S;
   const records = unicode.D;
   const chart = window.CHART_GLYPHS || {};
-  const chartLayer = Object.keys(chart).length > 0;
+  const hasChartLayer = () => Object.keys(chart).length > 0;
   const radicalData = window.RADICAL_DATA || {};
   const radicalPaths = window.RADICAL_PATHS || {};
   const el = (id) => document.getElementById(id);
@@ -632,7 +632,7 @@
       line('VERSION:', '-') +
       line('ALIAS:', '-') +
       line('DECOMPOSITION:', '-') +
-      line('FONT:', outOfRange ? '-' : isPlaceholderCp(cp, row) ? 'SpecialsUC6' : glyph ? glyph.f : chartLayer ? 'PDF CHART REFERENCE' : 'SYSTEM FONT / NO PDF LAYER');
+      line('FONT:', outOfRange ? '-' : isPlaceholderCp(cp, row) ? 'SpecialsUC6' : glyph ? glyph.f : hasChartLayer() ? 'PDF CHART REFERENCE' : 'SYSTEM FONT / NO PDF LAYER');
     el('pct').innerHTML =
       line('PERCENT:', '0.0000%') +
       line('BLOCK TOTAL:', '0') +
@@ -694,7 +694,7 @@
       line('VERSION:', age ? readable('UNICODE ' + age) : '-') +
       line('ALIAS:', dash(strings[row[12]] || strings[row[9]] || '')) +
       line('DECOMPOSITION:', dash(strings[row[10]] || '')) +
-      line('FONT:', placeholder ? 'SpecialsUC6' : glyph ? glyph.f : chartLayer ? 'PDF CHART REFERENCE' : 'SYSTEM FONT / NO PDF LAYER');
+      line('FONT:', placeholder ? 'SpecialsUC6' : glyph ? glyph.f : hasChartLayer() ? 'PDF CHART REFERENCE' : 'SYSTEM FONT / NO PDF LAYER');
 
     const span = blockSpan[row[3]] || { first: cp, last: cp };
     el('pct').innerHTML =
@@ -743,11 +743,24 @@
     drawGuides();
   }
 
+  let shardToken = 0;
+
+  function ensureShard(cp) {
+    if (!window.loadChartShard) return Promise.resolve(false);
+    if (window.chartShardReady && window.chartShardReady(cp)) return Promise.resolve(false);
+    const token = ++shardToken;
+    return window.loadChartShard(cp).then((loaded) => {
+      if (loaded && token === shardToken && currentCodePoint() === cp) renderFrame();
+      return loaded;
+    });
+  }
+
   function showAt(position) {
     state.manual = null;
     if (!state.order.length) return;
     state.cursor = (position + state.order.length) % state.order.length;
     renderFrame();
+    ensureShard(currentCodePoint());
   }
 
   function step(delta) {
@@ -1021,6 +1034,7 @@
       } else {
         state.manual = cp;
         renderUndefined(cp);
+        ensureShard(cp);
       }
     }
     closeSearch();
@@ -1218,6 +1232,7 @@
     bindControls();
     syncGuides();
     renderFrame();
+    ensureShard(currentCodePoint());
     fitCanvas();
     drawGuides();
     setPlaying(false);

@@ -106,26 +106,18 @@
   </div>
 </div>
 
-<script src="chart-glyphs-loader.js?v=158"></script>
-<script src="unicode-data.js?v=158"></script>
-<script src="radical-data.js?v=158"></script>
-<script src="atlas.js?v=160"></script>
 <script>
 (function () {
   if (!('serviceWorker' in navigator)) return;
-  window.addEventListener('load', function () {
-    navigator.serviceWorker.register('sw.js?v=159').then(function () {
-      if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {});
-      return navigator.serviceWorker.ready;
-    }).then(function () {
-      var send = function () {
-        if (navigator.serviceWorker.controller) navigator.serviceWorker.controller.postMessage({ type: 'PRECACHE' });
-      };
-      send();
-      navigator.serviceWorker.addEventListener('controllerchange', send);
-    }).catch(function () {});
-  });
+  navigator.serviceWorker.register('sw.js?v=162').then(function () {
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {});
+  }).catch(function () {});
 })();
 </script>
+<script src="chart-glyphs.js?v=160"></script>
+<script src="chart-glyphs-loader.js?v=161"></script>
+<script src="unicode-data.js?v=158"></script>
+<script src="radical-data.js?v=158"></script>
+<script src="atlas.js?v=162"></script>
 </body>
 </html>

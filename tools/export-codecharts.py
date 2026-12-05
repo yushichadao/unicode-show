@@ -18,6 +18,7 @@ PDF_UNIHANINFO_FONT = os.path.join(ROOT, 'pdf-unihaninfo.woff2')
 PDF_CJKRADICALS_FONT = os.path.join(ROOT, 'pdf-cjkradicals.woff2')
 PDF_SEAL_FONT = os.path.join(ROOT, 'pdf-sealradicals.woff2')
 CHUNK_LIMIT = 110 * 1024 * 1024
+CHUNK_VERSION = '160'
 UCD_PATH = os.path.join(ROOT, 'unicode-data.js')
 with open(UCD_PATH, encoding='utf-8') as fh:
     UCD = json.loads(fh.read().strip().replace('window.UCDATA=', '').rstrip(';'))
@@ -523,29 +524,57 @@ def main():
                 break
         if arr: result[str(cp)] = arr
         if a.limit and len(result) >= a.limit: break
-    chunks = []; buf = []; buf_size = 0
+    chunks = []; buf = []; buf_size = 0; chunk_cps = []
     def flush_chunk():
-        nonlocal buf, buf_size
+        nonlocal buf, buf_size, chunk_cps
         if not buf: return
         body = 'window.CHART_GLYPHS=window.CHART_GLYPHS||{};Object.assign(window.CHART_GLYPHS,{' + ','.join(buf) + '});'
         name = 'chart-glyphs-%d.js' % len(chunks)
         path = os.path.join(ROOT, name)
         with open(path, 'w', encoding='utf-8') as fo: fo.write(body)
-        chunks.append((name, os.path.getsize(path)))
-        buf = []; buf_size = 0
+        chunks.append((name, os.path.getsize(path), chunk_cps[0], chunk_cps[-1]))
+        buf = []; buf_size = 0; chunk_cps = []
     for cp, arr in sorted(result.items()):
         piece = json.dumps(str(cp), ensure_ascii=False, separators=(',', ':')) + ':' + json.dumps(arr, ensure_ascii=False, separators=(',', ':'))
         size = len(piece.encode('utf-8'))
         if buf and buf_size + size > CHUNK_LIMIT: flush_chunk()
-        buf.append(piece); buf_size += size
+        buf.append(piece); buf_size += size; chunk_cps.append(str(cp))
     flush_chunk()
     with open(OUT, 'w', encoding='utf-8') as fo:
         fo.write('window.CHART_GLYPHS=window.CHART_GLYPHS||{};')
-    files = [name + '?v=158' for name, _ in chunks]
-    loader = "(function(){var f=" + json.dumps(files, ensure_ascii=False, separators=(',', ':')) + ";document.write(f.map(function(x){return '<script src=\"'+x+'\"></script>';}).join(''));})();"
+    files = [[first, last, name + '?v=' + CHUNK_VERSION] for name, _, first, last in chunks]
+    loader = '''(function () {
+  'use strict';
+  window.CHART_SHARDS = __SHARDS__;
+  var pending = Object.create(null);
+  var ready = Object.create(null);
+  function findShard(cp) {
+    var key = String(cp);
+    for (var i = 0; i < window.CHART_SHARDS.length; i++) {
+      var shard = window.CHART_SHARDS[i];
+      if (key >= shard[0] && key <= shard[1]) return shard[2];
+    }
+    return null;
+  }
+  window.loadChartShard = function (cp) {
+    var file = findShard(cp);
+    if (!file) return Promise.resolve(false);
+    if (ready[file]) return Promise.resolve(true);
+    if (pending[file]) return pending[file];
+    pending[file] = new Promise(function (resolve) {
+      var script = document.createElement('script');
+      script.src = file;
+      script.onload = function () { ready[file] = true; delete pending[file]; resolve(true); };
+      script.onerror = function () { delete pending[file]; resolve(false); };
+      document.head.appendChild(script);
+    });
+    return pending[file];
+  };
+})();
+'''.replace('__SHARDS__', json.dumps(files, ensure_ascii=False, separators=(',', ':')))
     with open(LOADER, 'w', encoding='utf-8') as fo: fo.write(loader)
-    print('wrote', len(result), 'glyph entries in', len(chunks), 'chunks,', sum(s for _, s in chunks)//1024, 'KB')
-    for name, size in chunks: print(' ', name, size//1024, 'KB')
+    print('wrote', len(result), 'glyph entries in', len(chunks), 'chunks,', sum(s for _, s, _, _ in chunks)//1024, 'KB')
+    for name, size, first, last in chunks: print(' ', name, size//1024, 'KB', first, '-', last)
     for cp in [0x0000, 0x0041, 0x0300, 0x11700, 0x2471, 0x4E00, 0x3FB19, 0x10FFFF]:
         e = result.get(str(cp))
         print('  U+%04X:' % cp, [(x['f'], x['t'], x.get('c', ''), len(x['p'])) for x in e[:8]] if e else None)

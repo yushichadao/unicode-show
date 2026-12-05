@@ -1,21 +1,9 @@
-/* Unicode atlas glyph cache: first visit downloads, later visits read locally. */
+/* Unicode atlas glyph cache: cache only shards the user actually loads. */
 (function () {
   'use strict';
 
-  var CACHE = 'unicode-show-glyphs-v1';
+  var CACHE = 'unicode-show-glyphs-v2';
   var PREFIX = 'unicode-show-glyphs-';
-  var ASSETS = [
-    'chart-glyphs-0.js?v=158',
-    'chart-glyphs-1.js?v=158',
-    'chart-glyphs-2.js?v=158',
-    'chart-glyphs-3.js?v=158',
-    'chart-glyphs-4.js?v=158',
-    'chart-glyphs-5.js?v=158',
-    'chart-glyphs-6.js?v=158',
-    'pdf-unihaninfo.woff2',
-    'pdf-cjkradicals.woff2',
-    'pdf-sealradicals.woff2'
-  ];
   var SCOPE = new URL('./', self.location.href).pathname;
 
   function persist() {
@@ -25,24 +13,12 @@
     return Promise.resolve(false);
   }
 
-  function isGlyph(request) {
+  function isCacheable(request) {
     if (request.method !== 'GET') return false;
     var url = new URL(request.url);
     if (url.origin !== self.location.origin || url.pathname.indexOf(SCOPE) !== 0) return false;
-    return /\/chart-glyphs-\d+\.js$/.test(url.pathname) || /\/pdf-(unihaninfo|cjkradicals|sealradicals)\.woff2$/.test(url.pathname);
-  }
-
-  async function precache() {
-    var cache = await caches.open(CACHE);
-    await Promise.all(ASSETS.map(async function (asset) {
-      var url = new URL(asset, self.location.href).href;
-      try {
-        if (await cache.match(url)) return;
-        var response = await fetch(url);
-        if (response && response.ok) await cache.put(url, response.clone());
-      } catch (_) {}
-    }));
-    await persist();
+    return /\/(chart-glyphs-\d+|chart-glyphs|chart-glyphs-loader|unicode-data|radical-data|atlas)\.js$/.test(url.pathname)
+      || /\/(atlas\.css|PressStart2P\.woff2|pdf-(unihaninfo|cjkradicals|sealradicals)\.woff2)$/.test(url.pathname);
   }
 
   async function cacheFirst(request) {
@@ -72,12 +48,8 @@
     })());
   });
 
-  self.addEventListener('message', function (event) {
-    if (event.data && event.data.type === 'PRECACHE') event.waitUntil(precache());
-  });
-
   self.addEventListener('fetch', function (event) {
-    if (!isGlyph(event.request)) return;
+    if (!isCacheable(event.request)) return;
     event.respondWith(cacheFirst(event.request));
   });
 })();
