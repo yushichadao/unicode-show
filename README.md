@@ -16,6 +16,8 @@
 
 在线页面：<https://cub3d-editor.cn/unicode-show/>
 
+视频分段时间表：[BILIBILI-TIMESTAMPS.md](BILIBILI-TIMESTAMPS.md)（17 平面跳转短版 + 完整 430 段）
+
 ## 不想敲命令
 
 Windows 用户可以按“零基础”方式使用：
@@ -78,6 +80,7 @@ radical-data.js               部首数据（已提交）
 chart-glyphs.js               字形分片入口桩
 chart-glyphs-loader.js        字形分片加载器
 REFERENCE-ONLY.md             非商用参考展示声明
+BILIBILI-TIMESTAMPS.md        视频分段时间表（置顶短版 + 完整 430 段）
 THIRD_PARTY_NOTICES.md        第三方来源与许可
 一键启动.bat                  Windows 零命令启动
 一键完整字形.bat              Windows 可选完整字形生成
