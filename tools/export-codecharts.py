@@ -9,7 +9,7 @@ from fontTools.pens.svgPathPen import SVGPathPen
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PDF_PATH = os.environ.get(
     'CODECHARTS_PDF',
-    r'C:/Users/yushi/Documents/xwechat_files/wxid_qr6ni3fx4uvp22_7bbf/msg/file/2026-12/CodeCharts.pdf'
+    os.path.join(ROOT, '18.0.0', 'charts', 'CodeCharts.pdf')
 )
 OUT = os.path.join(ROOT, 'chart-glyphs.js')
 LOADER = os.path.join(ROOT, 'chart-glyphs-loader.js')

@@ -32,28 +32,15 @@ function parseArgs(argv) {
 }
 
 function loadPlaywright() {
-  const bases = [
-    ROOT,
-    'C:/Users/yushi/CodeBuddy/AutoChat/tools/probe.js',
-    'C:/Users/yushi/CodeBuddy/beautiful-of-math/film/tools/probe.js',
-    'C:/Users/yushi/CodeBuddy/check-in/tools/probe.js'
-  ];
-  for (const base of bases) {
-    try {
-      const require = createRequire(path.join(base, 'probe.js'));
-      return require('playwright');
-    } catch { /* try next */ }
+  try {
+    return createRequire(path.join(ROOT, 'package.json'))('playwright');
+  } catch {
+    throw new Error('playwright not found; run npm install in the repository root');
   }
-  throw new Error('playwright not found; install it in one of: ' + bases.join(', '));
 }
 
 function findFfmpeg() {
-  const candidates = [
-    process.env.FFMPEG,
-    'C:/Users/yushi/CodeBuddy/ffmpeg/ffmpeg/ffmpeg-master-latest-win64-gpl/bin/ffmpeg.exe',
-    'C:/Users/yushi/CodeBuddy/666666/video/ffmpeg.exe',
-    'ffmpeg'
-  ].filter(Boolean);
+  const candidates = [process.env.FFMPEG, 'ffmpeg'].filter(Boolean);
   for (const bin of candidates) {
     if (bin === 'ffmpeg') return bin;
     if (fs.existsSync(bin)) return bin;
