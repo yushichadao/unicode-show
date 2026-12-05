@@ -6,6 +6,8 @@
 
 作者：Yushichadao
 
+开发工具：CodeBuddy
+
 开发时间：2026-12-03 至 2026-12-05
 
 仓库：<https://github.com/yushichadao/unicode-show>
