@@ -1,0 +1,32 @@
+name: check
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: JavaScript syntax
+        run: |
+          node --check atlas.js
+          node --check tools/capture-unicode.mjs
+          node --check tools/capture-intro-outro.mjs
+          node --check tools/encode-frames.mjs
+          node --check tools/supervise-render.mjs
+          node --check tools/smoke-test.mjs
+      - name: Python syntax
+        run: python -m py_compile tools/*.py
+      - name: Smoke test
+        run: node tools/smoke-test.mjs
