@@ -1,6 +1,6 @@
 # Unicode 18.0 全码位一览
 
-这是一个可以逐个查看 Unicode 18.0 全部码位的网页查看器。范围从 `U+0000` 到 `U+10FFFF`，17 个平面，1,114,112 个码位；页面上的视频只是把这个查看器逐帧导出后的成片，不是项目主体。
+这是一个可以逐个查看 Unicode 18.0 全部码位的网页查看器。范围从 `U+0000` 到 `U+10FFFF`，17 个平面，1,114,112 个码位。
 
 > **REFERENCE ONLY / 仅展示学习，非商用。** Code Charts 字形来自官方 Unicode 18.0 Code Charts PDF；字体权利归各自权利人。仓库不提供字库下载，也不授予字体许可。详见 `REFERENCE-ONLY.md` 和 `THIRD_PARTY_NOTICES.md`。
 
@@ -16,7 +16,7 @@
 
 在线页面：<https://cub3d-editor.cn/unicode-show/>
 
-视频分段时间表：[BILIBILI-TIMESTAMPS.md](BILIBILI-TIMESTAMPS.md)（17 平面跳转短版 + 完整 430 段）
+B站置顶跳转表：[BILIBILI-TIMESTAMPS.md](BILIBILI-TIMESTAMPS.md)（17 平面短版 + 完整 430 段，供视频观众跳回仓库）
 
 ## 不想敲命令
 
@@ -81,7 +81,7 @@ chart-glyphs.js               字形分片入口桩
 chart-glyphs-loader.js        字形分片加载器
 sw.js                         字形分片浏览器缓存
 REFERENCE-ONLY.md             非商用参考展示声明
-BILIBILI-TIMESTAMPS.md        视频分段时间表（置顶短版 + 完整 430 段）
+BILIBILI-TIMESTAMPS.md        B站置顶跳转表（17 平面 + 完整 430 段）
 THIRD_PARTY_NOTICES.md        第三方来源与许可
 一键启动.bat                  Windows 零命令启动
 一键完整字形.bat              Windows 可选完整字形生成
@@ -98,7 +98,7 @@ tools/smoke-test.mjs          数据覆盖与资源完整性检查
 
 `chart-glyphs-0.js` 到 `chart-glyphs-6.js` 以及三个 `pdf-*.woff2` 不随仓库分发：它们由使用者从自己下载的 `CodeCharts.pdf` 本地生成，仅供展示、学习与个人研究，非商业使用。
 
-公开落地页的部署目录另外带有完整字形层，首次打开会下载约 700 MB 分片，之后由浏览器缓存复用；本地生成后刷新页面，就是与视频一致的 PDF 字形。重新生成字形后，必须同步抬高 `chart-glyphs-loader.js` 和 `sw.js` 里的 `?v=` 版本号，否则一年不可变缓存不会更新。
+公开落地页的部署目录另外带有完整字形层，首次打开会下载约 700 MB 分片，之后由浏览器缓存复用；本地生成后刷新页面，就是与 PDF Code Charts 一致的字形。重新生成字形后，必须同步抬高 `chart-glyphs-loader.js` 和 `sw.js` 里的 `?v=` 版本号，否则一年不可变缓存不会更新。
 
 ## 从零开始完整步骤
 
