@@ -297,6 +297,8 @@ npm run render:mux -- --bgm /path/to/your.m4a --aac
 npm run render:mux -- --no-audio
 ```
 
+`UFM.mp3` 是 Unicode 快闪圈生成器沿用的默认配乐文件名，本项目成片使用的那份与上游 LFS 文件哈希一致，但上游仓库没有明确的音频授权声明。**公开可下载不等于可用**，更不等于可随仓库再分发。别人做视频时请用自己有授权的音乐、明确允许同步到视频的素材库文件，或原创音乐；授权细节见 `THIRD_PARTY_NOTICES.md`。
+
 如果用非私用区版本，片头片尾是 `intro-nopua.mp4` / `outro-nopua.mp4`，加 `--nopua` 即可。
 
 ## 数据和实现
@@ -337,7 +339,7 @@ npm test
 | --- | --- | --- |
 | `npm test` 报 `missing file: pdf-*.woff2` | 这三个字体由 `CodeCharts.pdf` 本地生成，按许可不随仓库分发 | 先跑 `python tools/fetch-data.py` 和 `npm run data:charts`；只改页面时忽略提示即可，当前 smoke test 不会因此失败 |
 | `render:supervise` 报 `ffmpeg not found` 或找不到作者本机路径 | 渲染脚本只认 `FFMPEG` 环境变量或 `PATH` | 设置 `FFMPEG=/path/to/ffmpeg`，或把 `ffmpeg` 放进 `PATH`；不要用写死的绝对路径 |
-| `render:mux` 报 `missing BGM` | `bgm/UFM.mp3` 不随仓库分发 | 自备有授权的音频，用 `--bgm` 指向它；不需要音频时用 `--no-audio` |
+| `render:mux` 报 `missing BGM` | `bgm/UFM.mp3` 不随仓库分发，且上游没有明确音频授权 | 自备有授权的音频，用 `--bgm` 指向它；不需要音频时用 `--no-audio`；详见 `THIRD_PARTY_NOTICES.md` |
 | 生成字形后页面仍是系统字体 | `CHUNK_VERSION` 与页面 `?v=` 不一致，不可变缓存未更新 | 同步 `tools/export-codecharts.py` 的 `CHUNK_VERSION`、`chart-glyphs-loader.js` 和 `index.html` 里的 `?v=`，当前统一为 `170` |
 
 这些检查已经写进脚本和 CI；从 GitHub clone 后按“干净 clone 自检”执行即可，不需要改源码。
