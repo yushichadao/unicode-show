@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <title>UNICODE 18.0 / FULL CHARACTER ATLAS</title>
-<link rel="stylesheet" href="atlas.css?v=159">
+<link rel="stylesheet" href="atlas.css?v=170">
 </head>
 <body>
 <div class="loading" id="loading">
@@ -13,7 +13,7 @@
     <div class="loading-title">UNICODE 18.0 / FULL CHARACTER ATLAS</div>
     <div class="loading-status" id="loadingStatus">PREPARING VIEWER...</div>
     <div class="loading-bar"><span class="loading-fill" id="loadingFill"></span></div>
-    <div class="loading-note">FIRST LOAD DOWNLOADS ONLY THE CURRENT GLYPH SHARD.</div>
+    <div class="loading-note">FIRST LOAD PREPARES THE CURRENT GLYPH AND THE NEXT 1000.</div>
   </div>
 </div>
 <div class="viewport">
@@ -117,16 +117,16 @@
 <script>
 (function () {
   if (!('serviceWorker' in navigator)) return;
-  navigator.serviceWorker.register('sw.js?v=163').then(function () {
+  navigator.serviceWorker.register('sw.js?v=170').then(function () {
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {});
   }).catch(function () {});
 })();
 </script>
-<script src="chart-glyphs.js?v=160"></script>
-<script src="chart-glyphs-loader.js?v=161"></script>
-<script src="unicode-data.js?v=158"></script>
-<script src="radical-data.js?v=158"></script>
-<script src="chart-index.js?v=163"></script>
-<script src="atlas.js?v=166"></script>
+<script src="chart-glyphs.js?v=170"></script>
+<script src="chart-glyphs-loader.js?v=170"></script>
+<script src="unicode-data.js?v=170"></script>
+<script src="radical-data.js?v=170"></script>
+<script src="chart-index.js?v=170"></script>
+<script src="atlas.js?v=170"></script>
 </body>
 </html>

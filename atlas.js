@@ -746,6 +746,7 @@
   }
 
   let shardToken = 0;
+  let prefetchTimer = 0;
 
   function ensureShard(cp, silent = false) {
     if (!window.loadChartShard) return Promise.resolve(false);
@@ -757,12 +758,31 @@
     });
   }
 
+  function prefetchAhead(count) {
+    if (!window.prefetchChartShards || !state.order.length) return Promise.resolve();
+    const cps = [];
+    for (let i = 1; i <= count; i++) {
+      const row = records[state.order[(state.cursor + i) % state.order.length]];
+      if (row) cps.push(row[0]);
+    }
+    try { return window.prefetchChartShards(cps); } catch (_) { return Promise.resolve(); }
+  }
+
+  function schedulePrefetch() {
+    if (prefetchTimer) return;
+    prefetchTimer = setTimeout(() => {
+      prefetchTimer = 0;
+      prefetchAhead(1000);
+    }, 120);
+  }
+
   function showAt(position) {
     state.manual = null;
     if (!state.order.length) return;
     state.cursor = (position + state.order.length) % state.order.length;
     renderFrame();
     ensureShard(currentCodePoint());
+    schedulePrefetch();
   }
 
   function step(delta) {
@@ -880,9 +900,15 @@
     return row ? row[0] : 0;
   }
 
+  function closePanels(except) {
+    if (except !== 'search') closeSearch();
+    if (except !== 'about') closeAbout();
+    if (except !== 'dataset') toggleDatasetMenu(false);
+  }
+
   function openSearch() {
     setPlaying(false);
-    closeAbout();
+    closePanels('search');
     const cp = currentCodePoint();
     el('query').value = codePointLabel(cp);
     renderSearch(el('query').value);
@@ -895,9 +921,14 @@
     el('searchPanel').classList.remove('open');
   }
 
+  function toggleSearch() {
+    if (el('searchPanel').classList.contains('open')) closeSearch();
+    else openSearch();
+  }
+
   function openAbout() {
     setPlaying(false);
-    closeSearch();
+    closePanels('about');
     el('aboutPanel').hidden = false;
     el('aboutBtn').classList.add('active');
   }
@@ -910,6 +941,15 @@
   function toggleAbout() {
     if (el('aboutPanel').hidden) openAbout();
     else closeAbout();
+  }
+
+  function toggleDataset() {
+    setPlaying(false);
+    if (el('datasetMenu').classList.contains('open')) toggleDatasetMenu(false);
+    else {
+      closePanels('dataset');
+      toggleDatasetMenu(true);
+    }
   }
 
   function toggleJumpMode() {
@@ -1140,11 +1180,13 @@
   function bindControls() {
     renderDatasetList();
     updateSetButton();
-    el('setBtn').onclick = () => toggleDatasetMenu();
+    el('setBtn').onclick = toggleDataset;
     el('datasetList').onscroll = updateDatasetThumb;
     bindDatasetRail();
     document.addEventListener('click', (event) => {
-      if (!event.target.closest('#datasetMenu')) toggleDatasetMenu(false);
+      if (event.target.closest('#searchBtn,#aboutBtn,#setBtn')) return;
+      if (event.target.closest('.search-panel,.about-panel,.dataset-menu')) return;
+      closePanels();
     });
     el('datasetList').onclick = (event) => {
       const item = event.target.closest('.dataset-item');
@@ -1167,7 +1209,7 @@
     el('next').onclick = () => { setPlaying(false); step(1); };
     el('last').onclick = () => { setPlaying(false); showAt(state.order.length - 1); };
     el('guidesBtn').onclick = toggleGuides;
-    el('searchBtn').onclick = openSearch;
+    el('searchBtn').onclick = toggleSearch;
     el('searchClose').onclick = closeSearch;
     el('aboutBtn').onclick = toggleAbout;
     el('aboutClose').onclick = closeAbout;
@@ -1221,34 +1263,50 @@
       else if (event.key === 'End') showAt(state.order.length - 1);
       else if (event.key === '/') openSearch();
       else if (event.key === '?') toggleAbout();
-      else if (event.key === 'Escape') { closeSearch(); closeAbout(); }
+      else if (event.key === 'Escape') { closePanels(); }
       else if (event.key === 'g' || event.key === 'G') toggleGuides();
       else return;
       event.preventDefault();
     });
   }
 
-  function setLoading(text, ratio) {
-    const box = el('loading');
-    if (!box) return;
-    const status = el('loadingStatus');
+  let loadingRaf = 0;
+  let loadingValue = 0.08;
+  let loadingTarget = 0.08;
+
+  function paintLoading() {
     const fill = el('loadingFill');
-    if (status) status.textContent = text;
-    if (fill) fill.style.width = Math.round(Math.max(0, Math.min(1, ratio)) * 100) + '%';
+    loadingValue += (loadingTarget - loadingValue) * 0.18;
+    if (Math.abs(loadingTarget - loadingValue) < 0.002) loadingValue = loadingTarget;
+    if (fill) fill.style.width = (loadingValue * 100).toFixed(2) + '%';
+    loadingRaf = loadingValue === loadingTarget ? 0 : requestAnimationFrame(paintLoading);
+  }
+
+  function setLoading(text, ratio) {
+    const status = el('loadingStatus');
+    if (status && status.textContent !== text) status.textContent = text;
+    loadingTarget = Math.max(0, Math.min(1, ratio));
+    if (!loadingRaf) loadingRaf = requestAnimationFrame(paintLoading);
   }
 
   function finishLoading(text) {
     setLoading(text, 1);
     const box = el('loading');
-    if (!box) return;
-    setTimeout(() => {
-      box.classList.add('done');
-      setTimeout(() => { box.hidden = true; }, 200);
-    }, 120);
+    if (!box) return Promise.resolve();
+    return new Promise((resolve) => {
+      const settle = () => {
+        if (loadingRaf) { requestAnimationFrame(settle); return; }
+        setTimeout(() => {
+          box.classList.add('done');
+          setTimeout(() => { box.hidden = true; resolve(); }, 260);
+        }, 80);
+      };
+      settle();
+    });
   }
 
   async function start() {
-    setLoading('PREPARING VIEWER...', 0.12);
+    setLoading('PREPARING VIEWER...', 0.1);
     fitCanvas();
     buildOrder();
     bindControls();
@@ -1257,17 +1315,22 @@
     fitCanvas();
     drawGuides();
     setPlaying(false);
-    setLoading('LOADING GLYPH SHARD...', 0.55);
-    let loaded = false;
-    try { loaded = await ensureShard(currentCodePoint(), true); } catch (_) {}
+    setLoading('LOADING CURRENT GLYPH...', 0.46);
+    const cp = currentCodePoint();
+    let loaded = !!(window.chartShardReady && window.chartShardReady(cp));
+    if (!loaded) {
+      try { loaded = await ensureShard(cp, true); } catch (_) {}
+    }
     renderFrame();
     fitCanvas();
     drawGuides();
+    setLoading('LOADING NEXT 1000 GLYPHS...', 0.82);
+    try { await prefetchAhead(1000); } catch (_) {}
     if (document.fonts && document.fonts.ready) {
       try { await document.fonts.ready; } catch (_) {}
       drawGuides();
     }
-    finishLoading(loaded ? 'READY' : 'READY / SYSTEM FONT FALLBACK');
+    await finishLoading(loaded ? 'READY' : 'READY / SYSTEM FONT FALLBACK');
     addEventListener('resize', () => { fitCanvas(); drawGuides(); });
   }
 
