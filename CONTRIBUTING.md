@@ -23,7 +23,7 @@ npm run render:intro
 npm run render:mux
 ```
 
-`render:mux` 会生成 `build/mux/video-list.txt` 并输出 `build/unicode-final.mp4`。BGM 默认读 `bgm/UFM.mp3`，不随仓库分发；自备有授权的音频后用 `--bgm` 指定，或用 `--no-audio` 输出无声版。所有渲染脚本都只认 `FFMPEG` 环境变量或 `PATH` 里的 `ffmpeg`。
+`render:mux` 会生成 `build/mux/video-list.txt` 并输出 `build/unicode-final.mp4`。BGM 默认读 `bgm/UFM.mp3`，不随仓库分发；自备有授权的音频后用 `--bgm` 指定，或用 `--no-audio` 输出无声版。音轨默认用 `-c:a copy` 原样保留，需要 AAC 时显式加 `--aac`。所有渲染脚本都只认 `FFMPEG` 环境变量或 `PATH` 里的 `ffmpeg`。
 
 ## 代码结构
 

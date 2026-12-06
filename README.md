@@ -287,12 +287,13 @@ npm run render:intro
 npm run render:mux
 ```
 
-脚本会按 `intro.mp4` → `unicode-full.mp4` → `outro.mp4` 生成 `build/mux/video-list.txt`，再输出 `build/unicode-final.mp4`。它使用 `FFMPEG` 环境变量，找不到时回退到 `PATH` 里的 `ffmpeg`。
+脚本会按 `intro.mp4` → `unicode-full.mp4` → `outro.mp4` 生成 `build/mux/video-list.txt`，再输出 `build/unicode-final.mp4`。它使用 `FFMPEG` 环境变量，找不到时回退到 `PATH` 里的 `ffmpeg`。配乐默认按原样复制音轨（`-c:a copy`），保持 MP3 声音不被重新编码；只有在你明确需要 AAC 时才加 `--aac`。
 
 BGM 默认读 `bgm/UFM.mp3`，不在仓库里，请自行准备并确认授权；可用 `--bgm` 指定别的文件，或用 `--no-audio` 输出无声版：
 
 ```bash
 npm run render:mux -- --bgm /path/to/your.mp3
+npm run render:mux -- --bgm /path/to/your.m4a --aac
 npm run render:mux -- --no-audio
 ```
 

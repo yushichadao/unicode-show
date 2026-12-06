@@ -35,6 +35,7 @@ const intro = input(arg('intro', 'intro' + (NOPua ? '-nopua' : '') + '.mp4'), 'i
 const video = input(arg('video', 'unicode-full.mp4'), 'main video');
 const outro = input(arg('outro', 'outro' + (NOPua ? '-nopua' : '') + '.mp4'), 'outro video');
 const noAudio = process.argv.includes('--no-audio');
+const aacAudio = process.argv.includes('--aac');
 const bgm = noAudio ? null : input(arg('bgm', 'bgm/UFM.mp3'), 'BGM');
 const out = path.resolve(ROOT, String(arg('output', 'build/unicode-final.mp4')));
 const list = path.resolve(ROOT, String(arg('list', 'build/mux/video-list.txt')));
@@ -47,11 +48,10 @@ fs.writeFileSync(list, [intro, video, outro].map((file) => 'file ' + quote(file)
 
 const args = ['-y', '-f', 'concat', '-safe', '0', '-i', list];
 if (bgm) {
-  args.push(
-    '-stream_loop', '-1', '-i', bgm,
-    '-map', '0:v:0', '-map', '1:a:0',
-    '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-shortest'
-  );
+  args.push('-stream_loop', '-1', '-i', bgm, '-map', '0:v:0', '-map', '1:a:0', '-c:v', 'copy');
+  if (aacAudio) args.push('-c:a', 'aac', '-b:a', '192k');
+  else args.push('-c:a', 'copy');
+  args.push('-shortest');
 } else {
   args.push('-map', '0:v:0', '-an', '-c:v', 'copy');
 }
