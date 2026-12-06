@@ -32,7 +32,9 @@ const FPS = Number(arg(argv, 'fps', config.collector.fps));
 const SEG_TOTAL = segmentsFromRanges(ranges, BATCH).length;
 const TARGET = Number(arg(argv, 'target', SEG_TOTAL));
 const STAGGER = Number(arg(argv, 'stagger', 90)) * 1000;
-const MAX_PARALLEL = Number(arg(argv, 'parallel', SHARDS));
+const TOTAL_MB = Math.round(os.totalmem() / 1048576);
+const DEFAULT_NEED_MB = Math.min(3200, Math.max(256, Math.floor(TOTAL_MB * 0.2)));
+const NEED_MB = Number(arg(argv, 'need-mb', DEFAULT_NEED_MB));
 const SCRIPT = path.join(HERE, 'capture-unicode.mjs');
 const FFMPEG = process.env.FFMPEG || 'ffmpeg';
 if (FFMPEG !== 'ffmpeg' && !fs.existsSync(FFMPEG)) throw new Error(`FFMPEG not found: ${FFMPEG}`);
@@ -63,11 +65,13 @@ function launchShard(shard) {
 
 async function main() {
   console.log('supervisor start | shards=' + SHARDS + ' batch=' + BATCH + ' segments=' + SEG_TOTAL + ' fps=' + FPS +
-    ' frames=' + rangeCount(ranges) + ' selection=' + formatRanges(ranges) + ' stagger=' + (STAGGER / 1000) + 's');
+    ' frames=' + rangeCount(ranges) + ' selection=' + formatRanges(ranges) + ' stagger=' + (STAGGER / 1000) +
+    's need-mb=' + NEED_MB + ' total-mb=' + TOTAL_MB);
   const running = new Map();
 
   const freeMB = () => Math.round(os.freemem() / 1048576);
   const waitForMemory = async (needMB) => {
+    if (!Number.isFinite(needMB) || needMB <= 0) return freeMB();
     for (;;) {
       const free = freeMB();
       if (free >= needMB) return free;
@@ -77,7 +81,7 @@ async function main() {
   };
 
   const startShard = async (shard) => {
-    await waitForMemory(Number(arg(argv, 'need-mb', 3200)));
+    await waitForMemory(NEED_MB);
     const child = launchShard(shard);
     running.set(shard, child);
     console.log('launched shard', shard, 'pid', child.pid, 'free', freeMB() + 'MB');

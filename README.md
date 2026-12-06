@@ -82,9 +82,9 @@ npm run data:charts
 
 直接双击 `video-config.html`，或者运行 `npm run config:gui` 后打开 <http://localhost:8000/video-config.html>。
 
-gui可以自由写配置：选择全码位、非私用区、Unicode 区块或自定义码位范围；填写标题、副标题和 `TOOL`；调整 FPS、分段大小、分片数、片头片尾帧数、BGM 与输出路径。高级区域可以直接编辑 JSON，也可以导入已有配置。点击“下载 video-config.json”，把文件放在项目根目录。
+GUI 可以自由写配置：选择全码位、非私用区、Unicode 区块或自定义码位范围；填写标题、副标题、作者、仓库、片头/片尾别名等原片文案；调整 FPS、分段大小、分片数、片头片尾帧数、BGM 与输出路径。高级区域可以直接编辑 JSON，也可以导入已有配置。点击“下载 video-config.json”，把文件放在项目根目录。
 
-作者署名通过 `TOOL` 写入成片，默认 `Yushichadao VIDEO CONFIG`；仓库、B站和来源网址只展示在 GUI 页面，不写入导出的配置或生成的视频。你可以在 GUI 中把 `TOOL` 改成自己的工具名。
+片头片尾按原片文案渲染：`AUTHOR`、`REPO`、`SCRIPT` 等字段都可在 GUI 调整；`TOOL` 固定为 `Yushichadao VIDEO CONFIG`，GUI 只读且配置加载层强制覆盖，不会写入画面。B站和来源网址只展示在 GUI 页面。
 
 如果要先确认浏览器和 ffmpeg 正常，可以跑小样（小样不用于最终成片）：
 
@@ -101,9 +101,11 @@ npm run render:config
 
 `config:check` 只打印将要执行的命令和选中的码位范围，不生成文件。`render:config` 会依次完成采集、片头片尾、最终合成和分段输出，成功时最后一行是 `RENDER_DONE ...`，成片在配置里的 `compositor.output` 路径，默认是 `build/unicode-final.mp4`。
 
-分段输出可在 GUI 的 `05 / COMPOSITOR` 区调节：`SPLIT OUTPUT` 开关、`MAX HOURS / PART` 小时数、`SPLIT PATTERN (OPTIONAL)` 文件名模板。对应 JSON 字段是 `compositor.segmentMaxHours`（`0` 表示关闭分段）、`compositor.segmentOutput`（可选，必须包含 `%03d`）。默认 `9.9` 小时，实际切分点会再留 2 分钟关键帧余量，避免平台按整 10 小时判超时不通过。默认分段文件名是 `build/unicode-final-part-001.mp4`、`build/unicode-final-part-002.mp4` ...。也可以单独运行 `npm run render:split`，或用 `node tools/split-video.mjs --config video-config.json --max-hours 5` 临时改时长；`--segment-seconds 120` 可以直接按秒切分，方便测试。
+分段输出可在 GUI 的 `05 / COMPOSITOR` 区调节：`SPLIT OUTPUT` 开关、`MAX HOURS / PART` 小时数、`SPLIT PATTERN (OPTIONAL)` 文件名模板。对应 JSON 字段是 `compositor.segmentMaxHours`（`0` 表示关闭分段）、`compositor.segmentOutput`（可选，必须包含 `%03d`）。默认 `9.9` 小时，实际切分点会再留 2 分钟关键帧余量，避免平台按整 10 小时判超时不通过。默认分段文件名是 `build/unicode-final-part-000.mp4`、`build/unicode-final-part-001.mp4` ...。也可以单独运行 `npm run render:split`，或用 `node tools/split-video.mjs --config video-config.json --max-hours 5` 临时改时长；`--segment-seconds 120` 可以直接按秒切分，方便测试。
 
 旧的 `render:supervise`、`render:all`、`render:intro`、`render:mux` 仍然可以单独使用；`render:config` 只是把同一套脚本串起来，并统一读取 `video-config.json`。全量渲染会生成 1,114,112 帧，耗时长、磁盘占用大；自定义小范围更适合先试跑。
+
+内存方面，默认 `shards=1`、ffmpeg 固定 `-threads 2`，采集时逐帧写盘，不需要一次性把全码位装进内存。多分片监督模式会按物理内存的 20% 自动计算空闲内存阈值（最低 256 MB、最高 3200 MB），需要完全关闭等待可加 `--need-mb 0`；低内存机器请保持 `shards=1`，必要时把 `batch` 调小。
 
 ## 直接运行页面
 
