@@ -5,9 +5,17 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <title>UNICODE 18.0 / FULL CHARACTER ATLAS</title>
-<link rel="stylesheet" href="atlas.css?v=158">
+<link rel="stylesheet" href="atlas.css?v=159">
 </head>
 <body>
+<div class="loading" id="loading">
+  <div class="loading-box">
+    <div class="loading-title">UNICODE 18.0 / FULL CHARACTER ATLAS</div>
+    <div class="loading-status" id="loadingStatus">PREPARING VIEWER...</div>
+    <div class="loading-bar"><span class="loading-fill" id="loadingFill"></span></div>
+    <div class="loading-note">FIRST LOAD DOWNLOADS ONLY THE CURRENT GLYPH SHARD.</div>
+  </div>
+</div>
 <div class="viewport">
   <div class="canvas" id="canvas">
     <div class="progress" id="progress"><div class="fill" id="progFill"></div><span class="pl" id="progLeft">000000 / 000000</span><span class="pr" id="progRight">0.00%</span></div>
@@ -119,6 +127,6 @@
 <script src="unicode-data.js?v=158"></script>
 <script src="radical-data.js?v=158"></script>
 <script src="chart-index.js?v=163"></script>
-<script src="atlas.js?v=165"></script>
+<script src="atlas.js?v=166"></script>
 </body>
 </html>

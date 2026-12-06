@@ -747,12 +747,12 @@
 
   let shardToken = 0;
 
-  function ensureShard(cp) {
+  function ensureShard(cp, silent = false) {
     if (!window.loadChartShard) return Promise.resolve(false);
     if (window.chartShardReady && window.chartShardReady(cp)) return Promise.resolve(false);
     const token = ++shardToken;
     return window.loadChartShard(cp).then((loaded) => {
-      if (loaded && token === shardToken && currentCodePoint() === cp) renderFrame();
+      if (loaded && !silent && token === shardToken && currentCodePoint() === cp) renderFrame();
       return loaded;
     });
   }
@@ -1228,18 +1228,47 @@
     });
   }
 
-  function start() {
+  function setLoading(text, ratio) {
+    const box = el('loading');
+    if (!box) return;
+    const status = el('loadingStatus');
+    const fill = el('loadingFill');
+    if (status) status.textContent = text;
+    if (fill) fill.style.width = Math.round(Math.max(0, Math.min(1, ratio)) * 100) + '%';
+  }
+
+  function finishLoading(text) {
+    setLoading(text, 1);
+    const box = el('loading');
+    if (!box) return;
+    setTimeout(() => {
+      box.classList.add('done');
+      setTimeout(() => { box.hidden = true; }, 200);
+    }, 120);
+  }
+
+  async function start() {
+    setLoading('PREPARING VIEWER...', 0.12);
     fitCanvas();
     buildOrder();
     bindControls();
     syncGuides();
     renderFrame();
-    ensureShard(currentCodePoint());
     fitCanvas();
     drawGuides();
     setPlaying(false);
+    setLoading('LOADING GLYPH SHARD...', 0.55);
+    let loaded = false;
+    try { loaded = await ensureShard(currentCodePoint(), true); } catch (_) {}
+    renderFrame();
+    fitCanvas();
+    drawGuides();
+    if (document.fonts && document.fonts.ready) {
+      try { await document.fonts.ready; } catch (_) {}
+      drawGuides();
+    }
+    finishLoading(loaded ? 'READY' : 'READY / SYSTEM FONT FALLBACK');
     addEventListener('resize', () => { fitCanvas(); drawGuides(); });
-    if (document.fonts && document.fonts.ready) document.fonts.ready.then(drawGuides);
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
