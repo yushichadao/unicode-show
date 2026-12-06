@@ -130,10 +130,16 @@ const customRanges = mergeRanges([
 check(rangeCount(customRanges) === 176, 'video config: custom range parsing/count failed');
 check(config.video.tool === FIXED_TOOL, 'video config: tool must be fixed');
 check(config.video.author === 'Yushichadao' && config.video.repo === 'GITHUB.COM/Yushichadao/UNICODE-SHOW', 'video config: original copy defaults missing');
+check(config.collector.parallel === 1 && config.collector.staggerSec === 0 && config.collector.needMb === 0,
+  'video config: collector parallel defaults missing');
 const guiHtml = fs.readFileSync(path.join(ROOT, 'video-config.html'), 'utf8');
 check(guiHtml.includes('id="tool"'), 'video-config.html: TOOL field missing');
 check(/id="tool"[^>]*readonly/.test(guiHtml), 'video-config.html: TOOL field must be readonly');
 check(guiHtml.includes('id="author"') && guiHtml.includes('id="repo"'), 'video-config.html: original copy fields missing');
+check(guiHtml.includes('id="parallel"') && guiHtml.includes('id="needMb"') && guiHtml.includes('id="noSplit"') &&
+  guiHtml.includes('id="presetRecommended"'), 'video-config.html: parallel/split controls missing');
+const renderJs = fs.readFileSync(path.join(ROOT, 'tools/render-video.mjs'), 'utf8');
+check(/'--parallel'/.test(renderJs) && /'--need-mb'/.test(renderJs), 'render-video.mjs: parallel options not forwarded');
 const introJs = fs.readFileSync(path.join(ROOT, 'tools/capture-intro-outro.mjs'), 'utf8');
 check(/FIXED_TOOL/.test(introJs), 'capture-intro-outro.mjs: fixed tool import missing');
 check(/\['REPO', repo\]/.test(introJs), 'capture-intro-outro.mjs: original REPO copy missing');

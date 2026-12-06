@@ -281,16 +281,26 @@ U+1F600-U+1F60F</textarea>
           <div class="field"><label for="fps">FPS</label><input id="fps" type="number" min="1" max="60" value="10"></div>
           <div class="field"><label for="batch">BATCH FRAMES</label><input id="batch" type="number" min="1" value="6000"></div>
           <div class="field"><label for="shards">SHARDS</label><input id="shards" type="number" min="1" max="16" value="1"></div>
+          <div class="field"><label for="parallel">PARALLEL</label><input id="parallel" type="number" min="1" max="16" value="1"></div>
+          <div class="field"><label for="staggerSec">STAGGER SEC</label><input id="staggerSec" type="number" min="0" max="3600" value="0"></div>
+          <div class="field"><label for="needMb">MEMORY NEED MB</label><input id="needMb" type="number" min="-1" value="0"></div>
+          <div class="hint wide">SHARDS = TOTAL WORKERS · PARALLEL = MAX RUNNING · NEED MB: 0 = AUTO, -1 = NO WAIT, &gt;0 = EXPLICIT</div>
           <div class="field"><label for="crf">CRF</label><input id="crf" type="number" min="0" max="51" value="18"></div>
           <div class="field">
             <label for="preset">PRESET</label>
             <select id="preset">
-              <option>ultrafast</option><option>veryfast</option><option>faster</option><option>fast</option><option>medium</option><option>slow</option>
+              <option>ultrafast</option><option selected>veryfast</option><option>faster</option><option>fast</option><option>medium</option><option>slow</option>
             </select>
           </div>
           <div class="field"><label for="collectorOut">OUT DIR</label><input id="collectorOut" type="text" value="build"></div>
           <div class="field wide"><label for="collectorVideo">MAIN VIDEO</label><input id="collectorVideo" type="text" value="unicode-full.mp4"></div>
           <button class="toggle wide" id="keepFrames" type="button" aria-pressed="false"><span>KEEP FRAMES</span><i></i></button>
+          <div class="btn-row wide" style="margin-top:12px">
+            <button class="btn soft" id="presetRecommended" type="button">RECOMMENDED</button>
+            <button class="btn quiet" id="presetSerial" type="button">SERIAL LOW MEMORY</button>
+            <button class="btn quiet" id="presetParallel" type="button">HIGH MEMORY</button>
+          </div>
+          <div class="hint wide">DEFAULT RECOMMENDED: SHARDS 1 · PARALLEL 1 · BATCH 6000 · NEED MB 0 AUTO · SPLIT 9.9H</div>
         </div>
       </section>
 
@@ -329,6 +339,7 @@ THANKS | THANKS FOR WATCHING</textarea>
           <div class="field"><label for="bgmInput">BGM</label><input id="bgmInput" type="text" value="bgm/UFM.mp3"></div>
           <div class="field wide"><label for="finalOutput">FINAL OUTPUT</label><input id="finalOutput" type="text" value="build/unicode-final.mp4"></div>
           <button class="toggle" id="splitOutput" type="button" aria-pressed="true"><span>SPLIT OUTPUT</span><i></i></button>
+          <button class="btn quiet" id="noSplit" type="button">NO SPLIT</button>
           <div class="field"><label for="segmentMaxHours">MAX HOURS / PART</label><input id="segmentMaxHours" type="number" value="9.9"></div>
           <div class="field wide"><label for="segmentOutput">SPLIT PATTERN (OPTIONAL)</label><input id="segmentOutput" type="text" value=""></div>
           <button class="toggle" id="noAudio" type="button" aria-pressed="false"><span>SILENT OUTPUT</span><i></i></button>
@@ -516,6 +527,9 @@ THANKS | THANKS FOR WATCHING</textarea>
         fps:num('fps',10),
         batch:num('batch',6000),
         shards:num('shards',1),
+        parallel:num('parallel',1),
+        staggerSec:num('staggerSec',0),
+        needMb:num('needMb',0),
         crf:num('crf',18),
         preset:val('preset') || 'veryfast',
         out:val('collectorOut') || 'build',
@@ -615,6 +629,9 @@ THANKS | THANKS FOR WATCHING</textarea>
     $('fps').value = c.fps == null ? 10 : c.fps;
     $('batch').value = c.batch == null ? 6000 : c.batch;
     $('shards').value = c.shards == null ? 1 : c.shards;
+    $('parallel').value = c.parallel == null ? 1 : c.parallel;
+    $('staggerSec').value = c.staggerSec == null ? 0 : c.staggerSec;
+    $('needMb').value = c.needMb == null ? 0 : c.needMb;
     $('crf').value = c.crf == null ? 18 : c.crf;
     $('preset').value = c.preset || 'veryfast';
     $('collectorOut').value = c.out || 'build';
@@ -687,12 +704,33 @@ THANKS | THANKS FOR WATCHING</textarea>
     selectedBlocks = new Set(blocks.filter(function(b){ return wanted.indexOf(b.name) >= 0; }).map(function(b){ return b.name; }));
     refresh(); renderBlockList($('blockSearch').value);
   });
-  ['title','subtitle','tool','version','runtime','author','repo','introAlias','outroAlias','script','direction','ranges','fps','batch','shards','crf','preset','collectorOut','collectorVideo','introFrames','outroFrames','introSlides','outroSlides','introInput','outroInput','videoInput','bgmInput','finalOutput','segmentMaxHours','segmentOutput'].forEach(function(id){
+  ['title','subtitle','tool','version','runtime','author','repo','introAlias','outroAlias','script','direction','ranges','fps','batch','shards','parallel','staggerSec','needMb','crf','preset','collectorOut','collectorVideo','introFrames','outroFrames','introSlides','outroSlides','introInput','outroInput','videoInput','bgmInput','finalOutput','segmentMaxHours','segmentOutput'].forEach(function(id){
     $(id).addEventListener('input', refresh);
     $(id).addEventListener('change', refresh);
   });
   ['keepFrames','splitOutput','noAudio','aac','renderIntro','renderMux'].forEach(function(id){
     $(id).addEventListener('click', function(){ setOn(id, !isOn(id)); refresh(); });
+  });
+  function setParam(id, value){ $(id).value = value; }
+  $('presetRecommended').addEventListener('click', function(){
+    setParam('fps',10); setParam('batch',6000); setParam('shards',1); setParam('parallel',1);
+    setParam('staggerSec',0); setParam('needMb',0); setParam('crf',18); $('preset').value = 'veryfast';
+    setOn('splitOutput', true); setParam('segmentMaxHours',9.9);
+    refresh(); setStatus('RECOMMENDED DEFAULTS APPLIED', 'good');
+  });
+  $('presetSerial').addEventListener('click', function(){
+    setParam('batch',1000); setParam('shards',1); setParam('parallel',1);
+    setParam('staggerSec',0); setParam('needMb',-1); setParam('crf',23); $('preset').value = 'veryfast';
+    refresh(); setStatus('SERIAL LOW MEMORY APPLIED', 'good');
+  });
+  $('presetParallel').addEventListener('click', function(){
+    setParam('batch',6000); setParam('shards',3); setParam('parallel',2);
+    setParam('staggerSec',90); setParam('needMb',0); setParam('crf',18); $('preset').value = 'veryfast';
+    refresh(); setStatus('HIGH MEMORY PARALLEL APPLIED', 'good');
+  });
+  $('noSplit').addEventListener('click', function(){
+    setOn('splitOutput', false); setParam('segmentMaxHours',0);
+    refresh(); setStatus('SPLIT OUTPUT DISABLED', 'good');
   });
   $('applyJson').addEventListener('click', function(){
     try {

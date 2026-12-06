@@ -42,6 +42,9 @@ export const DEFAULT_CONFIG = {
     fps: 10,
     batch: 6000,
     shards: 1,
+    parallel: 1,
+    staggerSec: 0,
+    needMb: 0,
     crf: 18,
     preset: 'veryfast',
     out: 'build',
@@ -286,6 +289,9 @@ export function validateConfig(config, ranges = resolveRanges(config)) {
   checkNumber(c.fps, 'collector.fps', 1, 60);
   checkNumber(c.batch, 'collector.batch', 1, MAX_CODE_POINT + 1);
   checkNumber(c.shards, 'collector.shards', 1, 64);
+  checkNumber(c.parallel, 'collector.parallel', 1, 64);
+  checkNumber(c.staggerSec, 'collector.staggerSec', 0, 3600);
+  checkNumber(c.needMb, 'collector.needMb', -1, 1048576);
   checkNumber(c.crf, 'collector.crf', 0, 51);
   checkNumber(io.introFrames, 'introOutro.introFrames', 0, 100000);
   checkNumber(io.outroFrames, 'introOutro.outroFrames', 0, 100000);

@@ -39,7 +39,13 @@ function collectorCommand() {
     '--fps', String(config.collector.fps)
   ];
   if (shards > 1) {
-    return [process.execPath, path.join(HERE, 'supervise-render.mjs'), ...common, '--shards', String(shards)];
+    const parallel = Math.max(1, Math.min(shards, Number(config.collector.parallel) || 1));
+    const stagger = Math.max(0, Number(config.collector.staggerSec) || 0);
+    const needMb = Number(config.collector.needMb ?? 0);
+    const needArg = needMb < 0 ? '0' : needMb === 0 ? 'auto' : String(needMb);
+    return [process.execPath, path.join(HERE, 'supervise-render.mjs'), ...common,
+      '--shards', String(shards), '--parallel', String(parallel),
+      '--stagger', String(stagger), '--need-mb', needArg];
   }
   return [process.execPath, path.join(HERE, 'capture-unicode.mjs'), 'all', ...common];
 }
