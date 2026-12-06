@@ -70,20 +70,25 @@ function withSuffix(file, suffix) {
   return path.join(parsed.dir, parsed.name + suffix + parsed.ext);
 }
 
+const VIDEO_THEME = {
+  '--range-h': '188',
+  '--bg': 'hsl(188 42% 12%)',
+  '--bg-deep': 'hsl(188 45% 8%)',
+  '--fg': 'hsl(188 26% 86%)',
+  '--fg-soft': 'hsl(188 22% 74%)',
+  '--muted': 'hsl(188 16% 62% / .92)',
+  '--dim': 'hsl(188 14% 52% / .85)',
+  '--line': 'hsl(188 30% 50% / .34)',
+  '--line-strong': 'hsl(188 35% 56% / .58)',
+  '--grid': 'hsl(188 40% 60% / .07)',
+  '--accent': 'hsl(188 52% 55%)',
+  '--accent-soft': 'hsl(188 45% 50% / .24)',
+  '--panel': 'hsl(188 34% 15% / .96)'
+};
+
 const EXTRA_CSS = `
 <style>
 .seq{position:absolute;inset:0}
-.seq-outro{
-  --range-h:272;
-  --bg:hsl(272 38% 92%);
-  --fg:hsl(272 46% 18%);
-  --fg-soft:hsl(272 38% 26%);
-  --muted:hsl(272 28% 38% / .90);
-  --dim:hsl(272 24% 48% / .85);
-  --line:hsl(272 24% 44% / .22);
-  --accent:hsl(272 50% 34%);
-  background:var(--bg);color:var(--fg);
-}
 .seq-card{position:absolute;left:var(--center);top:505px;width:760px;height:340px;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:transparent;transform-origin:center center}
 .seq-card svg{position:absolute;inset:0;display:block}
 .seq-card rect{fill:none;stroke:var(--accent);stroke-width:4;stroke-dasharray:24 16}
@@ -303,6 +308,9 @@ async function captureClip(name, clip, out) {
     await page.goto('file:///' + INDEX, { waitUntil: 'load', timeout: 300000 });
     await page.waitForFunction(() => !!(window.UCDATA && window.CHART_GLYPHS && document.getElementById('counter')), null, { timeout: 300000 });
     await page.evaluate(() => document.fonts.ready);
+    await page.evaluate((vars) => {
+      for (const [key, value] of Object.entries(vars)) document.documentElement.style.setProperty(key, value);
+    }, VIDEO_THEME);
     await page.evaluate(() => {
       document.getElementById('setBtn')?.click();
       document.querySelector('.dataset-item[data-id="all"]')?.click();
