@@ -1,6 +1,8 @@
 # 参与开发
 
-这个仓库的目标是让人能独立接手：下载数据、生成页面、跑测试、重新渲染视频，都不依赖作者本机环境。面向零基础使用者，Windows 双击 `一键启动.bat` 即可打开查看器；需要 PDF 原字形时再双击 `一键完整字形.bat`，生成物不会进仓库。
+这个仓库的目标是让人能独立接手：下载数据、生成页面、跑测试、重新渲染视频，都不依赖作者本机环境。面向零基础使用者，Windows 双击 `一键启动.bat` 即可打开查看器；需要 PDF 原字形时再双击 `一键完整字形.bat`，生成物不会进仓库。两个批处理与 `README.md` 的 PowerShell 手动步骤等价；双击失败时按 README 用 PowerShell 执行同一组命令。
+
+Windows 批处理约定：提示文字只用 ASCII，避免在 cmd 的 DBCS 代码页下被拆成命令；`.gitattributes` 强制 `*.bat` / `*.cmd` 使用 CRLF 换行。修改后请用 `git archive` 或 Release ZIP 检查换行与字符，不要把中文提示或中文文件名硬编码进命令。
 
 ## 开发流程
 
@@ -32,7 +34,7 @@ npm run config:check
 npm run render:config
 ```
 
-`render:sample` 只用于确认环境。`config:check` 只打印计划和选中的码位范围；`render:config` 依次跑采集、片头片尾、最终合成和分段输出。分段由 `compositor.segmentMaxHours` 控制，默认 `9.9` 小时，`0` 关闭；输出模板可用 `compositor.segmentOutput` 覆盖。GUI 可以选择全码位、非私用区、Unicode 区块或自定义范围，也能直接编辑 JSON；成片来源信息只写 `TOOL` 字段，默认 `Yushichadao VIDEO CONFIG`（作者署名 + GUI 名），不写仓库或来源网址。
+`render:sample` 只用于确认环境。`config:check` 只打印计划和选中的码位范围；`render:config` 依次跑采集、片头片尾、最终合成和分段输出。分段由 `compositor.segmentMaxHours` 控制，默认 `9.9` 小时，`0` 关闭；输出模板可用 `compositor.segmentOutput` 覆盖。GUI 可以选择全码位、非私用区、Unicode 区块或自定义范围，也能直接编辑 JSON。片头片尾按原片文案渲染：`AUTHOR`、`REPO`、`SCRIPT`、`DIRECTION` 等字段可在 GUI 调整；`TOOL` 固定为 `Yushichadao VIDEO CONFIG`，界面只读且配置加载层强制覆盖。B站和来源网址只在 GUI 页面展示，除非使用者主动在文案字段填写，否则不会进入配置或成片。
 
 旧的 `render:supervise`、`render:all`、`render:intro`、`render:mux` 仍可单独使用，适合手动控制中间产物。`render:mux` 会生成 `build/mux/video-list.txt` 并输出 `build/unicode-final.mp4`。BGM 默认读 `bgm/UFM.mp3`，不随仓库分发；来源是 `THIRD_PARTY_NOTICES.md` 链接的 Unicode 快闪通用素材仓库。运行 `npm run bgm:fetch` 可从上游下载并校验 SHA-256，`一键完整字形.bat` 也会自动下载。自备其他音频时用 `--bgm` 指定，或用 `--no-audio` 输出无声版。音轨默认用 `-c:a copy` 原样保留，需要 AAC 时显式加 `--aac`。所有渲染脚本都只认 `FFMPEG` 环境变量或 `PATH` 里的 `ffmpeg`；如果本机已有 Chrome/Edge，也可以用 `UNICODE_CHROMIUM_PATH` 指定浏览器可执行文件，跳过 Playwright 自带 Chromium 下载。
 

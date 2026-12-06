@@ -24,12 +24,34 @@ Windows 用户可以按“零基础”方式使用：
 
 - 双击 `一键启动.bat`：自动准备依赖、打开浏览器、启动本地查看器。默认不下载 PDF、不生成字形分片，几秒到几十秒就能看到页面。
 - 双击 `一键完整字形.bat`：只在想看 PDF 原字形或准备渲染素材时运行一次；它会下载 `CodeCharts.pdf` 和通用 BGM，生成字体和分片，完成后自动打开查看器。之后再用 `一键启动.bat` 就会自动使用完整字形。
+- 如果双击后窗口一闪而过，或提示 `is not recognized as an internal or external command`，改用下面的 PowerShell 手动步骤，不要反复双击。
 
-生成物不进仓库，也不公开分发。需要 Node.js 20+ 和 Python 3.10+；如果电脑没装，脚本会提示安装地址。
+生成物不进仓库，也不公开分发。需要 Node.js 20+ 和 Python 3.10+；如果电脑没装，脚本会提示安装地址。当前 Release 的 `v1.0.0` 是重新发布版；旧 ZIP 的批处理换行不正确，请重新下载。
+
+PowerShell 手动启动（在解压目录里打开 PowerShell）：
+
+```powershell
+Set-Location 'C:\path\to\unicode-show-1.0.0\unicode-show-1.0.0'
+npm ci
+python tools/serve.py --port 8000
+```
+
+等价于 `一键完整字形.bat` 的完整字形准备：
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+npm ci
+.\.venv\Scripts\python.exe tools/fetch-data.py
+npm run data:charts
+python tools\serve.py --port 8000
+```
+
+然后打开 <http://127.0.0.1:8000/>。
 
 ## 从 ZIP 包制作视频
 
-从 GitHub 下载源码 ZIP、解压并进入目录后，按这一节顺序执行即可；不需要 Git，也不依赖作者本机路径。渲染脚本直接读取本地 `index.html`，不需要同时启动查看器。
+从 GitHub 下载源码 ZIP、解压并进入目录后，按这一节顺序执行即可；不需要 Git，也不依赖作者本机路径。渲染脚本直接读取本地 `index.html`，不需要同时启动查看器。当前 `v1.0.0` Release 已重新发布；如果旧归档里的 `.bat` 报命令无法识别，直接重新下载，不需要改源码。
 
 先安装三个运行环境：Node.js 20+、Python 3.10+、ffmpeg（包含 `ffprobe`）。如果 `ffmpeg` / `ffprobe` 不在 `PATH`，先设置环境变量：
 
@@ -165,6 +187,7 @@ sw.js                         字形分片浏览器缓存
 REFERENCE-ONLY.md             非商用参考展示声明
 BILIBILI-TIMESTAMPS.md        B站置顶跳转表（17 平面 + 完整 430 段）
 THIRD_PARTY_NOTICES.md        第三方来源与许可
+.gitattributes                Windows 批处理换行规则
 一键启动.bat                  Windows 零命令启动
 一键完整字形.bat              Windows 可选完整字形生成
 tools/serve.py                本地静态服务器
@@ -423,6 +446,7 @@ npm test
 | `render:supervise` 报 `ffmpeg not found` 或找不到作者本机路径 | 渲染脚本只认 `FFMPEG` 环境变量或 `PATH` | 设置 `FFMPEG=/path/to/ffmpeg`，或把 `ffmpeg` 放进 `PATH`；不要用写死的绝对路径 |
 | `render:mux` 报 `missing BGM` | `bgm/UFM.mp3` 不随仓库分发 | 先跑 `npm run bgm:fetch`；也可用 `--bgm` 指向自备音频，或用 `--no-audio`；详见 `THIRD_PARTY_NOTICES.md` |
 | 生成字形后页面仍是系统字体 | `CHUNK_VERSION` 与页面 `?v=` 不一致，不可变缓存未更新 | 同步 `tools/export-codecharts.py` 的 `CHUNK_VERSION`、`chart-glyphs-loader.js` 和 `index.html` 里的 `?v=`，当前统一为 `170` |
+| 双击 `.bat` 后提示 `is not recognized as an internal or external command`，或中文提示变成乱码 | 旧版 Release ZIP 的 `.bat` 是 LF 换行，中文全角标点在 cmd 的 DBCS 代码页下会被误拆；当前 `v1.0.0` 已修复 | 重新下载 Release `v1.0.0` 的 Source code (ZIP)；暂不重下时按“不想敲命令”里的 PowerShell 步骤启动 |
 
 这些检查已经写进脚本和 CI；从 GitHub clone 后按“干净 clone 自检”执行即可，不需要改源码。
 
