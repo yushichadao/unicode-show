@@ -19,7 +19,11 @@ python -m http.server 8000
 python tools/fetch-data.py
 npm run data:charts
 npm run render:sample
+npm run render:intro
+npm run render:mux
 ```
+
+`render:mux` 会生成 `build/mux/video-list.txt` 并输出 `build/unicode-final.mp4`。BGM 默认读 `bgm/UFM.mp3`，不随仓库分发；自备有授权的音频后用 `--bgm` 指定，或用 `--no-audio` 输出无声版。所有渲染脚本都只认 `FFMPEG` 环境变量或 `PATH` 里的 `ffmpeg`。
 
 ## 代码结构
 
@@ -31,17 +35,20 @@ npm run render:sample
 - `tools/capture-unicode.mjs`：Playwright 截图 + 分段编码。
 - `tools/capture-intro-outro.mjs`：片头/片尾。
 - `tools/supervise-render.mjs`：多分片渲染监督器。
-- `tools/smoke-test.mjs`：数据覆盖、页面入口、资源完整性检查。
+- `tools/mux-video.mjs`：片头/正片/片尾/BGM 最终合成。
+- `tools/smoke-test.mjs`：数据覆盖、页面入口、仓库自带资源检查。
 
 ## 提交前检查
 
 ```bash
 npm test
 node --check atlas.js
+node --check tools/mux-video.mjs
+node --check tools/supervise-render.mjs
 python -m py_compile tools/*.py
 ```
 
-CI 也会跑这些检查。不要提交 `chart-glyphs-*.js`、`18.0.0/`、`build/` 或 MP4 文件；这些都在 `.gitignore` 里。
+CI 也会跑 `npm test` 和语法检查。不要提交 `chart-glyphs-*.js`、`18.0.0/`、`build/`、`bgm/` 或 MP4 文件；这些都在 `.gitignore` 里。
 
 ## 改动原则
 

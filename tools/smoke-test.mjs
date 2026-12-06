@@ -22,9 +22,6 @@ for (const name of [
   'radical-data.js',
   'chart-glyphs-loader.js',
   'PressStart2P.woff2',
-  'pdf-unihaninfo.woff2',
-  'pdf-cjkradicals.woff2',
-  'pdf-sealradicals.woff2',
   'README.md',
   'LICENSE',
   'CONTRIBUTING.md',
@@ -107,6 +104,8 @@ const loader = fs.readFileSync(path.join(ROOT, 'chart-glyphs-loader.js'), 'utf8'
 const shards = [...loader.matchAll(/chart-glyphs-\d+\.js/g)].map((m) => m[0]);
 check(shards.length === 7, `unexpected chart shard count: ${shards.length}`);
 const missingShards = [...new Set(shards)].filter((name) => !fs.existsSync(path.join(ROOT, name)));
+const generatedFonts = ['pdf-unihaninfo.woff2', 'pdf-cjkradicals.woff2', 'pdf-sealradicals.woff2'];
+const presentFonts = generatedFonts.filter((name) => fs.existsSync(path.join(ROOT, name)));
 
 if (failures.length) {
   console.error('smoke test failed:');
@@ -118,6 +117,7 @@ console.log('smoke test ok');
 console.log(`  code points: ${D.length.toLocaleString('en-US')} assigned / 1,114,112 total`);
 console.log(`  blocks: ${B.length} named / ${ranges} displayed ranges`);
 console.log(`  glyph shards: ${shards.length - missingShards.length}/${shards.length} present`);
-if (missingShards.length) {
-  console.log('  note: missing shards are expected in a clean clone; run `npm run data:charts`.');
+console.log(`  generated fonts: ${presentFonts.length}/${generatedFonts.length} present`);
+if (missingShards.length || presentFonts.length < generatedFonts.length) {
+  console.log('  note: generated shards/fonts are expected to be absent in a clean clone; run `npm run data:charts`.');
 }

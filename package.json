@@ -19,7 +19,8 @@
     "render:all": "node tools/capture-unicode.mjs all --batch 6000",
     "render:concat": "node tools/capture-unicode.mjs concat",
     "render:supervise": "node tools/supervise-render.mjs --batch 6000 --shards 3",
-    "render:intro": "node tools/capture-intro-outro.mjs"
+    "render:intro": "node tools/capture-intro-outro.mjs",
+    "render:mux": "node tools/mux-video.mjs"
   },
   "devDependencies": {
     "playwright": ">=1.50.0 <2"

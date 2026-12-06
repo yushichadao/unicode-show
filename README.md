@@ -94,12 +94,13 @@ tools/capture-unicode.mjs     Playwright 截图 + 分段编码
 tools/capture-intro-outro.mjs 片头 / 片尾生成
 tools/encode-frames.mjs       已有帧目录的独立编码器
 tools/supervise-render.mjs    多分片渲染监督器
+tools/mux-video.mjs           片头/正片/片尾/BGM 最终合成
 tools/smoke-test.mjs          数据覆盖与资源完整性检查
 ```
 
 `chart-glyphs-0.js` 到 `chart-glyphs-6.js` 以及三个 `pdf-*.woff2` 不随仓库分发：它们由使用者从自己下载的 `CodeCharts.pdf` 本地生成，仅供展示、学习与个人研究，非商业使用。
 
-公开落地页的部署目录带有完整字形层，但只加载当前码位所在分片（约 110 MB），之后由浏览器缓存复用；跳到其他分片时再按需加载。本地生成后刷新页面，就是与 PDF Code Charts 一致的字形。重新生成字形后，必须同步抬高 `chart-glyphs-loader.js` 和 `sw.js` 里的 `?v=` 版本号，否则一年不可变缓存不会更新。
+公开落地页的部署目录带有完整字形层，但只加载当前码位所在分片（约 110 MB），之后由浏览器缓存复用；跳到其他分片时再按需加载。本地生成后刷新页面，就是与 PDF Code Charts 一致的字形。重新生成字形后，必须同步 `tools/export-codecharts.py` 的 `CHUNK_VERSION`、`chart-glyphs-loader.js` 的 `?v=`，以及 `index.html` 中页面资源与 `sw.js` 注册的 `?v=`。这些值当前都是 `170`；不一致时一年不可变缓存不会更新。
 
 ## 从零开始完整步骤
 
@@ -128,7 +129,7 @@ npm run data:build
 python tools/serve.py
 ```
 
-这一步完成后，页面、UCD 数据和静态服务器已经可用；字形会显示为系统字体回退。继续生成完整 PDF 字形层：
+`npm test` 在干净 clone 中会通过：未生成的 `chart-glyphs-*.js` 和 `pdf-*.woff2` 会打印提示，而不是判为失败。这一步完成后，页面、UCD 数据和静态服务器已经可用；字形会显示为系统字体回退。继续生成完整 PDF 字形层：
 
 ```bash
 python tools/fetch-data.py
@@ -276,20 +277,26 @@ npm run render:concat
 npm run render:intro
 ```
 
-输出默认在 `build/` 下：`build/sample/`、`build/segments/`、`build/logs/`。这些目录不会进仓库。
+分段输出默认在 `build/` 下：`build/sample/`、`build/segments/`、`build/logs/`；片头、片尾和监督器合成的 `unicode-full.mp4` 在仓库根目录，最终成片在 `build/unicode-final.mp4`。视频、BGM 和这些目录都不会进仓库。
 
 全量渲染会生成 1,114,112 帧，耗时和磁盘占用都很大。不要指望几分钟跑完。
 
-最后把片头、正片、片尾和 BGM 合成时，可以使用 ffmpeg 的 concat + 音频循环：
+最后合成片头、正片、片尾和 BGM：
 
 ```bash
-ffmpeg -f concat -safe 0 -i build/mux/video-list.txt \
-  -stream_loop -1 -i bgm/UFM.mp3 \
-  -map 0:v:0 -map 1:a:0 -c:v copy -c:a aac -b:a 192k \
-  -shortest build/unicode-final.mp4
+npm run render:mux
 ```
 
-BGM 文件不在仓库里，请自行确认授权。
+脚本会按 `intro.mp4` → `unicode-full.mp4` → `outro.mp4` 生成 `build/mux/video-list.txt`，再输出 `build/unicode-final.mp4`。它使用 `FFMPEG` 环境变量，找不到时回退到 `PATH` 里的 `ffmpeg`。
+
+BGM 默认读 `bgm/UFM.mp3`，不在仓库里，请自行准备并确认授权；可用 `--bgm` 指定别的文件，或用 `--no-audio` 输出无声版：
+
+```bash
+npm run render:mux -- --bgm /path/to/your.mp3
+npm run render:mux -- --no-audio
+```
+
+如果用非私用区版本，片头片尾是 `intro-nopua.mp4` / `outro-nopua.mp4`，加 `--nopua` 即可。
 
 ## 数据和实现
 
@@ -321,7 +328,18 @@ BGM 文件不在仓库里，请自行确认授权。
 npm test
 ```
 
-它会检查数据规模、353 个命名区块、430 个连续显示段、页面入口、ABOUT 面板接线和必要资源文件。CI 在 `.github/workflows/check.yml` 里跑同样的检查。
+它会检查数据规模、353 个命名区块、430 个连续显示段、页面入口、ABOUT 面板接线和仓库自带资源；不随仓库分发的字形分片与 PDF 字体只打印提示。CI 在 `.github/workflows/check.yml` 里跑同样的检查。
+
+## 给别人：复现失败时的修复指引
+
+| 现象 | 原因 | 处理 |
+| --- | --- | --- |
+| `npm test` 报 `missing file: pdf-*.woff2` | 这三个字体由 `CodeCharts.pdf` 本地生成，按许可不随仓库分发 | 先跑 `python tools/fetch-data.py` 和 `npm run data:charts`；只改页面时忽略提示即可，当前 smoke test 不会因此失败 |
+| `render:supervise` 报 `ffmpeg not found` 或找不到作者本机路径 | 渲染脚本只认 `FFMPEG` 环境变量或 `PATH` | 设置 `FFMPEG=/path/to/ffmpeg`，或把 `ffmpeg` 放进 `PATH`；不要用写死的绝对路径 |
+| `render:mux` 报 `missing BGM` | `bgm/UFM.mp3` 不随仓库分发 | 自备有授权的音频，用 `--bgm` 指向它；不需要音频时用 `--no-audio` |
+| 生成字形后页面仍是系统字体 | `CHUNK_VERSION` 与页面 `?v=` 不一致，不可变缓存未更新 | 同步 `tools/export-codecharts.py` 的 `CHUNK_VERSION`、`chart-glyphs-loader.js` 和 `index.html` 里的 `?v=`，当前统一为 `170` |
+
+这些检查已经写进脚本和 CI；从 GitHub clone 后按“干净 clone 自检”执行即可，不需要改源码。
 
 ## 已知限制
 

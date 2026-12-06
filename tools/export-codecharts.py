@@ -19,7 +19,7 @@ PDF_UNIHANINFO_FONT = os.path.join(ROOT, 'pdf-unihaninfo.woff2')
 PDF_CJKRADICALS_FONT = os.path.join(ROOT, 'pdf-cjkradicals.woff2')
 PDF_SEAL_FONT = os.path.join(ROOT, 'pdf-sealradicals.woff2')
 CHUNK_LIMIT = 110 * 1024 * 1024
-CHUNK_VERSION = '160'
+CHUNK_VERSION = '170'
 UCD_PATH = os.path.join(ROOT, 'unicode-data.js')
 with open(UCD_PATH, encoding='utf-8') as fh:
     UCD = json.loads(fh.read().strip().replace('window.UCDATA=', '').rstrip(';'))

@@ -28,6 +28,8 @@ const TARGET = Number(arg('target', SEG_TOTAL));
 const STAGGER = Number(arg('stagger', 90)) * 1000;
 const MAX_PARALLEL = Number(arg('parallel', SHARDS));
 const SCRIPT = path.join(HERE, 'capture-unicode.mjs');
+const FFMPEG = process.env.FFMPEG || 'ffmpeg';
+if (FFMPEG !== 'ffmpeg' && !fs.existsSync(FFMPEG)) throw new Error(`FFMPEG not found: ${FFMPEG}`);
 
 const segDir = path.join(OUT, 'segments');
 const logDir = path.join(OUT, 'logs');
@@ -102,8 +104,7 @@ async function main() {
     const listPath = path.join(segDir, 'concat-list.txt');
     const files = fs.readdirSync(segDir).filter((f) => /^seg_\d{7}_\d{7}\.mp4$/.test(f)).sort();
     fs.writeFileSync(listPath, files.map((f) => "file '" + f + "'").join('\n') + '\n');
-    const ffmpeg = 'C:/Users/yushi/CodeBuddy/ffmpeg/ffmpeg/ffmpeg-master-latest-win64-gpl/bin/ffmpeg.exe';
-    const child = spawn(ffmpeg, ['-y', '-f', 'concat', '-safe', '0', '-i', listPath, '-c', 'copy', '-r', String(FPS), '-movflags', '+faststart', out],
+    const child = spawn(FFMPEG, ['-y', '-f', 'concat', '-safe', '0', '-i', listPath, '-c', 'copy', '-r', String(FPS), '-movflags', '+faststart', out],
       { cwd: ROOT, stdio: 'inherit', windowsHide: true });
     child.on('close', (code) => (code === 0 ? resolve() : reject(new Error('ffmpeg exit ' + code))));
     child.on('error', reject);
