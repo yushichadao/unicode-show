@@ -1,6 +1,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  DEFAULT_CONFIG,
+  loadConfig,
+  resolveRanges,
+  rangeCount,
+  parseRangeSpec,
+  mergeRanges
+} from './video-config.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
@@ -26,10 +34,14 @@ for (const name of [
   'LICENSE',
   'CONTRIBUTING.md',
   'THIRD_PARTY_NOTICES.md',
+  'video-config.html',
   'requirements.txt',
   'package.json',
   'tools/serve.py',
   'tools/fetch-data.py',
+  'tools/video-config.mjs',
+  'tools/render-video.mjs',
+  'tools/capture-unicode.mjs',
   'tools/capture-intro-outro.mjs'
 ]) requireFile(name);
 
@@ -106,6 +118,23 @@ check(shards.length === 7, `unexpected chart shard count: ${shards.length}`);
 const missingShards = [...new Set(shards)].filter((name) => !fs.existsSync(path.join(ROOT, name)));
 const generatedFonts = ['pdf-unihaninfo.woff2', 'pdf-cjkradicals.woff2', 'pdf-sealradicals.woff2'];
 const presentFonts = generatedFonts.filter((name) => fs.existsSync(path.join(ROOT, name)));
+
+const config = loadConfig();
+const defaultRanges = resolveRanges(config);
+check(rangeCount(defaultRanges) === 0x110000, 'video config: default selection must cover all code points');
+const customRanges = mergeRanges([
+  parseRangeSpec('U+0000-U+007F'),
+  parseRangeSpec('U+4E00-U+4E1F'),
+  parseRangeSpec('U+1F600-U+1F60F')
+]);
+check(rangeCount(customRanges) === 176, 'video config: custom range parsing/count failed');
+const videoKeys = Object.keys(DEFAULT_CONFIG.video || {});
+check(!videoKeys.some((key) => /author|repo|source|website|credit/i.test(key)), 'video config: identity fields must be limited to tool');
+const guiHtml = fs.readFileSync(path.join(ROOT, 'video-config.html'), 'utf8');
+check(guiHtml.includes('id="tool"'), 'video-config.html: TOOL field missing');
+check(!guiHtml.includes('id="author"'), 'video-config.html: author field must not be exported to video');
+const introJs = fs.readFileSync(path.join(ROOT, 'tools/capture-intro-outro.mjs'), 'utf8');
+check(!/yushichadao|github\.com\/yushichadao/i.test(introJs), 'capture-intro-outro.mjs: author info leaked into generated video source');
 
 if (failures.length) {
   console.error('smoke test failed:');

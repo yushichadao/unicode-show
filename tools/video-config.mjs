@@ -1,0 +1,299 @@
+#!/usr/bin/env node
+// Shared video configuration loader, range parser and validator.
+// The GUI at video-config.html writes the same schema.
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+export const HERE = path.dirname(fileURLToPath(import.meta.url));
+export const ROOT = path.resolve(HERE, '..');
+export const MAX_CODE_POINT = 0x10FFFF;
+export const NON_PUA_RANGES = [
+  { start: 0x0000, end: 0xDFFF },
+  { start: 0xF900, end: 0xEFFFF },
+  { start: 0xFFFFE, end: 0xFFFFF },
+  { start: 0x10FFFE, end: 0x10FFFF }
+];
+const PUA_RANGES = [
+  { start: 0xE000, end: 0xF8FF },
+  { start: 0xF0000, end: 0xFFFFD },
+  { start: 0x100000, end: 0x10FFFD }
+];
+
+export const DEFAULT_CONFIG = {
+  schemaVersion: 1,
+  video: {
+    title: 'UNICODE SELECTION',
+    subtitle: 'ONE CODE POINT PER FRAME',
+    tool: 'Yushichadao VIDEO CONFIG',
+    version: 'UNICODE 18.0',
+    runtime: ''
+  },
+  selection: { mode: 'all' },
+  collector: {
+    fps: 10,
+    batch: 6000,
+    shards: 1,
+    crf: 18,
+    preset: 'veryfast',
+    out: 'build',
+    output: 'unicode-full.mp4',
+    keepFrames: false
+  },
+  introOutro: {
+    introFrames: 150,
+    outroFrames: 100,
+    introSlides: [],
+    outroSlides: []
+  },
+  compositor: {
+    intro: 'intro.mp4',
+    outro: 'outro.mp4',
+    video: 'unicode-full.mp4',
+    bgm: 'bgm/UFM.mp3',
+    output: 'build/unicode-final.mp4',
+    noAudio: false,
+    aac: false,
+    renderIntro: true,
+    renderMux: true
+  }
+};
+
+export function arg(argv, name, fallback) {
+  const i = argv.indexOf('--' + name);
+  if (i < 0) return fallback;
+  const value = argv[i + 1];
+  return value && !value.startsWith('--') ? value : 'true';
+}
+
+export function hasArg(argv, name) {
+  return argv.includes('--' + name);
+}
+
+function merge(base, extra) {
+  if (extra === undefined) return base;
+  if (Array.isArray(extra)) return extra.slice();
+  if (!extra || typeof extra !== 'object') return extra;
+  const out = base && typeof base === 'object' && !Array.isArray(base) ? { ...base } : {};
+  for (const [key, value] of Object.entries(extra)) out[key] = merge(base?.[key], value);
+  return out;
+}
+
+export function resolvePath(name) {
+  return path.isAbsolute(name) ? name : path.resolve(ROOT, name);
+}
+
+let dataCache = null;
+function unicodeData() {
+  if (dataCache) return dataCache;
+  const file = path.join(ROOT, 'unicode-data.js');
+  const code = fs.readFileSync(file, 'utf8');
+  const previous = globalThis.window;
+  const local = {};
+  globalThis.window = local;
+  try {
+    new Function(code)();
+  } finally {
+    globalThis.window = previous;
+  }
+  if (!local.UCDATA || !Array.isArray(local.UCDATA.B) || !Array.isArray(local.UCDATA.S)) {
+    throw new Error('unicode-data.js did not expose UCDATA.B/UCDATA.S');
+  }
+  dataCache = local.UCDATA;
+  return dataCache;
+}
+
+export function loadConfig(file) {
+  if (!file || file === 'true') return merge(DEFAULT_CONFIG, {});
+  const target = resolvePath(String(file));
+  if (!fs.existsSync(target)) throw new Error('config not found: ' + target);
+  let parsed;
+  try {
+    parsed = JSON.parse(fs.readFileSync(target, 'utf8'));
+  } catch (error) {
+    throw new Error('invalid JSON in ' + target + ': ' + error.message);
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error('config must be a JSON object: ' + target);
+  }
+  return merge(DEFAULT_CONFIG, parsed);
+}
+
+export function loadConfigFromArg(argv) {
+  return loadConfig(arg(argv, 'config', null));
+}
+
+export function parseCodePoint(value) {
+  const raw = String(value ?? '').trim().toUpperCase().replace(/^U\+/, '').replace(/^0X/, '');
+  if (!/^[0-9A-F]+$/.test(raw)) throw new Error('invalid code point: ' + value);
+  const cp = parseInt(raw, 16);
+  if (!Number.isInteger(cp) || cp < 0 || cp > MAX_CODE_POINT) throw new Error('code point out of range: ' + value);
+  return cp;
+}
+
+export function parseRangeSpec(spec) {
+  if (spec && typeof spec === 'object') {
+    const start = parseCodePoint(spec.start);
+    const end = parseCodePoint(spec.end ?? spec.start);
+    if (start > end) throw new Error('range start is after end: ' + JSON.stringify(spec));
+    return { start, end };
+  }
+  const raw = String(spec ?? '').trim();
+  if (!raw) throw new Error('empty range');
+  const parts = raw.split(/\.\.|-|–|~/).map((part) => part.trim()).filter(Boolean);
+  if (parts.length === 1) {
+    const cp = parseCodePoint(parts[0]);
+    return { start: cp, end: cp };
+  }
+  if (parts.length !== 2) throw new Error('invalid range: ' + raw);
+  const start = parseCodePoint(parts[0]);
+  const end = parseCodePoint(parts[1]);
+  if (start > end) throw new Error('range start is after end: ' + raw);
+  return { start, end };
+}
+
+export function mergeRanges(list) {
+  const clean = list
+    .filter(Boolean)
+    .map((range) => ({
+      start: Math.max(0, Math.min(MAX_CODE_POINT, range.start)),
+      end: Math.max(0, Math.min(MAX_CODE_POINT, range.end))
+    }))
+    .filter((range) => range.start <= range.end);
+  clean.sort((a, b) => a.start - b.start || a.end - b.end);
+  const out = [];
+  for (const range of clean) {
+    const last = out[out.length - 1];
+    if (last && range.start <= last.end + 1) last.end = Math.max(last.end, range.end);
+    else out.push({ start: range.start, end: range.end });
+  }
+  return out;
+}
+
+export function intersectRanges(left, right) {
+  const out = [];
+  for (const a of left) {
+    for (const b of right) {
+      const start = Math.max(a.start, b.start);
+      const end = Math.min(a.end, b.end);
+      if (start <= end) out.push({ start, end });
+    }
+  }
+  return mergeRanges(out);
+}
+
+export function excludePua(ranges) {
+  return intersectRanges(ranges, NON_PUA_RANGES);
+}
+
+export function resolveRanges(config) {
+  const selection = config.selection || {};
+  const mode = selection.mode || (Array.isArray(selection.ranges) ? 'ranges' : 'all');
+  let list = [];
+  if (mode === 'all') {
+    list = [{ start: 0, end: MAX_CODE_POINT }];
+  } else if (mode === 'nonPua') {
+    list = NON_PUA_RANGES.map((range) => ({ ...range }));
+  } else if (mode === 'blocks' || mode === 'mixed') {
+    const { S, B } = unicodeData();
+    const byName = new Map(B.map(([first, last, index]) => [S[index], { start: first, end: last }]));
+    const wanted = Array.isArray(selection.blocks) ? selection.blocks : [];
+    for (const name of wanted) {
+      const found = byName.get(name);
+      if (!found) throw new Error('unknown Unicode block: ' + name);
+      list.push({ ...found });
+    }
+    if (mode === 'mixed' && Array.isArray(selection.ranges)) list.push(...selection.ranges.map(parseRangeSpec));
+  } else if (mode === 'ranges') {
+    const specs = Array.isArray(selection.ranges) ? selection.ranges : [];
+    if (!specs.length) throw new Error('selection.mode is ranges but selection.ranges is empty');
+    list = specs.map(parseRangeSpec);
+  } else {
+    throw new Error('unknown selection.mode: ' + mode);
+  }
+  const merged = mergeRanges(list);
+  if (!merged.length) throw new Error('selection resolved to no code points');
+  return merged;
+}
+
+export function rangeCount(ranges) {
+  return ranges.reduce((total, range) => total + range.end - range.start + 1, 0);
+}
+
+export function formatCodePoint(cp, minDigits = 4) {
+  const digits = Math.max(minDigits, cp > 0xFFFF ? 5 : 4);
+  return 'U+' + cp.toString(16).toUpperCase().padStart(digits, '0');
+}
+
+export function formatRanges(ranges, limit = 4) {
+  const shown = ranges.slice(0, limit).map((range) =>
+    formatCodePoint(range.start) + (range.start === range.end ? '' : '-' + formatCodePoint(range.end))
+  );
+  if (ranges.length > limit) shown.push('+' + (ranges.length - limit) + ' more');
+  return shown.join(' / ');
+}
+
+export function segmentsFromRanges(ranges, batch) {
+  const size = Math.max(1, Number(batch) || 6000);
+  const out = [];
+  for (const range of ranges) {
+    for (let start = range.start; start <= range.end; start += size) {
+      const end = Math.min(range.end + 1, start + size);
+      out.push({ start, count: end - start });
+    }
+  }
+  return out;
+}
+
+export function validateConfig(config, ranges = resolveRanges(config)) {
+  const errors = [];
+  const c = config.collector || {};
+  const io = config.introOutro || {};
+  const checkNumber = (value, name, min, max) => {
+    const n = Number(value);
+    if (!Number.isFinite(n) || n < min || n > max) errors.push(`${name} must be between ${min} and ${max}`);
+  };
+  checkNumber(c.fps, 'collector.fps', 1, 60);
+  checkNumber(c.batch, 'collector.batch', 1, MAX_CODE_POINT + 1);
+  checkNumber(c.shards, 'collector.shards', 1, 64);
+  checkNumber(c.crf, 'collector.crf', 0, 51);
+  checkNumber(io.introFrames, 'introOutro.introFrames', 0, 100000);
+  checkNumber(io.outroFrames, 'introOutro.outroFrames', 0, 100000);
+  if (!ranges.length) errors.push('selection resolved to no code points');
+  if (rangeCount(ranges) > MAX_CODE_POINT + 1) errors.push('selection exceeds the Unicode code point space');
+  for (const key of ['output', 'out', 'preset']) {
+    if (typeof c[key] !== 'string' || !c[key].trim()) errors.push('collector.' + key + ' must be a non-empty string');
+  }
+  const mx = config.compositor || {};
+  for (const key of ['intro', 'outro', 'video', 'bgm', 'output']) {
+    if (typeof mx[key] !== 'string' || !mx[key].trim()) errors.push('compositor.' + key + ' must be a non-empty string');
+  }
+  if (errors.length) throw new Error('invalid config:\n  - ' + errors.join('\n  - '));
+  return config;
+}
+
+export function parseSlides(value) {
+  if (Array.isArray(value)) {
+    return value.map((row) => {
+      if (Array.isArray(row) && row.length >= 2) return [String(row[0]), String(row[1])];
+      if (row && typeof row === 'object') return [String(row.label || 'SLIDE'), String(row.text ?? row.value ?? '')];
+      return null;
+    }).filter((row) => row && row[0] && row[1]);
+  }
+  return String(value || '').split(/\r?\n/).map((line) => {
+    const raw = line.trim();
+    if (!raw || raw[0] === '#') return null;
+    const at = raw.indexOf('|');
+    const label = at < 0 ? 'SLIDE' : raw.slice(0, at).trim().toUpperCase();
+    const text = at < 0 ? raw : raw.slice(at + 1).trim();
+    return label && text ? [label, text] : null;
+  }).filter(Boolean);
+}
+
+export function runtimeLabel(frames, fps) {
+  const seconds = Math.max(0, Math.round(frames / Math.max(1, fps)));
+  const h = Math.floor(seconds / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  const s = seconds % 60;
+  return [h, m, s].map((n, i) => (i === 0 ? String(n) : String(n).padStart(2, '0'))).join(':');
+}

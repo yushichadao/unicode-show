@@ -4,15 +4,17 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { arg, hasArg, loadConfigFromArg } from './video-config.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
+const argv = process.argv.slice(2);
+const config = loadConfigFromArg(argv);
 
-function arg(name, fallback) {
-  const i = process.argv.indexOf('--' + name);
-  if (i < 0) return fallback;
-  const v = process.argv[i + 1];
-  return v && !v.startsWith('--') ? v : 'true';
+function withSuffix(file, suffix) {
+  if (!suffix) return file;
+  const parsed = path.parse(String(file));
+  return path.join(parsed.dir, parsed.name + suffix + parsed.ext);
 }
 
 function input(name, label) {
@@ -30,15 +32,18 @@ if (FFMPEG !== 'ffmpeg' && !fs.existsSync(FFMPEG)) {
   process.exit(1);
 }
 
-const NOPua = process.argv.includes('--nopua');
-const intro = input(arg('intro', 'intro' + (NOPua ? '-nopua' : '') + '.mp4'), 'intro video');
-const video = input(arg('video', 'unicode-full.mp4'), 'main video');
-const outro = input(arg('outro', 'outro' + (NOPua ? '-nopua' : '') + '.mp4'), 'outro video');
-const noAudio = process.argv.includes('--no-audio');
-const aacAudio = process.argv.includes('--aac');
-const bgm = noAudio ? null : input(arg('bgm', 'bgm/UFM.mp3'), 'BGM');
-const out = path.resolve(ROOT, String(arg('output', 'build/unicode-final.mp4')));
-const list = path.resolve(ROOT, String(arg('list', 'build/mux/video-list.txt')));
+const NOPua = hasArg(argv, 'nopua');
+const suffix = NOPua ? '-nopua' : '';
+const introName = arg(argv, 'intro', null) ?? withSuffix(config.compositor.intro, suffix);
+const outroName = arg(argv, 'outro', null) ?? withSuffix(config.compositor.outro, suffix);
+const intro = input(introName, 'intro video');
+const video = input(arg(argv, 'video', config.compositor.video), 'main video');
+const outro = input(outroName, 'outro video');
+const noAudio = hasArg(argv, 'no-audio') || !!config.compositor.noAudio;
+const aacAudio = hasArg(argv, 'aac') || !!config.compositor.aac;
+const bgm = noAudio ? null : input(arg(argv, 'bgm', config.compositor.bgm), 'BGM');
+const out = path.resolve(ROOT, String(arg(argv, 'output', config.compositor.output)));
+const list = path.resolve(ROOT, String(arg(argv, 'list', 'build/mux/video-list.txt')));
 
 fs.mkdirSync(path.dirname(out), { recursive: true });
 fs.mkdirSync(path.dirname(list), { recursive: true });

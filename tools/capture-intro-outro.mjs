@@ -1,21 +1,42 @@
 #!/usr/bin/env node
-// Capture intro/outro clips in the same visual style as the Unicode atlas video.
+// Config-driven intro/outro clips in the same visual style as the atlas video.
+// Identity text is limited to video.tool from video-config.json.
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import {
+  arg,
+  loadConfigFromArg,
+  resolvePath,
+  resolveRanges,
+  validateConfig,
+  intersectRanges,
+  NON_PUA_RANGES,
+  rangeCount,
+  parseSlides,
+  formatCodePoint,
+  formatRanges,
+  runtimeLabel
+} from './video-config.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
 const INDEX = path.join(ROOT, 'index.html').replace(/\\/g, '/');
+const argv = process.argv.slice(2);
+const config = loadConfigFromArg(argv);
+let ranges = resolveRanges(config);
+validateConfig(config, ranges);
+
+const NO_PUA = argv.includes('--nopua');
+if (NO_PUA) ranges = intersectRanges(ranges, NON_PUA_RANGES);
+const SUFFIX = NO_PUA ? '-nopua' : '';
 const FFMPEG = process.env.FFMPEG || 'ffmpeg';
 const FFPROBE = process.env.FFPROBE || (FFMPEG === 'ffmpeg' ? 'ffprobe' : path.join(path.dirname(FFMPEG), 'ffprobe.exe'));
-const FPS = 10;
+const FPS = Number(config.collector.fps) || 10;
 const W = 1920;
 const H = 1080;
-const MODE = process.argv.includes('--nopua') ? 'nopua' : 'full';
-const SUFFIX = MODE === 'nopua' ? '-nopua' : '';
 
 function loadPlaywright() {
   try {
@@ -41,6 +62,12 @@ function removeTree(dir) {
     else fs.unlinkSync(target);
   }
   fs.rmdirSync(dir);
+}
+
+function withSuffix(file, suffix) {
+  if (!suffix) return file;
+  const parsed = path.parse(String(file));
+  return path.join(parsed.dir, parsed.name + suffix + parsed.ext);
 }
 
 const EXTRA_CSS = `
@@ -75,127 +102,105 @@ const EXTRA_CSS = `
 .cursor{color:var(--accent)}
 </style>`;
 
-const CLIPS = {
-  intro: {
-    frames: 150,
-    label: 'INTRO',
-    meta: [
-      ['VERSION', 'UNICODE 18.0'],
-      ['ALIAS', 'FULL CHARACTER ATLAS'],
-      ['AUTHOR', 'Yushichadao'],
-      ['RUNTIME', '30:57:16.2']
-    ],
-    stats: [
-      ['PERCENT', ''],
-      ['FRAME RATE', '10 FPS'],
-      ['DATABASE TOTAL', '1,114,112']
-    ],
-    plane: [['PLANE', 'INTRO SEQUENCE'], ['RANGE', 'U+0000 ~ U+10FFFF']],
-    block: [['NAME', 'FULL CHARACTER ATLAS'], ['RANGE', 'U+0000 ~ U+10FFFF'], ['BLOCK', 'OPENING SEQUENCE']],
-    encoding: [['DECIMAL', '0 - 1114111'], ['HEX', '0000 - 10FFFF'], ['FPS', '10'], ['TOTAL', '1,114,112']],
-    props: [
-      ['CODE POINT', 'U+0000'],
-      ['CATEGORY', 'INTRO'],
-      ['SCRIPT', 'LATIN'],
-      ['DIRECTION', 'L / ATLAS'],
-      ['REPO', 'GITHUB.COM/Yushichadao/UNICODE-SHOW']
-    ],
-    slides: [
-      ['INTRO', 'EVERY UNICODE CODE POINT, ONE FRAME AT A TIME'],
-      ['AUTHOR', 'Yushichadao'],
-      ['DATASET', '1,114,112 CODE POINTS / ALL CHARACTERS'],
-      ['COVERAGE', 'U+0000 - U+10FFFF / FULL PLANE RANGE'],
-      ['SOURCE', 'UNICODE 18.0 UCD / CODECHARTS PDF'],
-      ['START', 'ENTERING THE ATLAS NOW']
-    ]
-  },
-  outro: {
-    frames: 100,
-    label: 'OUTRO',
-    meta: [
-      ['VERSION', 'UNICODE 18.0'],
-      ['ALIAS', 'END OF ATLAS'],
-      ['AUTHOR', 'Yushichadao'],
-      ['RUNTIME', '30:57:16.2']
-    ],
-    stats: [
-      ['PERCENT', '100.0000%'],
-      ['FRAME RATE', '10 FPS'],
-      ['DATABASE TOTAL', '1,114,112']
-    ],
-    plane: [['PLANE', 'FINAL SEQUENCE'], ['RANGE', 'U+0000 ~ U+10FFFF']],
-    block: [['NAME', 'FULL CHARACTER ATLAS'], ['RANGE', 'U+0000 ~ U+10FFFF'], ['BLOCK', 'CLOSING SEQUENCE']],
-    encoding: [['DECIMAL', '1114111'], ['HEX', '10FFFF'], ['FPS', '10'], ['TOTAL', '1,114,112']],
-    props: [
-      ['CODE POINT', 'U+10FFFF'],
-      ['CATEGORY', 'OUTRO'],
-      ['SCRIPT', 'LATIN'],
-      ['DIRECTION', 'L / ATLAS'],
-      ['REPO', 'GITHUB.COM/Yushichadao/UNICODE-SHOW']
-    ],
-    slides: [
-      ['END', 'THE FINAL FRAME OF THE FULL UNICODE SPACE'],
-      ['AFTERWORD', '1,114,112 FRAMES / ONE CODE POINT PER FRAME'],
-      ['COMPLETE', 'U+0000 - U+10FFFF / ALL PLANES COVERED'],
-      ['CREDITS', 'AUTHOR: Yushichadao / UNICODE 18.0'],
-      ['REPO', 'SOURCE CODE: GITHUB.COM/Yushichadao/UNICODE-SHOW'],
-      ['THANKS', 'THANKS FOR WATCHING']
-    ]
-  }
-};
+function buildClips() {
+  const video = config.video || {};
+  const io = config.introOutro || {};
+  const total = rangeCount(ranges);
+  const first = ranges[0].start;
+  const last = ranges[ranges.length - 1].end;
+  const title = String(video.title || 'UNICODE SELECTION');
+  const subtitle = String(video.subtitle || 'ONE CODE POINT PER FRAME');
+  const tool = String(video.tool || '');
+  const version = String(video.version || '');
+  const runtime = String(video.runtime || runtimeLabel(total, FPS));
+  const coverage = ranges.length === 1
+    ? formatCodePoint(first) + '-' + formatCodePoint(last)
+    : formatRanges(ranges, 4);
+  const common = {
+    frames: 1,
+    total,
+    first,
+    last,
+    title,
+    subtitle,
+    tool,
+    coverage,
+    ribbonTokens: ribbonTokens()
+  };
+  const identity = tool ? [['TOOL', tool]] : [];
+  const meta = [];
+  if (version) meta.push(['VERSION', version]);
+  meta.push(['ALIAS', title], ['RUNTIME', runtime], ...identity);
+  const stats = [
+    ['PERCENT', ''],
+    ['FRAME RATE', FPS + ' FPS'],
+    ['DATABASE TOTAL', total.toLocaleString('en-US')]
+  ];
+  const plane = [
+    ['PLANE', ranges.length === 1 ? 'SELECTED RANGE' : 'MULTI-RANGE SELECTION'],
+    ['RANGE', coverage]
+  ];
+  const encoding = [
+    ['DECIMAL', first + ' - ' + last],
+    ['HEX', formatCodePoint(first) + ' - ' + formatCodePoint(last)],
+    ['FPS', String(FPS)],
+    ['TOTAL', total.toLocaleString('en-US')]
+  ];
+  const customIntro = parseSlides(io.introSlides);
+  const customOutro = parseSlides(io.outroSlides);
+  const introSlides = customIntro.length ? customIntro : [
+    ['INTRO', subtitle],
+    ['TITLE', title],
+    ['DATASET', total.toLocaleString('en-US') + ' CODE POINTS / SELECTED RANGES'],
+    ['COVERAGE', coverage],
+    ['TOOL', tool],
+    ['START', 'ENTERING THE ATLAS NOW']
+  ].filter((row) => row[1]);
+  const outroSlides = customOutro.length ? customOutro : [
+    ['END', subtitle],
+    ['AFTERWORD', total.toLocaleString('en-US') + ' FRAMES / ONE CODE POINT PER FRAME'],
+    ['COMPLETE', coverage],
+    ['CREDITS', tool ? 'TOOL: ' + tool : ''],
+    ['THANKS', 'THANKS FOR WATCHING']
+  ].filter((row) => row[1]);
 
-const NON_PUA_TOTAL = 976644;
-const NON_PUA_RANGES = [
-  [0x0000, 0xDFFF],
-  [0xF900, 0xEFFFF],
-  [0xFFFFE, 0xFFFFF],
-  [0x10FFFE, 0x10FFFF]
-];
-
-function nonPuaAt(index) {
-  let rest = Math.max(0, Math.min(NON_PUA_TOTAL - 1, index));
-  for (const [lo, hi] of NON_PUA_RANGES) {
-    const size = hi - lo + 1;
-    if (rest < size) return lo + rest;
-    rest -= size;
-  }
-  return 0x10FFFF;
+  return {
+    intro: {
+      ...common,
+      frames: Math.max(1, Number(io.introFrames) || 150),
+      label: 'INTRO',
+      meta,
+      stats,
+      plane,
+      block: [['NAME', title], ['RANGE', coverage], ['BLOCK', 'OPENING SEQUENCE']],
+      encoding,
+      props: [['CODE POINT', formatCodePoint(first)], ['CATEGORY', 'INTRO'], ['SCRIPT', '-'], ['DIRECTION', 'L / ATLAS'], ...identity],
+      slides: introSlides
+    },
+    outro: {
+      ...common,
+      frames: Math.max(1, Number(io.outroFrames) || 100),
+      label: 'OUTRO',
+      meta,
+      stats,
+      plane,
+      block: [['NAME', title], ['RANGE', coverage], ['BLOCK', 'CLOSING SEQUENCE']],
+      encoding,
+      props: [['CODE POINT', formatCodePoint(last)], ['CATEGORY', 'OUTRO'], ['SCRIPT', '-'], ['DIRECTION', 'L / ATLAS'], ...identity],
+      slides: outroSlides
+    }
+  };
 }
 
-if (MODE === 'nopua') {
-  const intro = CLIPS.intro;
-  intro.meta[3][1] = '27:08:09.4';
-  intro.stats[2][1] = '976,644';
-  intro.plane[0][1] = 'NON-PUA SEQUENCE';
-  intro.plane[1][1] = 'PUA EXCLUDED';
-  intro.block[2][1] = 'NON-PUA OPENING';
-  intro.encoding[3][1] = '976,644';
-  intro.props[1][1] = 'INTRO / NO PUA';
-  intro.slides = [
-    ['INTRO', 'EVERY NON-PUA CODE POINT, ONE FRAME AT A TIME'],
-    ['AUTHOR', 'Yushichadao'],
-    ['DATASET', '976,644 CODE POINTS / PUA EXCLUDED'],
-    ['COVERAGE', 'U+0000 - U+10FFFF / NON-PUA ONLY'],
-    ['SOURCE', 'UNICODE 18.0 UCD / CODECHARTS PDF'],
-    ['START', 'ENTERING THE ATLAS NOW']
-  ];
-
-  const outro = CLIPS.outro;
-  outro.meta[3][1] = '27:08:09.4';
-  outro.stats[2][1] = '976,644';
-  outro.plane[0][1] = 'NON-PUA SEQUENCE';
-  outro.plane[1][1] = 'PUA EXCLUDED';
-  outro.block[2][1] = 'NON-PUA CLOSING';
-  outro.encoding[3][1] = '976,644';
-  outro.props[1][1] = 'OUTRO / NO PUA';
-  outro.slides = [
-    ['END', 'THE FINAL NON-PUA FRAME OF THE UNICODE SPACE'],
-    ['AFTERWORD', '976,644 FRAMES / ONE CODE POINT PER FRAME'],
-    ['COMPLETE', 'U+0000 - U+10FFFF / NON-PUA COVERED'],
-    ['CREDITS', 'AUTHOR: Yushichadao / UNICODE 18.0'],
-    ['REPO', 'SOURCE CODE: GITHUB.COM/Yushichadao/UNICODE-SHOW'],
-    ['THANKS', 'THANKS FOR WATCHING']
-  ];
+function ribbonTokens() {
+  const out = [];
+  for (const range of ranges) {
+    out.push(range.start);
+    if (range.end !== range.start) out.push(range.end);
+    if (out.length >= 6) break;
+  }
+  if (out.length < 2) out.push(ranges[0].end);
+  return [...new Set(out)].slice(0, 6);
 }
 
 function clamp01(v) {
@@ -237,12 +242,10 @@ function rail(frame, total, side) {
     `<i class="${i === active ? 'on' : ''}" style="top:${(i / 8) * 100}%"></i>`).join('')}</div>`;
 }
 
-function ribbon(frame, label) {
-  const tokens = label === 'INTRO'
-    ? ['U+0000', 'U+0041', 'U+4E00', 'U+AC00', 'U+1F600', 'U+20000', 'U+10FFFF']
-    : ['U+10FFFF', 'U+20000', 'U+1F600', 'U+AC00', 'U+4E00', 'U+0041', 'U+0000'];
+function ribbon(frame, label, tokens) {
+  const ordered = label === 'INTRO' ? tokens : [...tokens].reverse();
   const line = Array.from({ length: 3 }, (_, r) =>
-    tokens.map((t) => t + ' / ' + pad((frame * 31 + r * 977) % 1114112, 7)).join('   ')
+    ordered.map((cp, i) => formatCodePoint(cp) + ' / ' + pad((cp + frame * 31 + r * 977 + i) % 1114112, 7)).join('   ')
   ).join('   ');
   return `<div class="seq-ribbon"><span style="transform:translateX(${-(frame * 17) % 720}px)">${esc(line)}</span></div>`;
 }
@@ -262,11 +265,12 @@ function markup(clip, frame) {
   const fontSize = Math.min(96, Math.floor(540 / bigRaw.length));
   const dashOffset = -(frame * 4) % 40;
   const scanTop = (6 + (local / per) * 328).toFixed(1);
-  const codePoint = clip.label === 'INTRO' ? '0000' : '10FFFF';
+  const cp = clip.label === 'INTRO' ? clip.first : clip.last;
+  const codePoint = formatCodePoint(cp).replace(/^U\+/, '');
   const kicker = clip.label === 'INTRO' ? 'UNICODE ATLAS / OPENING SEQUENCE' : 'UNICODE ATLAS / CLOSING SEQUENCE';
-  const badge = clip.label === 'INTRO' ? `CP ${codePoint} / ${pad(total, 4)} FRAMES` : 'CP 10FFFF / COMPLETE';
+  const badge = clip.label === 'INTRO' ? `CP ${codePoint} / ${pad(total, 4)} FRAMES` : `CP ${codePoint} / COMPLETE`;
   const stats = clip.stats.map(([label, value], i) => i === 0 ? [label, fmtPct(pct) + '%'] : [label, value]);
-  const props = clip.props.map(([label, value], i) => i === 0 ? [label, 'U+' + codePoint] : [label, value]);
+  const props = clip.props.map(([label, value], i) => i === 0 ? [label, formatCodePoint(cp)] : [label, value]);
   const cls = clip.label === 'INTRO' ? 'seq seq-intro' : 'seq seq-outro';
   return `${EXTRA_CSS}
 <div class="${cls}">
@@ -274,24 +278,26 @@ function markup(clip, frame) {
 <div class="meta">${rows(clip.meta, local + 1, 3, 3, frame)}</div>
 <div class="pct">${rows(stats, local + 3, 3, 3, frame)}</div>
 <div class="plane">${rows(clip.plane, local + 5, 3, 3, frame)}</div>
-<div class="seq-card" style="opacity:${cardAlpha.toFixed(3)};transform:translate(-50%,-50%) scaleX(${stretchX})">${rail(frame, total, 'l')}${rail(frame, total, 'r')}<svg width="760" height="340" viewBox="0 0 760 340"><rect x="3" y="3" width="754" height="334" stroke-dashoffset="${dashOffset}"/></svg><div class="seq-scan" style="top:${scanTop}px;opacity:${(0.14 + 0.18 * cardAlpha).toFixed(3)}"></div><div class="seq-kicker">${kicker}</div><div class="seq-big" style="font-size:${fontSize}px">${big}</div><div class="seq-rule" style="width:${ruleWidth}px"></div><div class="seq-sub">${sub}</div><div class="seq-badge">${badge}</div>${ribbon(frame, clip.label)}</div>
+<div class="seq-card" style="opacity:${cardAlpha.toFixed(3)};transform:translate(-50%,-50%) scaleX(${stretchX})">${rail(frame, total, 'l')}${rail(frame, total, 'r')}<svg width="760" height="340" viewBox="0 0 760 340"><rect x="3" y="3" width="754" height="334" stroke-dashoffset="${dashOffset}"/></svg><div class="seq-scan" style="top:${scanTop}px;opacity:${(0.14 + 0.18 * cardAlpha).toFixed(3)}"></div><div class="seq-kicker">${kicker}</div><div class="seq-big" style="font-size:${fontSize}px">${big}</div><div class="seq-rule" style="width:${ruleWidth}px"></div><div class="seq-sub">${sub}</div><div class="seq-badge">${badge}</div>${ribbon(frame, clip.label, clip.ribbonTokens)}</div>
 <div class="block">${rows(clip.block, local + 7, 3, 3, frame)}</div>
 <div class="encoding">${lineRows(clip.encoding, local + 9, 3, 3, frame)}</div>
 <div class="props">${rows(props, local + 11, 3, 3, frame)}</div>
 </div>`;
 }
 
-async function captureClip(name, clip) {
+async function captureClip(name, clip, out) {
   const { chromium } = loadPlaywright();
   const framesDir = path.join(ROOT, 'build', name + SUFFIX, 'frames');
-  const out = path.join(ROOT, name + SUFFIX + '.mp4');
   removeTree(framesDir);
   fs.mkdirSync(framesDir, { recursive: true });
+  fs.mkdirSync(path.dirname(out), { recursive: true });
 
-  const browser = await chromium.launch({
+  const launchOptions = {
     headless: true,
     args: ['--no-sandbox', '--force-color-profile=srgb', '--hide-scrollbars', '--font-render-hinting=none']
-  });
+  };
+  if (process.env.UNICODE_CHROMIUM_PATH) launchOptions.executablePath = process.env.UNICODE_CHROMIUM_PATH;
+  const browser = await chromium.launch(launchOptions);
   try {
     const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1, reducedMotion: 'reduce' });
     await page.goto('file:///' + INDEX, { waitUntil: 'load', timeout: 300000 });
@@ -329,7 +335,8 @@ async function captureClip(name, clip) {
   const res = spawnSync(FFMPEG, [
     '-y', '-loglevel', 'error', '-framerate', String(FPS),
     '-i', path.join(framesDir, 'frame_%07d.png'),
-    '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-threads', '2',
+    '-c:v', 'libx264', '-preset', String(config.collector.preset || 'veryfast'),
+    '-crf', String(config.collector.crf ?? 18), '-threads', '2',
     '-pix_fmt', 'yuv420p', '-r', String(FPS), '-movflags', '+faststart', out
   ], { encoding: 'utf8', windowsHide: true, maxBuffer: 32 * 1024 * 1024 });
   if (res.status !== 0) throw new Error('ffmpeg failed: ' + (res.stderr || '').slice(-1000));
@@ -342,6 +349,14 @@ async function captureClip(name, clip) {
   console.log(name + ':', out, probe.stdout.trim());
 }
 
-for (const name of ['intro', 'outro']) {
-  await captureClip(name, CLIPS[name]);
+const clips = buildClips();
+const introOut = resolvePath(withSuffix(arg(argv, 'intro', config.compositor.intro), SUFFIX));
+const outroOut = resolvePath(withSuffix(arg(argv, 'outro', config.compositor.outro), SUFFIX));
+console.log('selection:', formatRanges(ranges), '| frames:', rangeCount(ranges), '| identity:', config.video.tool || '(none)');
+if (argv.includes('--dry-run')) {
+  console.log(JSON.stringify(clips, null, 2));
+  process.exit(0);
 }
+await captureClip('intro', clips.intro, introOut);
+await captureClip('outro', clips.outro, outroOut);
+console.log('INTRO_OUTRO_DONE', introOut, outroOut);

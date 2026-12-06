@@ -3,7 +3,7 @@ chcp 65001 >nul
 setlocal
 cd /d "%~dp0"
 
-echo 注意：这一步会下载 CodeCharts.pdf 并生成约 700 MB 字形数据，可能需要较长时间。
+echo 注意：这一步会下载 CodeCharts.pdf 和通用 BGM，并生成约 700 MB 字形数据，可能需要较长时间。
 echo 只需要看页面效果时，请改用“一键启动.bat”。
 echo.
 
@@ -59,7 +59,7 @@ if errorlevel 1 (
   exit /b 1
 )
 
-echo [5/6] 下载 UCD 与 CodeCharts.pdf
+echo [5/6] 下载 UCD、CodeCharts.pdf 与通用 BGM
 "%PY%" tools/fetch-data.py
 if errorlevel 1 (
   echo 数据下载失败。

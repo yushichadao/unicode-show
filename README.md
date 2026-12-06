@@ -23,9 +23,85 @@ B站置顶跳转表：[BILIBILI-TIMESTAMPS.md](BILIBILI-TIMESTAMPS.md)（17 平�
 Windows 用户可以按“零基础”方式使用：
 
 - 双击 `一键启动.bat`：自动准备依赖、打开浏览器、启动本地查看器。默认不下载 PDF、不生成字形分片，几秒到几十秒就能看到页面。
-- 双击 `一键完整字形.bat`：只在想看 PDF 原字形时运行一次；它会下载 `CodeCharts.pdf`、生成字体和分片，完成后自动打开查看器。之后再用 `一键启动.bat` 就会自动使用完整字形。
+- 双击 `一键完整字形.bat`：只在想看 PDF 原字形或准备渲染素材时运行一次；它会下载 `CodeCharts.pdf` 和通用 BGM，生成字体和分片，完成后自动打开查看器。之后再用 `一键启动.bat` 就会自动使用完整字形。
 
 生成物不进仓库，也不公开分发。需要 Node.js 20+ 和 Python 3.10+；如果电脑没装，脚本会提示安装地址。
+
+## 从 ZIP 包制作视频
+
+从 GitHub 下载源码 ZIP、解压并进入目录后，按这一节顺序执行即可；不需要 Git，也不依赖作者本机路径。渲染脚本直接读取本地 `index.html`，不需要同时启动查看器。
+
+先安装三个运行环境：Node.js 20+、Python 3.10+、ffmpeg（包含 `ffprobe`）。如果 `ffmpeg` / `ffprobe` 不在 `PATH`，先设置环境变量：
+
+```powershell
+# Windows PowerShell，按实际路径修改
+$env:FFMPEG = "C:\path\to\ffmpeg.exe"
+$env:FFPROBE = "C:\path\to\ffprobe.exe"
+```
+
+```bash
+# macOS / Linux，按实际路径修改
+export FFMPEG=/path/to/ffmpeg
+export FFPROBE=/path/to/ffprobe
+```
+
+如果你的 Python 命令是 `py -3` 而不是 `python`，下面所有 `python` 都换成 `py -3`。
+
+如果 `npx playwright install chromium` 下载失败，但电脑已有 Chrome 或 Edge，可以设置 `UNICODE_CHROMIUM_PATH` 指向本机浏览器可执行文件；渲染脚本会直接用它，不再下载 Chromium。
+
+```powershell
+$env:UNICODE_CHROMIUM_PATH = "C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
+```
+
+### 1. 安装依赖
+
+```bash
+npm ci
+npx playwright install chromium
+python -m pip install -r requirements.txt
+```
+
+### 2. 下载数据与通用 BGM
+
+```bash
+python tools/fetch-data.py
+```
+
+这一步会下载 UCD、`CodeCharts.pdf` 和 `bgm/UFM.mp3`。BGM 来自 `THIRD_PARTY_NOTICES.md` 里的来源仓库，脚本会校验 SHA-256；文件不进仓库。
+
+### 3. 生成数据层
+
+```bash
+npm run data:build
+npm run data:charts
+```
+
+`data:charts` 会生成约 700 MB 字形分片，是把 PDF 字形画进视频的必要步骤，耗时取决于机器。
+
+### 4. 用 GUI 写配置
+
+直接双击 `video-config.html`，或者运行 `npm run config:gui` 后打开 <http://localhost:8000/video-config.html>。
+
+gui可以自由写配置：选择全码位、非私用区、Unicode 区块或自定义码位范围；填写标题、副标题和 `TOOL`；调整 FPS、分段大小、分片数、片头片尾帧数、BGM 与输出路径。高级区域可以直接编辑 JSON，也可以导入已有配置。点击“下载 video-config.json”，把文件放在项目根目录。
+
+作者署名通过 `TOOL` 写入成片，默认 `Yushichadao VIDEO CONFIG`；仓库、B站和来源网址只展示在 GUI 页面，不写入导出的配置或生成的视频。你可以在 GUI 中把 `TOOL` 改成自己的工具名。
+
+如果要先确认浏览器和 ffmpeg 正常，可以跑小样（小样不用于最终成片）：
+
+```bash
+npm run render:sample
+```
+
+### 5. 检查配置并一键成片
+
+```bash
+npm run config:check
+npm run render:config
+```
+
+`config:check` 只打印将要执行的命令和选中的码位范围，不生成文件。`render:config` 会依次完成采集、片头片尾和最终合成，成功时最后一行是 `RENDER_DONE ...`，成片在配置里的 `compositor.output` 路径，默认是 `build/unicode-final.mp4`。
+
+旧的 `render:supervise`、`render:all`、`render:intro`、`render:mux` 仍然可以单独使用；`render:config` 只是把同一套脚本串起来，并统一读取 `video-config.json`。全量渲染会生成 1,114,112 帧，耗时长、磁盘占用大；自定义小范围更适合先试跑。
 
 ## 直接运行页面
 
@@ -74,6 +150,7 @@ ABOUT 面板介绍的是这个网页查看器本身：怎么浏览、怎么筛�
 
 ```text
 index.html                    页面入口
+video-config.html             视频配置 GUI
 atlas.css / atlas.js          查看器样式与逻辑
 unicode-data.js               UCD 18.0 精简数据
 radical-data.js               部首数据
@@ -87,14 +164,16 @@ THIRD_PARTY_NOTICES.md        第三方来源与许可
 一键启动.bat                  Windows 零命令启动
 一键完整字形.bat              Windows 可选完整字形生成
 tools/serve.py                本地静态服务器
-tools/fetch-data.py           下载 UCD.zip 和 CodeCharts.pdf
+tools/fetch-data.py           下载 UCD.zip、CodeCharts.pdf 和通用 BGM
 tools/build-unicode-data.py   UCD 文本 -> unicode-data.js
 tools/export-codecharts.py    CodeCharts.pdf -> 字形分片 / 部首数据
+tools/video-config.mjs        配置解析 / 码位范围 / 校验
 tools/capture-unicode.mjs     Playwright 截图 + 分段编码
 tools/capture-intro-outro.mjs 片头 / 片尾生成
 tools/encode-frames.mjs       已有帧目录的独立编码器
 tools/supervise-render.mjs    多分片渲染监督器
 tools/mux-video.mjs           片头/正片/片尾/BGM 最终合成
+tools/render-video.mjs        按配置串联采集、片头片尾与合成
 tools/smoke-test.mjs          数据覆盖与资源完整性检查
 ```
 
@@ -241,35 +320,31 @@ $env:FFMPEG = "C:\path\to\ffmpeg.exe"
 $env:FFPROBE = "C:\path\to\ffprobe.exe"
 ```
 
-先跑小样：
+先跑小样确认环境（小样不用于最终成片）：
 
 ```bash
 npm run render:sample
 ```
 
-只跑一段：
+只跑一段是调试用途：
 
 ```bash
 npm run render:segment
 ```
 
-全量渲染：
-
-```bash
-npm run render:all
-```
-
-或者交给多分片监督器：
+完整正片二选一。多分片监督器会自动拼接出 `unicode-full.mp4`，通常更稳：
 
 ```bash
 npm run render:supervise
 ```
 
-合并分段：
+单进程全量渲染也会输出 `unicode-full.mp4`：
 
 ```bash
-npm run render:concat
+npm run render:all
 ```
+
+`render:concat` 只在手动分段渲染中断后需要重新拼接时使用；正常走上面两条之一不需要再手动合并。
 
 生成片头 / 片尾：
 
@@ -289,15 +364,18 @@ npm run render:mux
 
 脚本会按 `intro.mp4` → `unicode-full.mp4` → `outro.mp4` 生成 `build/mux/video-list.txt`，再输出 `build/unicode-final.mp4`。它使用 `FFMPEG` 环境变量，找不到时回退到 `PATH` 里的 `ffmpeg`。配乐默认按原样复制音轨（`-c:a copy`），保持 MP3 声音不被重新编码；只有在你明确需要 AAC 时才加 `--aac`。
 
-BGM 默认读 `bgm/UFM.mp3`，不在仓库里，请自行准备并确认授权；可用 `--bgm` 指定别的文件，或用 `--no-audio` 输出无声版：
+BGM 默认读 `bgm/UFM.mp3`，不在仓库里。它是 Unicode 快闪圈通用素材，来源仓库：<https://github.com/1-PT-AxH-RV-0/unicode-flash-generator>。运行 `npm run bgm:fetch` 可从上游下载并校验 SHA-256；双击 `一键完整字形.bat` 时也会自动下载。
+
+可用 `--bgm` 指定别的文件，或用 `--no-audio` 输出无声版：
 
 ```bash
+npm run bgm:fetch
 npm run render:mux -- --bgm /path/to/your.mp3
 npm run render:mux -- --bgm /path/to/your.m4a --aac
 npm run render:mux -- --no-audio
 ```
 
-`UFM.mp3` 是 Unicode 快闪圈生成器沿用的默认配乐文件名，本项目成片使用的那份与上游 LFS 文件哈希一致，但上游仓库没有明确的音频授权声明。**公开可下载不等于可用**，更不等于可随仓库再分发。别人做视频时请用自己有授权的音乐、明确允许同步到视频的素材库文件，或原创音乐；授权细节见 `THIRD_PARTY_NOTICES.md`。
+音频不随仓库分发，实际使用范围请自行确认；做视频时也可以用自己有授权的音乐或原创音乐。细节见 `THIRD_PARTY_NOTICES.md`。
 
 如果用非私用区版本，片头片尾是 `intro-nopua.mp4` / `outro-nopua.mp4`，加 `--nopua` 即可。
 
@@ -322,7 +400,7 @@ npm run render:mux -- --no-audio
 2. 新增筛选器：在 `collections` 里加规则，并在 `atlas.css` 里补样式。
 3. 新增属性：先改 `tools/build-unicode-data.py` 的记录格式，再改 `atlas.js` 的渲染。
 4. 改视觉：只改 `atlas.css` 和 `index.html`，不要把中文 UI 字体混进像素风格。
-5. 改渲染：`tools/capture-unicode.mjs` 负责截图，`tools/capture-intro-outro.mjs` 负责片头片尾。
+5. 改渲染：`video-config.html` 负责配置入口，`tools/video-config.mjs` 负责范围解析，`tools/capture-unicode.mjs` 负责截图，`tools/capture-intro-outro.mjs` 负责片头片尾，`tools/render-video.mjs` 负责串联流程。
 6. 每次改完运行 `npm test`，CI 也会跑同样的检查。
 
 测试覆盖：
@@ -339,7 +417,7 @@ npm test
 | --- | --- | --- |
 | `npm test` 报 `missing file: pdf-*.woff2` | 这三个字体由 `CodeCharts.pdf` 本地生成，按许可不随仓库分发 | 先跑 `python tools/fetch-data.py` 和 `npm run data:charts`；只改页面时忽略提示即可，当前 smoke test 不会因此失败 |
 | `render:supervise` 报 `ffmpeg not found` 或找不到作者本机路径 | 渲染脚本只认 `FFMPEG` 环境变量或 `PATH` | 设置 `FFMPEG=/path/to/ffmpeg`，或把 `ffmpeg` 放进 `PATH`；不要用写死的绝对路径 |
-| `render:mux` 报 `missing BGM` | `bgm/UFM.mp3` 不随仓库分发，且上游没有明确音频授权 | 自备有授权的音频，用 `--bgm` 指向它；不需要音频时用 `--no-audio`；详见 `THIRD_PARTY_NOTICES.md` |
+| `render:mux` 报 `missing BGM` | `bgm/UFM.mp3` 不随仓库分发 | 先跑 `npm run bgm:fetch`；也可用 `--bgm` 指向自备音频，或用 `--no-audio`；详见 `THIRD_PARTY_NOTICES.md` |
 | 生成字形后页面仍是系统字体 | `CHUNK_VERSION` 与页面 `?v=` 不一致，不可变缓存未更新 | 同步 `tools/export-codecharts.py` 的 `CHUNK_VERSION`、`chart-glyphs-loader.js` 和 `index.html` 里的 `?v=`，当前统一为 `170` |
 
 这些检查已经写进脚本和 CI；从 GitHub clone 后按“干净 clone 自检”执行即可，不需要改源码。

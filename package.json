@@ -13,6 +13,9 @@
     "data:fetch": "python tools/fetch-data.py",
     "data:build": "python tools/build-unicode-data.py",
     "data:charts": "python tools/export-codecharts.py",
+    "bgm:fetch": "python tools/fetch-data.py --bgm-only",
+    "config:gui": "python tools/serve.py",
+    "config:check": "node tools/render-video.mjs --config video-config.json --dry-run",
     "render:probe": "node tools/capture-unicode.mjs probe",
     "render:sample": "node tools/capture-unicode.mjs sample",
     "render:segment": "node tools/capture-unicode.mjs segment --start 0 --count 6000",
@@ -20,7 +23,8 @@
     "render:concat": "node tools/capture-unicode.mjs concat",
     "render:supervise": "node tools/supervise-render.mjs --batch 6000 --shards 3",
     "render:intro": "node tools/capture-intro-outro.mjs",
-    "render:mux": "node tools/mux-video.mjs"
+    "render:mux": "node tools/mux-video.mjs",
+    "render:config": "node tools/render-video.mjs --config video-config.json"
   },
   "devDependencies": {
     "playwright": ">=1.50.0 <2"

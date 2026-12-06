@@ -43,9 +43,9 @@ Unicode Terms of Use 02.2 明确把 PDF code charts 排除在 Unicode Data Files
 
 仓库不包含 BGM 文件。
 
-本项目本机成片曾使用 `UFM.mp3` 作为配乐。该文件与 <https://github.com/1-PT-AxH-RV-0/unicode-flash-generator> 通过 Git LFS 分发的 `UFM.mp3` 完全一致：SHA-256 为 `68453c7b4c57e688f79147ed96d7ee2b3fbf755ac5b4d1808e9573089df30b63`，大小 `45,400,430` 字节。该上游仓库是公开仓库，但仓库许可字段为空，README 只把它写成默认配乐文件名，没有说明作者、来源、授权范围，也没有声明允许再分发或同步到视频。
+`UFM.mp3` 是 Unicode 快闪圈通用的默认配乐素材，来源仓库：<https://github.com/1-PT-AxH-RV-0/unicode-flash-generator>。上游通过 Git LFS 分发该文件，SHA-256 为 `68453c7b4c57e688f79147ed96d7ee2b3fbf755ac5b4d1808e9573089df30b63`，大小 `45,400,430` 字节。
 
-公开可下载不等于获得同步权、母带权或再分发许可。因此本仓库不随仓库分发 `UFM.mp3`，也不把它当作可复用授权素材。若要使用同一音频，需由使用者自行从上游取得并向权利人确认授权，风险与责任由使用者承担；不要把它提交进本仓库。
+需要同一音频时，运行 `npm run bgm:fetch`，或双击 `一键完整字形.bat`；脚本会从来源仓库下载到 `bgm/UFM.mp3` 并校验 SHA-256。文件在 `.gitignore` 中，不随仓库分发。实际使用范围仍由使用者自行确认。
 
 别人做视频时可以选择：
 

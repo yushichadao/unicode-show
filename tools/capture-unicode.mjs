@@ -4,6 +4,7 @@
 //   node tools/capture-unicode.mjs sample
 //   node tools/capture-unicode.mjs segment --start 0 --count 6000
 //   node tools/capture-unicode.mjs all --batch 6000
+//   node tools/capture-unicode.mjs all --config video-config.json
 //   node tools/capture-unicode.mjs concat
 //   node tools/capture-unicode.mjs probe
 import fs from 'node:fs';
@@ -11,6 +12,14 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { spawn, spawnSync } from 'node:child_process';
+import {
+  loadConfigFromArg,
+  resolveRanges,
+  validateConfig,
+  segmentsFromRanges,
+  rangeCount,
+  formatRanges
+} from './video-config.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
@@ -19,7 +28,7 @@ const INDEX = path.join(ROOT, 'index.html').replace(/\\/g, '/');
 
 function parseArgs(argv) {
   const cmd = argv[0] || 'help';
-  const opt = { fps: 10, batch: 6000, crf: 18, preset: 'veryfast' };
+  const opt = {};
   for (let i = 1; i < argv.length; i++) {
     const token = argv[i];
     if (!token.startsWith('--')) continue;
@@ -321,10 +330,12 @@ async function withBrowser(fn, attempts = 3) {
   for (let attempt = 1; attempt <= attempts; attempt++) {
     let browser = null;
     try {
-      browser = await chromium.launch({
+      const launchOptions = {
         headless: true,
         args: ['--no-sandbox', '--force-color-profile=srgb', '--hide-scrollbars', '--font-render-hinting=none']
-      });
+      };
+      if (process.env.UNICODE_CHROMIUM_PATH) launchOptions.executablePath = process.env.UNICODE_CHROMIUM_PATH;
+      browser = await chromium.launch(launchOptions);
       const page = await openPage(browser);
       const info = await prepareCanvas(page);
       console.log('page ready:', info.dataset, '| guides', info.guidesOff ? 'OFF' : 'ON', '|', info.total, 'frames | canvas', info.canvas.join('x'));
@@ -344,12 +355,23 @@ async function withBrowser(fn, attempts = 3) {
 }
 
 async function main() {
-  const { cmd, opt } = parseArgs(process.argv.slice(2));
-  const fps = Number(opt.fps) || 10;
-  const outRoot = path.resolve(ROOT, String(opt.out || 'build'));
+  const argv = process.argv.slice(2);
+  const { cmd, opt } = parseArgs(argv);
+  const config = loadConfigFromArg(argv);
+  const ranges = resolveRanges(config);
+  validateConfig(config, ranges);
+  const fps = Number(opt.fps ?? config.collector.fps) || 10;
+  const crf = Number(opt.crf ?? config.collector.crf);
+  const preset = String(opt.preset ?? (config.collector.preset || 'veryfast'));
+  const outRoot = path.resolve(ROOT, String(opt.out ?? config.collector.out ?? 'build'));
+  const defaultOutput = String(opt.output ?? config.collector.output ?? 'unicode-full.mp4');
+  const keepFrames = opt['keep-frames'] === undefined
+    ? !!config.collector.keepFrames
+    : opt['keep-frames'] === true || opt['keep-frames'] === 'true';
 
   if (cmd === 'help' || cmd === '--help') {
-    console.log('sample | segment --start N --count N | all --batch N | concat | probe');
+    console.log('sample | segment --start N --count N | all --batch N | all --config video-config.json | concat | probe');
+    console.log('selection:', formatRanges(ranges), '| frames:', rangeCount(ranges));
     return;
   }
 
@@ -359,17 +381,19 @@ async function main() {
   }
 
   if (cmd === 'sample') {
-    const count = Number(opt.count || fps * 10);
+    const wanted = Number(opt.count || fps * 10);
+    const first = ranges[0];
+    const count = Math.max(1, Math.min(wanted, first.end - first.start + 1));
     const dir = path.join(outRoot, 'sample');
     const frames = path.join(dir, 'frames');
     const video = path.join(dir, 'sample.mp4');
     await withBrowser(async (page) => {
-      console.log('capturing', count, 'frames at', fps, 'FPS ...');
-      await captureFrames(page, 0, count, frames, (done, total, sec, cp) => {
+      console.log('capturing', count, 'frames at', fps, 'FPS from', formatRanges([{ start: first.start, end: first.start + count - 1 }]));
+      await captureFrames(page, first.start, count, frames, (done, total, sec, cp) => {
         console.log('  ' + pad(done, 4) + '/' + total + '  ' + (done / sec).toFixed(2) + ' fps  cp #' + cp);
       });
     });
-    encode(path.join(frames, 'frame_%07d.png'), video, fps, opt.crf, opt.preset);
+    encode(path.join(frames, 'frame_%07d.png'), video, fps, crf, preset);
     console.log('sample video:', video);
     console.log('probe:', JSON.stringify(probe(video)));
     return;
@@ -377,7 +401,7 @@ async function main() {
 
   if (cmd === 'segment') {
     const start = Number(opt.start || 0);
-    const count = Number(opt.count || opt.batch);
+    const count = Number(opt.count || opt.batch || config.collector.batch);
     if (!Number.isInteger(start) || !Number.isInteger(count) || start < 0 || count < 1 || start + count > TOTAL) {
       throw new Error('invalid --start/--count');
     }
@@ -390,28 +414,29 @@ async function main() {
         console.log('  ' + pad(done, 5) + '/' + total + '  ' + (done / sec).toFixed(2) + ' fps  cp #' + cp);
       });
     });
-    encode(path.join(frames, 'frame_%07d.png'), video, fps, opt.crf, opt.preset);
-    if (opt['keep-frames'] !== true && opt['keep-frames'] !== 'true') removeTree(frames);
+    encode(path.join(frames, 'frame_%07d.png'), video, fps, crf, preset);
+    if (!keepFrames) removeTree(frames);
     console.log('segment:', video, JSON.stringify(probe(video)));
     return;
   }
 
-  if (cmd === 'all') {
-    const batch = Number(opt.batch) || 6000;
+  if (cmd === 'all' || cmd === 'config') {
+    const batch = Number(opt.batch ?? config.collector.batch) || 6000;
+    const segments = segmentsFromRanges(ranges, batch);
     const maxSegments = Number(opt.max) || 0;
-    const shards = Math.max(1, Number(opt.shards) || 1);
+    const shards = Math.max(1, Number(opt.shards ?? config.collector.shards) || 1);
     const shard = Math.min(shards - 1, Math.max(0, Number(opt.shard) || 0));
-    const segTotal = Math.ceil(TOTAL / batch);
+    const segTotal = segments.length;
     let produced = 0;
     const segDir = path.join(outRoot, 'segments');
     fs.mkdirSync(segDir, { recursive: true });
-    console.log('shard ' + (shard + 1) + '/' + shards + ' | segments ' + segTotal + ' | batch ' + batch);
+    console.log('shard ' + (shard + 1) + '/' + shards + ' | segments ' + segTotal + ' | batch ' + batch +
+      ' | frames ' + rangeCount(ranges) + ' | selection ' + formatRanges(ranges));
     await withBrowser(async (page) => {
       let pending = null;
       for (let index = shard; index < segTotal; index += shards) {
         if (maxSegments && produced >= maxSegments) break;
-        const start = index * batch;
-        const count = Math.min(batch, TOTAL - start);
+        const { start, count } = segments[index];
         const name = segName(start, count);
         const video = path.join(segDir, name);
         if (fs.existsSync(video) && fs.statSync(video).size > 0) { console.log('skip', name); continue; }
@@ -434,36 +459,36 @@ async function main() {
         }
         if (pending) {
           await pending.done;
-          removeTree(pending.frames);
+          if (!keepFrames) removeTree(pending.frames);
           console.log('done', path.basename(pending.out));
           pending = null;
         }
         pending = {
           out: video,
           frames,
-          done: startEncode(path.join(frames, 'frame_%07d.png'), video, fps, opt.crf, opt.preset)
+          done: startEncode(path.join(frames, 'frame_%07d.png'), video, fps, crf, preset)
             .then(() => console.log('encoded', name))
         };
         console.log('encoding started:', name);
       }
       if (pending) {
         await pending.done;
-        removeTree(pending.frames);
+        if (!keepFrames) removeTree(pending.frames);
         console.log('done', path.basename(pending.out));
       }
     });
     if (opt['no-concat']) { console.log('shard done, concat skipped'); return; }
-    const out = path.resolve(ROOT, String(opt.output || 'unicode-full.mp4'));
+    const out = path.resolve(ROOT, defaultOutput);
     const n = concatSegments(segDir, out, fps);
     console.log('concatenated', n, 'segments ->', out, JSON.stringify(probe(out)));
     return;
   }
 
   if (cmd === 'watch') {
-    const batch = Number(opt.batch) || 6000;
-    const expected = Math.ceil(TOTAL / batch);
+    const batch = Number(opt.batch ?? config.collector.batch) || 6000;
+    const expected = segmentsFromRanges(ranges, batch).length;
     const segDir = path.join(outRoot, 'segments');
-    const out = path.resolve(ROOT, String(opt.output || 'unicode-full.mp4'));
+    const out = path.resolve(ROOT, defaultOutput);
     fs.mkdirSync(segDir, { recursive: true });
     for (;;) {
       const files = fs.readdirSync(segDir).filter((f) => /^seg_\d{7}_\d{7}\.mp4$/.test(f));
@@ -478,7 +503,7 @@ async function main() {
 
   if (cmd === 'concat') {
     const segDir = path.join(outRoot, 'segments');
-    const out = path.resolve(ROOT, String(opt.output || 'unicode-full.mp4'));
+    const out = path.resolve(ROOT, defaultOutput);
     const n = concatSegments(segDir, out, fps);
     console.log('concatenated', n, 'segments ->', out, JSON.stringify(probe(out)));
     return;

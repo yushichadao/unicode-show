@@ -7,26 +7,32 @@ import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
+import {
+  arg,
+  loadConfigFromArg,
+  resolveRanges,
+  validateConfig,
+  segmentsFromRanges,
+  rangeCount,
+  formatRanges
+} from './video-config.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
-const TOTAL = 0x110000;
+const argv = process.argv.slice(2);
+const CONFIG_FILE = arg(argv, 'config', null);
+const config = loadConfigFromArg(argv);
+const ranges = resolveRanges(config);
+validateConfig(config, ranges);
 
-function arg(name, fallback) {
-  const i = process.argv.indexOf('--' + name);
-  if (i < 0) return fallback;
-  const v = process.argv[i + 1];
-  return v && !v.startsWith('--') ? v : 'true';
-}
-
-const BATCH = Number(arg('batch', 6000));
-const SHARDS = Number(arg('shards', 3));
-const OUT = path.resolve(ROOT, String(arg('out', 'build')));
-const FPS = Number(arg('fps', 10));
-const SEG_TOTAL = Math.ceil(TOTAL / BATCH);
-const TARGET = Number(arg('target', SEG_TOTAL));
-const STAGGER = Number(arg('stagger', 90)) * 1000;
-const MAX_PARALLEL = Number(arg('parallel', SHARDS));
+const BATCH = Number(arg(argv, 'batch', config.collector.batch));
+const SHARDS = Number(arg(argv, 'shards', config.collector.shards));
+const OUT = path.resolve(ROOT, String(arg(argv, 'out', config.collector.out)));
+const FPS = Number(arg(argv, 'fps', config.collector.fps));
+const SEG_TOTAL = segmentsFromRanges(ranges, BATCH).length;
+const TARGET = Number(arg(argv, 'target', SEG_TOTAL));
+const STAGGER = Number(arg(argv, 'stagger', 90)) * 1000;
+const MAX_PARALLEL = Number(arg(argv, 'parallel', SHARDS));
 const SCRIPT = path.join(HERE, 'capture-unicode.mjs');
 const FFMPEG = process.env.FFMPEG || 'ffmpeg';
 if (FFMPEG !== 'ffmpeg' && !fs.existsSync(FFMPEG)) throw new Error(`FFMPEG not found: ${FFMPEG}`);
@@ -43,19 +49,21 @@ function launchShard(shard) {
   const out = fs.openSync(path.join(logDir, 'shard' + shard + '.log'), 'a');
   // NOTE: detached:true makes the chromium child die instantly with exit code 5
   // (stdin is dropped before the launch handshake), so the shard must stay attached.
-  const child = spawn(process.execPath, [
+  const childArgs = [
     SCRIPT, 'all',
     '--batch', String(BATCH),
     '--shards', String(SHARDS),
     '--shard', String(shard),
     '--no-concat'
-  ], { cwd: ROOT, stdio: ['ignore', out, out], windowsHide: true });
+  ];
+  if (CONFIG_FILE && CONFIG_FILE !== 'true') childArgs.push('--config', String(CONFIG_FILE));
+  const child = spawn(process.execPath, childArgs, { cwd: ROOT, stdio: ['ignore', out, out], windowsHide: true });
   return child;
 }
 
 async function main() {
   console.log('supervisor start | shards=' + SHARDS + ' batch=' + BATCH + ' segments=' + SEG_TOTAL + ' fps=' + FPS +
-    ' stagger=' + (STAGGER / 1000) + 's');
+    ' frames=' + rangeCount(ranges) + ' selection=' + formatRanges(ranges) + ' stagger=' + (STAGGER / 1000) + 's');
   const running = new Map();
 
   const freeMB = () => Math.round(os.freemem() / 1048576);
@@ -69,7 +77,7 @@ async function main() {
   };
 
   const startShard = async (shard) => {
-    await waitForMemory(Number(arg('need-mb', 3200)));
+    await waitForMemory(Number(arg(argv, 'need-mb', 3200)));
     const child = launchShard(shard);
     running.set(shard, child);
     console.log('launched shard', shard, 'pid', child.pid, 'free', freeMB() + 'MB');
@@ -99,7 +107,7 @@ async function main() {
   }
 
   console.log('all segments done, concatenating...');
-  const out = path.resolve(ROOT, String(arg('output', 'unicode-full.mp4')));
+  const out = path.resolve(ROOT, String(arg(argv, 'output', config.collector.output)));
   await new Promise((resolve, reject) => {
     const listPath = path.join(segDir, 'concat-list.txt');
     const files = fs.readdirSync(segDir).filter((f) => /^seg_\d{7}_\d{7}\.mp4$/.test(f)).sort();

@@ -1,0 +1,682 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>UNICODE VIDEO CONFIG</title>
+<style>
+@font-face{font-family:"PressStart2P";src:url(PressStart2P.woff2) format("woff2");font-display:block}
+:root{
+  --range-h:188;
+  --bg:hsl(var(--range-h) 38% 92%);
+  --bg-deep:hsl(var(--range-h) 30% 84%);
+  --fg:hsl(var(--range-h) 46% 18%);
+  --fg-soft:hsl(var(--range-h) 38% 26%);
+  --muted:hsl(var(--range-h) 28% 38% / .90);
+  --dim:hsl(var(--range-h) 24% 48% / .85);
+  --line:hsl(var(--range-h) 24% 44% / .30);
+  --line-strong:hsl(var(--range-h) 30% 34% / .62);
+  --grid:hsl(var(--range-h) 24% 44% / .09);
+  --accent:hsl(var(--range-h) 50% 34%);
+  --accent-soft:hsl(var(--range-h) 44% 64% / .30);
+  --panel:hsl(var(--range-h) 30% 88% / .94);
+  --pixel:"PressStart2P","Microsoft YaHei","PingFang SC",monospace;
+}
+*{box-sizing:border-box;border-radius:0}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:var(--bg-deep);color:var(--fg)}
+body{
+  font-family:var(--pixel);
+  font-size:17px;
+  line-height:1.7;
+  -webkit-font-smoothing:none;
+}
+.viewport{width:100vw;height:100vh;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.stage{
+  width:1920px;height:1080px;flex:none;
+  transform:scale(var(--gui-scale,1));transform-origin:center center;
+  overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;
+  background:var(--bg);
+  background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);
+  background-size:120px 120px;
+}
+button,input,textarea,select{font-family:var(--pixel);color:inherit}
+button{cursor:pointer}
+::selection{background:var(--accent);color:var(--bg)}
+*{scrollbar-width:none}
+*::-webkit-scrollbar{display:none}
+.shell{width:calc(100% - 96px);max-width:1840px;margin:0 auto;padding:0 0 80px;min-height:100%;display:flex;flex-direction:column}
+.topbar{
+  position:sticky;top:0;z-index:5;
+  background:var(--bg);
+  border-bottom:1px solid var(--line-strong);
+}
+.topbar-inner{
+  width:calc(100% - 96px);max-width:1840px;margin:0 auto;padding:18px 0;
+  display:flex;align-items:center;justify-content:space-between;gap:18px;
+}
+.brand{display:flex;align-items:baseline;gap:18px;min-width:0}
+.brand strong{font:18px/1.5 var(--pixel);letter-spacing:.12em;white-space:nowrap}
+.brand span{color:var(--muted);font:16px/1.5 var(--pixel);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.top-actions{display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end}
+.btn{
+  height:42px;padding:0 14px;
+  border:1px solid var(--line);background:transparent;color:var(--fg-soft);
+  font:16px/1 var(--pixel);letter-spacing:.06em;text-transform:uppercase;
+}
+.btn:hover{background:var(--accent-soft);color:var(--fg)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--bg)}
+.btn.primary:hover{background:var(--fg);border-color:var(--fg);color:var(--bg)}
+.btn.quiet{border-color:var(--line)}
+.btn.soft{background:var(--accent-soft);border-color:var(--accent);color:var(--fg)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn-row{display:flex;gap:10px;flex-wrap:wrap}
+.hero{padding:56px 0 40px;display:grid;grid-template-columns:minmax(0,1fr) 460px;gap:26px;align-items:stretch}
+.hero h1{margin:0 0 18px;font:44px/1.5 var(--pixel);letter-spacing:.03em;color:var(--fg)}
+.hero p{margin:0;color:var(--fg-soft);font:18px/1.9 var(--pixel);max-width:1180px}
+.hero code{font:inherit;color:var(--accent)}
+.hero-note{border:1px solid var(--line-strong);padding:18px 22px;background:var(--panel);color:var(--muted);font:18px/1.9 var(--pixel)}
+.hero-note b{display:block;color:var(--accent);font:16px/1.6 var(--pixel);letter-spacing:.12em;margin-bottom:10px}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 520px;gap:26px;align-items:start}
+.stack{display:grid;gap:26px}
+.card{
+  min-width:0;
+  background:var(--panel);
+  border:1px solid var(--line-strong);
+  outline:1px solid var(--accent-soft);
+  outline-offset:2px;
+}
+.card-head{
+  padding:14px 20px;border-bottom:1px solid var(--line-strong);
+  display:flex;align-items:center;justify-content:space-between;gap:18px;
+}
+.card-head h2{margin:0;font:16px/1.5 var(--pixel);letter-spacing:.12em}
+.card-head span{font:16px/1.5 var(--pixel);color:var(--muted)}
+.card-body{padding:22px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.grid.three{grid-template-columns:repeat(3,minmax(0,1fr))}
+.field{display:grid;gap:10px;min-width:0}
+.field.wide,.wide{grid-column:1/-1}
+.field label,.field .label{font:15px/1.5 var(--pixel);letter-spacing:.1em;color:var(--muted)}
+.hint{font:16px/1.8 var(--pixel);color:var(--muted)}
+input[type=text],input[type=number],textarea,select{
+  width:100%;height:48px;
+  border:1px solid var(--line);background:transparent;color:var(--fg);
+  padding:10px 12px;outline:none;font:18px/1.5 var(--pixel);
+}
+input[type=number]{-moz-appearance:textfield;appearance:textfield}
+input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;appearance:none;margin:0}
+textarea{height:auto;min-height:140px;resize:vertical}
+select{appearance:none;padding-right:36px;background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);background-position:calc(100% - 20px) 50%,calc(100% - 14px) 50%;background-size:7px 7px,7px 7px;background-repeat:no-repeat}
+input:focus,textarea:focus,select:focus{border-color:var(--accent);outline:1px solid var(--accent-soft);outline-offset:2px}
+.segmented{display:flex;gap:10px;flex-wrap:wrap}
+.segmented button{
+  height:42px;padding:0 14px;border:1px solid var(--line);background:transparent;
+  color:var(--fg-soft);font:16px/1 var(--pixel);letter-spacing:.04em;
+}
+.segmented button:hover{background:var(--accent-soft)}
+.segmented button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--bg)}
+.toggle{
+  min-height:48px;padding:12px 14px;border:1px solid var(--line);background:transparent;
+  display:flex;align-items:center;justify-content:space-between;gap:18px;text-align:left;
+  font:16px/1.5 var(--pixel);color:var(--fg-soft);
+}
+.toggle:hover{background:var(--accent-soft)}
+.toggle i{width:30px;height:16px;border:1px solid var(--line-strong);background:var(--line);position:relative;flex:0 0 auto}
+.toggle i::after{content:"";position:absolute;top:2px;left:2px;width:10px;height:10px;background:var(--fg)}
+.toggle[aria-pressed=true] i{background:var(--accent);border-color:var(--accent)}
+.toggle[aria-pressed=true] i::after{background:var(--bg);transform:translateX(16px)}
+.block-tools{display:flex;gap:10px;align-items:center;margin-bottom:14px;flex-wrap:wrap}
+.block-tools input{max-width:380px}
+.block-list{border:1px solid var(--line);max-height:480px;overflow:auto;background:transparent}
+.block-item{
+  display:grid;grid-template-columns:20px minmax(0,1fr) auto;gap:12px;align-items:center;
+  padding:10px 12px;border-bottom:1px solid var(--line);font:16px/1.5 var(--pixel);cursor:pointer;
+}
+.block-item:last-child{border-bottom:0}
+.block-item:hover{background:var(--accent-soft)}
+.block-box{width:18px;height:18px;border:1px solid var(--line-strong);background:transparent;position:relative}
+.block-item[aria-checked=true] .block-box{background:var(--accent);border-color:var(--accent)}
+.block-item[aria-checked=true] .block-box::after{content:"";position:absolute;left:5px;top:0;width:6px;height:12px;border:3px solid var(--bg);border-top:0;border-left:0;transform:rotate(45deg)}
+.block-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.block-range{font:14px/1.4 var(--pixel);color:var(--muted);white-space:nowrap}
+.empty{padding:26px;color:var(--muted);font:16px/1.6 var(--pixel);text-align:center}
+.summary{border:1px solid var(--line);background:transparent;padding:16px 18px;display:grid;gap:12px}
+.summary-row{display:grid;grid-template-columns:190px minmax(0,1fr);gap:18px;align-items:baseline}
+.summary-row span{color:var(--muted);font:16px/1.6 var(--pixel)}
+.summary-row b{font:14px/1.6 var(--pixel);text-align:left;color:var(--fg-soft);overflow-wrap:anywhere}
+.summary-row strong{color:var(--accent);font:26px/1.5 var(--pixel);text-align:left}
+.json-editor{min-height:620px;font:16px/1.7 var(--pixel)}
+.status{font:16px/1.6 var(--pixel);color:var(--muted);min-height:26px;overflow-wrap:anywhere}
+.status.bad{color:var(--accent)}
+.status.good{color:hsl(var(--range-h) 46% 28%)}
+.info-list{margin:0;display:grid;gap:12px}
+.info-list div{display:grid;grid-template-columns:150px minmax(0,1fr);gap:14px;font:16px/1.7 var(--pixel)}
+.info-list dt{color:var(--muted);font:14px/1.7 var(--pixel);letter-spacing:.1em}
+.info-list dd{margin:0;word-break:break-all}
+.side{position:sticky;top:110px;display:grid;gap:26px;min-width:0}
+a{color:var(--accent);text-decoration:none;border-bottom:1px solid var(--line-strong)}
+a:hover{color:var(--fg);border-color:var(--fg)}
+.file-input{display:none}
+footer{margin-top:auto;padding-top:20px;border-top:1px solid var(--line-strong);color:var(--muted);font:16px/1.7 var(--pixel);display:flex;justify-content:space-between;gap:22px;flex-wrap:wrap}
+</style>
+</head>
+<body>
+<div class="viewport" id="viewport">
+<div class="stage" id="stage">
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand"><strong>VIDEO CONFIG</strong><span>RANGE / TOOL / RENDER</span></div>
+    <div class="top-actions">
+      <button class="btn" id="importBtn" type="button">IMPORT</button>
+      <button class="btn" id="copyBtn" type="button">COPY JSON</button>
+      <button class="btn primary" id="downloadBtn" type="button">DOWNLOAD JSON</button>
+      <input class="file-input" id="fileInput" type="file" accept="application/json,.json">
+    </div>
+  </div>
+</header>
+
+<main class="shell">
+  <section class="hero">
+    <div>
+      <h1>UNICODE VIDEO CONFIG</h1>
+      <p>Select code points, set video fields, edit collector and compositor values, then export <code>video-config.json</code>. Run <code>npm run render:config</code> from the project root.</p>
+    </div>
+    <div class="hero-note"><b>OUTPUT IDENTITY</b>TOOL ONLY. Author and repo stay on this page.</div>
+  </section>
+
+  <div class="layout">
+    <div class="stack">
+      <section class="card">
+        <div class="card-head"><h2>01 / VIDEO INFO</h2><span>TOOL ONLY</span></div>
+        <div class="card-body grid">
+          <div class="field">
+            <label for="title">TITLE</label>
+            <input id="title" type="text" value="UNICODE SELECTION">
+          </div>
+          <div class="field">
+            <label for="subtitle">SUBTITLE</label>
+            <input id="subtitle" type="text" value="ONE CODE POINT PER FRAME">
+          </div>
+          <div class="field wide">
+            <label for="tool">TOOL</label>
+            <input id="tool" type="text" value="Yushichadao VIDEO CONFIG">
+          </div>
+          <div class="field">
+            <label for="version">VERSION</label>
+            <input id="version" type="text" value="UNICODE 18.0">
+          </div>
+          <div class="field wide">
+            <label for="runtime">RUNTIME</label>
+            <input id="runtime" type="text" placeholder="AUTO / FRAMES + FPS">
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head"><h2>02 / UNICODE RANGE</h2><span id="rangeCount">0 FRAMES</span></div>
+        <div class="card-body">
+          <div class="segmented" id="modeRow" role="group" aria-label="RANGE MODE">
+            <button type="button" data-mode="all" aria-pressed="false">ALL</button>
+            <button type="button" data-mode="nonPua" aria-pressed="false">NON-PUA</button>
+            <button type="button" data-mode="blocks" aria-pressed="true">BLOCKS</button>
+            <button type="button" data-mode="ranges" aria-pressed="false">RANGES</button>
+          </div>
+
+          <div id="blocksPane" style="margin-top:16px">
+            <div class="block-tools">
+              <input id="blockSearch" type="text" placeholder="SEARCH BLOCK OR RANGE">
+              <button class="btn quiet" id="blockAll" type="button">ALL</button>
+              <button class="btn quiet" id="blockNone" type="button">NONE</button>
+              <button class="btn quiet" id="blockBasic" type="button">BASIC</button>
+            </div>
+            <div class="block-list" id="blockList"></div>
+          </div>
+
+          <div id="rangesPane" style="margin-top:16px;display:none">
+            <div class="field">
+              <label for="ranges">RANGES / ONE PER LINE</label>
+              <textarea id="ranges" spellcheck="false">U+0000-U+007F
+U+4E00-U+4E1F
+U+1F600-U+1F60F</textarea>
+              <div class="hint">FORMAT: U+0000-U+10FFFF / AUTO MERGED</div>
+            </div>
+          </div>
+
+          <div class="summary" style="margin-top:16px">
+            <div class="summary-row"><span>FRAMES</span><strong id="sumFrames">0</strong></div>
+            <div class="summary-row"><span>DURATION</span><b id="sumDuration">0:00:00</b></div>
+            <div class="summary-row"><span>FIRST CP</span><b id="sumFirst">-</b></div>
+            <div class="summary-row"><span>LAST CP</span><b id="sumLast">-</b></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head"><h2>03 / COLLECTOR</h2><span>CAPTURE</span></div>
+        <div class="card-body grid three">
+          <div class="field"><label for="fps">FPS</label><input id="fps" type="number" min="1" max="60" value="10"></div>
+          <div class="field"><label for="batch">BATCH FRAMES</label><input id="batch" type="number" min="1" value="6000"></div>
+          <div class="field"><label for="shards">SHARDS</label><input id="shards" type="number" min="1" max="16" value="1"></div>
+          <div class="field"><label for="crf">CRF</label><input id="crf" type="number" min="0" max="51" value="18"></div>
+          <div class="field">
+            <label for="preset">PRESET</label>
+            <select id="preset">
+              <option>ultrafast</option><option>veryfast</option><option>faster</option><option>fast</option><option>medium</option><option>slow</option>
+            </select>
+          </div>
+          <div class="field"><label for="collectorOut">OUT DIR</label><input id="collectorOut" type="text" value="build"></div>
+          <div class="field wide"><label for="collectorVideo">MAIN VIDEO</label><input id="collectorVideo" type="text" value="unicode-full.mp4"></div>
+          <button class="toggle wide" id="keepFrames" type="button" aria-pressed="false"><span>KEEP FRAMES</span><i></i></button>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head"><h2>04 / INTRO + OUTRO</h2><span>SLIDES</span></div>
+        <div class="card-body grid">
+          <div class="field"><label for="introFrames">INTRO FRAMES</label><input id="introFrames" type="number" min="0" value="150"></div>
+          <div class="field"><label for="outroFrames">OUTRO FRAMES</label><input id="outroFrames" type="number" min="0" value="100"></div>
+          <div class="field wide">
+            <label for="introSlides">INTRO SLIDES</label>
+            <textarea id="introSlides" spellcheck="false" placeholder="LABEL | TEXT PER LINE"></textarea>
+          </div>
+          <div class="field wide">
+            <label for="outroSlides">OUTRO SLIDES</label>
+            <textarea id="outroSlides" spellcheck="false" placeholder="LABEL | TEXT PER LINE"></textarea>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head"><h2>05 / COMPOSITOR</h2><span>MUX</span></div>
+        <div class="card-body grid">
+          <div class="field"><label for="introInput">INTRO VIDEO</label><input id="introInput" type="text" value="intro.mp4"></div>
+          <div class="field"><label for="outroInput">OUTRO VIDEO</label><input id="outroInput" type="text" value="outro.mp4"></div>
+          <div class="field"><label for="videoInput">MAIN VIDEO</label><input id="videoInput" type="text" value="unicode-full.mp4"></div>
+          <div class="field"><label for="bgmInput">BGM</label><input id="bgmInput" type="text" value="bgm/UFM.mp3"></div>
+          <div class="field wide"><label for="finalOutput">FINAL OUTPUT</label><input id="finalOutput" type="text" value="build/unicode-final.mp4"></div>
+          <button class="toggle" id="noAudio" type="button" aria-pressed="false"><span>SILENT OUTPUT</span><i></i></button>
+          <button class="toggle" id="aac" type="button" aria-pressed="false"><span>AAC AUDIO</span><i></i></button>
+          <button class="toggle" id="renderIntro" type="button" aria-pressed="true"><span>BUILD INTRO / OUTRO</span><i></i></button>
+          <button class="toggle" id="renderMux" type="button" aria-pressed="true"><span>RUN MUX</span><i></i></button>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head"><h2>06 / RAW JSON</h2><span>DIRECT EDIT</span></div>
+        <div class="card-body">
+          <div class="btn-row" style="margin-bottom:10px">
+            <button class="btn soft" id="applyJson" type="button">APPLY JSON</button>
+            <button class="btn quiet" id="resetJson" type="button">RESET FIELDS</button>
+          </div>
+          <textarea class="json-editor" id="jsonEditor" spellcheck="false"></textarea>
+          <div class="status" id="status" role="status"></div>
+        </div>
+      </section>
+    </div>
+
+    <aside class="side">
+      <section class="card">
+        <div class="card-head"><h2>PAGE INFO</h2><span>PAGE ONLY</span></div>
+        <div class="card-body">
+          <dl class="info-list">
+            <div><dt>AUTHOR</dt><dd>Yushichadao</dd></div>
+            <div><dt>REPO</dt><dd><a href="https://github.com/yushichadao/unicode-show" target="_blank" rel="noreferrer">OPEN REPO</a></dd></div>
+            <div><dt>DEVELOPED</dt><dd>CodeBuddy</dd></div>
+            <div><dt>DOCS</dt><dd><a href="README.md" target="_blank" rel="noreferrer">README.md / ZH</a></dd></div>
+            <div><dt>SCOPE</dt><dd>Page only.</dd></div>
+          </dl>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head"><h2>RENDER ORDER</h2><span>SEQUENCE</span></div>
+        <div class="card-body">
+          <div class="summary">
+            <div class="summary-row"><span>01</span><b>PLACE JSON IN ROOT</b></div>
+            <div class="summary-row"><span>02</span><b>INSTALL DEPS + DATA</b></div>
+            <div class="summary-row"><span>03</span><b>npm run render:config</b></div>
+            <div class="summary-row"><span>04</span><b>READ FINAL OUTPUT</b></div>
+          </div>
+        </div>
+      </section>
+    </aside>
+  </div>
+
+  <footer>
+    <span>VIDEO CONFIG / UNICODE SHOW</span>
+    <span>DESKTOP ONLY / FLAT / NO SHADOW</span>
+  </footer>
+</main>
+</div>
+</div>
+
+<script src="unicode-data.js?v=170"></script>
+<script>
+(function(){
+  'use strict';
+  var $ = function(id){ return document.getElementById(id); };
+  var UCDATA = (window.UCDATA || {});
+  var S = UCDATA.S || [];
+  var B = UCDATA.B || [];
+  var blocks = B.map(function(row){ return { first:row[0], last:row[1], name:S[row[2]] || ('BLOCK ' + row[0].toString(16).toUpperCase()) }; });
+  var selectedBlocks = new Set(['Basic Latin']);
+  var mode = 'blocks';
+  var MAX = 0x10FFFF;
+
+  function hex(n, width){
+    var s = Math.max(0, Math.min(MAX, Number(n) || 0)).toString(16).toUpperCase();
+    return 'U+' + ('00000' + s).slice(-Math.max(4, width || 4));
+  }
+  function parseCp(token){
+    var raw = String(token == null ? '' : token).trim().toUpperCase().replace(/^U\+/,'').replace(/^0X/,'');
+    if (!/^[0-9A-F]+$/.test(raw)) return null;
+    var value = parseInt(raw, 16);
+    return Number.isFinite(value) && value >= 0 && value <= MAX ? value : null;
+  }
+  function parseRangeLine(line){
+    var raw = String(line || '').trim();
+    if (!raw || raw[0] === '#') return null;
+    var parts = raw.split(/\.\.|-|–|~/).map(function(x){ return x.trim(); }).filter(Boolean);
+    if (parts.length === 1) {
+      var only = parseCp(parts[0]);
+      return only == null ? null : { start:only, end:only };
+    }
+    if (parts.length !== 2) return null;
+    var a = parseCp(parts[0]);
+    var b = parseCp(parts[1]);
+    if (a == null || b == null || a > b) return null;
+    return { start:a, end:b };
+  }
+  function mergeRanges(list){
+    var clean = list.filter(Boolean).map(function(r){ return { start:Math.max(0,r.start), end:Math.min(MAX,r.end) }; }).filter(function(r){ return r.start <= r.end; });
+    clean.sort(function(a,b){ return a.start - b.start || a.end - b.end; });
+    var out = [];
+    for (var i=0;i<clean.length;i++){
+      var last = out[out.length-1];
+      if (last && clean[i].start <= last.end + 1) last.end = Math.max(last.end, clean[i].end);
+      else out.push({ start:clean[i].start, end:clean[i].end });
+    }
+    return out;
+  }
+  function countRanges(list){
+    var total = 0;
+    for (var i=0;i<list.length;i++) total += list[i].end - list[i].start + 1;
+    return total;
+  }
+  function nonPuaRanges(){
+    return [
+      {start:0x0000,end:0xDFFF},
+      {start:0xF900,end:0xEFFFF},
+      {start:0xFFFFE,end:0xFFFFF},
+      {start:0x10FFFE,end:0x10FFFF}
+    ];
+  }
+  function currentRanges(){
+    if (mode === 'all') return [{start:0,end:MAX}];
+    if (mode === 'nonPua') return nonPuaRanges();
+    if (mode === 'blocks') {
+      return mergeRanges(blocks.filter(function(b){ return selectedBlocks.has(b.name); }).map(function(b){ return {start:b.first,end:b.last}; }));
+    }
+    var lines = $('ranges').value.split(/\r?\n/);
+    return mergeRanges(lines.map(parseRangeLine));
+  }
+  function duration(frames, fps){
+    var sec = Math.max(0, Math.floor(frames / Math.max(1, fps)));
+    var h = Math.floor(sec / 3600);
+    var m = Math.floor((sec % 3600) / 60);
+    var s = sec % 60;
+    return h + ':' + String(m).padStart(2,'0') + ':' + String(s).padStart(2,'0');
+  }
+  function parseSlides(text){
+    return String(text || '').split(/\r?\n/).map(function(line){
+      var raw = line.trim();
+      if (!raw) return null;
+      var idx = raw.indexOf('|');
+      var label = idx < 0 ? 'SLIDE' : raw.slice(0,idx).trim();
+      var value = idx < 0 ? raw : raw.slice(idx+1).trim();
+      return label && value ? [label.toUpperCase(), value] : null;
+    }).filter(Boolean);
+  }
+  function slidesToText(slides){
+    if (!Array.isArray(slides)) return '';
+    return slides.map(function(row){
+      if (Array.isArray(row)) return row.join(' | ');
+      if (row && row.label) return row.label + ' | ' + (row.text || row.value || '');
+      return String(row);
+    }).join('\n');
+  }
+  function num(id, fallback){
+    var v = Number($(id).value);
+    return Number.isFinite(v) ? v : fallback;
+  }
+  function val(id){ return $(id).value.trim(); }
+  function isOn(id){ return $(id).getAttribute('aria-pressed') === 'true'; }
+  function setOn(id, value){ $(id).setAttribute('aria-pressed', value ? 'true' : 'false'); }
+
+  function collectConfig(){
+    var ranges = currentRanges();
+    var selection = { mode:mode };
+    if (mode === 'blocks') selection.blocks = Array.from(selectedBlocks).sort();
+    if (mode === 'ranges') selection.ranges = $('ranges').value.split(/\r?\n/).map(function(x){ return x.trim(); }).filter(function(x){ return x && x[0] !== '#'; });
+    return {
+      schemaVersion:1,
+      video:{
+        title:val('title'),
+        subtitle:val('subtitle'),
+        tool:val('tool'),
+        version:val('version'),
+        runtime:val('runtime')
+      },
+      selection:selection,
+      collector:{
+        fps:num('fps',10),
+        batch:num('batch',6000),
+        shards:num('shards',1),
+        crf:num('crf',18),
+        preset:val('preset') || 'veryfast',
+        out:val('collectorOut') || 'build',
+        output:val('collectorVideo') || 'unicode-full.mp4',
+        keepFrames:isOn('keepFrames')
+      },
+      introOutro:{
+        introFrames:num('introFrames',150),
+        outroFrames:num('outroFrames',100),
+        introSlides:parseSlides($('introSlides').value),
+        outroSlides:parseSlides($('outroSlides').value)
+      },
+      compositor:{
+        intro:val('introInput') || 'intro.mp4',
+        outro:val('outroInput') || 'outro.mp4',
+        video:val('videoInput') || 'unicode-full.mp4',
+        bgm:val('bgmInput') || 'bgm/UFM.mp3',
+        output:val('finalOutput') || 'build/unicode-final.mp4',
+        noAudio:isOn('noAudio'),
+        aac:isOn('aac'),
+        renderIntro:isOn('renderIntro'),
+        renderMux:isOn('renderMux')
+      }
+    };
+  }
+
+  function setStatus(message, kind){
+    var el = $('status');
+    el.textContent = message || '';
+    el.className = 'status' + (kind ? ' ' + kind : '');
+  }
+  function refresh(){
+    var ranges = currentRanges();
+    var frames = countRanges(ranges);
+    var fps = Math.max(1, num('fps',10));
+    $('sumFrames').textContent = frames.toLocaleString('en-US');
+    $('rangeCount').textContent = frames.toLocaleString('en-US') + ' frames';
+    $('sumDuration').textContent = duration(frames, fps);
+    $('sumFirst').textContent = ranges.length ? hex(ranges[0].start) : '-';
+    $('sumLast').textContent = ranges.length ? hex(ranges[ranges.length-1].end) : '-';
+    $('jsonEditor').value = JSON.stringify(collectConfig(), null, 2);
+    setStatus('');
+  }
+
+  function renderBlockList(filter){
+    var q = String(filter || '').trim().toUpperCase();
+    var host = $('blockList');
+    var scrollTop = host.scrollTop;
+    var list = blocks.filter(function(b){
+      if (!q) return true;
+      return b.name.toUpperCase().indexOf(q) >= 0 || b.first.toString(16).toUpperCase().indexOf(q.replace(/^U\+/,'')) >= 0;
+    });
+    if (!list.length) { host.innerHTML = '<div class="empty">NO MATCHING BLOCK</div>'; return; }
+    host.innerHTML = list.map(function(b){
+      return '<div class="block-item" role="checkbox" tabindex="0" aria-checked="' + (selectedBlocks.has(b.name) ? 'true' : 'false') + '" data-name="' + b.name.replace(/"/g,'&quot;') + '">' +
+        '<span class="block-box"></span><span class="block-name">' + b.name + '</span><span class="block-range">' + hex(b.first) + '-' + hex(b.last) + '</span></div>';
+    }).join('');
+    host.scrollTop = scrollTop;
+  }
+  function toggleBlock(name){
+    if (selectedBlocks.has(name)) selectedBlocks.delete(name);
+    else selectedBlocks.add(name);
+    refresh();
+    renderBlockList($('blockSearch').value);
+  }
+  function setMode(next){
+    mode = next;
+    Array.prototype.forEach.call($('modeRow').querySelectorAll('button'), function(btn){
+      btn.setAttribute('aria-pressed', btn.dataset.mode === mode ? 'true' : 'false');
+    });
+    $('blocksPane').style.display = mode === 'blocks' ? '' : 'none';
+    $('rangesPane').style.display = mode === 'ranges' ? '' : 'none';
+    refresh();
+  }
+  function syncForm(config){
+    var v = config.video || {};
+    var sel = config.selection || {};
+    var c = config.collector || {};
+    var io = config.introOutro || {};
+    var mx = config.compositor || {};
+    $('title').value = v.title == null ? '' : v.title;
+    $('subtitle').value = v.subtitle == null ? '' : v.subtitle;
+    $('tool').value = v.tool == null ? '' : v.tool;
+    $('version').value = v.version == null ? '' : v.version;
+    $('runtime').value = v.runtime == null ? '' : v.runtime;
+    mode = ['all','nonPua','blocks','ranges'].indexOf(sel.mode) >= 0 ? sel.mode : 'ranges';
+    selectedBlocks = new Set(Array.isArray(sel.blocks) ? sel.blocks : []);
+    $('ranges').value = Array.isArray(sel.ranges) ? sel.ranges.join('\n') : '';
+    $('fps').value = c.fps == null ? 10 : c.fps;
+    $('batch').value = c.batch == null ? 6000 : c.batch;
+    $('shards').value = c.shards == null ? 1 : c.shards;
+    $('crf').value = c.crf == null ? 18 : c.crf;
+    $('preset').value = c.preset || 'veryfast';
+    $('collectorOut').value = c.out || 'build';
+    $('collectorVideo').value = c.output || 'unicode-full.mp4';
+    setOn('keepFrames', !!c.keepFrames);
+    $('introFrames').value = io.introFrames == null ? 150 : io.introFrames;
+    $('outroFrames').value = io.outroFrames == null ? 100 : io.outroFrames;
+    $('introSlides').value = slidesToText(io.introSlides);
+    $('outroSlides').value = slidesToText(io.outroSlides);
+    $('introInput').value = mx.intro || 'intro.mp4';
+    $('outroInput').value = mx.outro || 'outro.mp4';
+    $('videoInput').value = mx.video || 'unicode-full.mp4';
+    $('bgmInput').value = mx.bgm || 'bgm/UFM.mp3';
+    $('finalOutput').value = mx.output || 'build/unicode-final.mp4';
+    setOn('noAudio', !!mx.noAudio);
+    setOn('aac', !!mx.aac);
+    setOn('renderIntro', mx.renderIntro !== false);
+    setOn('renderMux', mx.renderMux !== false);
+    setMode(mode);
+    renderBlockList($('blockSearch').value);
+  }
+  function download(){
+    var text = $('jsonEditor').value;
+    try { JSON.parse(text); }
+    catch (e) { setStatus('INVALID JSON: ' + e.message, 'bad'); return; }
+    var blob = new Blob([text + '\n'], { type:'application/json;charset=utf-8' });
+    var link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = 'video-config.json';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(function(){ URL.revokeObjectURL(link.href); }, 500);
+    setStatus('EXPORTED video-config.json', 'good');
+  }
+  function copy(){
+    var text = $('jsonEditor').value;
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(text).then(function(){ setStatus('JSON COPIED', 'good'); }, function(){ fallbackCopy(text); });
+    } else fallbackCopy(text);
+  }
+  function fallbackCopy(text){
+    $('jsonEditor').focus();
+    $('jsonEditor').select();
+    try { document.execCommand('copy'); setStatus('JSON COPIED', 'good'); }
+    catch (e) { setStatus('CLIPBOARD UNAVAILABLE / COPY MANUALLY', 'bad'); }
+  }
+
+  $('modeRow').addEventListener('click', function(e){
+    var btn = e.target.closest('button[data-mode]');
+    if (btn) setMode(btn.dataset.mode);
+  });
+  $('blockList').addEventListener('click', function(e){
+    var item = e.target.closest('.block-item');
+    if (item) toggleBlock(item.dataset.name);
+  });
+  $('blockList').addEventListener('keydown', function(e){
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    var item = e.target.closest('.block-item');
+    if (item) { e.preventDefault(); toggleBlock(item.dataset.name); }
+  });
+  $('blockSearch').addEventListener('input', function(){ renderBlockList(this.value); });
+  $('blockAll').addEventListener('click', function(){ blocks.forEach(function(b){ selectedBlocks.add(b.name); }); refresh(); renderBlockList($('blockSearch').value); });
+  $('blockNone').addEventListener('click', function(){ selectedBlocks.clear(); refresh(); renderBlockList($('blockSearch').value); });
+  $('blockBasic').addEventListener('click', function(){
+    var wanted = ['Basic Latin','Latin-1 Supplement','Greek and Coptic','Cyrillic','CJK Unified Ideographs','Hiragana','Katakana','Emoticons'];
+    selectedBlocks = new Set(blocks.filter(function(b){ return wanted.indexOf(b.name) >= 0; }).map(function(b){ return b.name; }));
+    refresh(); renderBlockList($('blockSearch').value);
+  });
+  ['title','subtitle','tool','version','runtime','ranges','fps','batch','shards','crf','preset','collectorOut','collectorVideo','introFrames','outroFrames','introSlides','outroSlides','introInput','outroInput','videoInput','bgmInput','finalOutput'].forEach(function(id){
+    $(id).addEventListener('input', refresh);
+    $(id).addEventListener('change', refresh);
+  });
+  ['keepFrames','noAudio','aac','renderIntro','renderMux'].forEach(function(id){
+    $(id).addEventListener('click', function(){ setOn(id, !isOn(id)); refresh(); });
+  });
+  $('applyJson').addEventListener('click', function(){
+    try {
+      var parsed = JSON.parse($('jsonEditor').value);
+      syncForm(parsed);
+      setStatus('APPLIED TO FIELDS', 'good');
+    } catch (e) { setStatus('INVALID JSON: ' + e.message, 'bad'); }
+  });
+  $('resetJson').addEventListener('click', refresh);
+  $('downloadBtn').addEventListener('click', download);
+  $('copyBtn').addEventListener('click', copy);
+  $('importBtn').addEventListener('click', function(){ $('fileInput').click(); });
+  $('fileInput').addEventListener('change', function(){
+    var file = this.files && this.files[0];
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onload = function(){
+      try {
+        var parsed = JSON.parse(String(reader.result));
+        syncForm(parsed);
+        setStatus('IMPORTED ' + file.name, 'good');
+      } catch (e) { setStatus('IMPORT FAILED: ' + e.message, 'bad'); }
+    };
+    reader.readAsText(file);
+    this.value = '';
+  });
+
+  function fitStage(){
+    var stage = document.getElementById('stage');
+    var scale = Math.max(0.1, Math.min(1, window.innerWidth / 1920, (window.innerHeight - 150) / 1080));
+    document.documentElement.style.setProperty('--gui-scale', String(scale));
+    stage.style.height = Math.ceil(window.innerHeight / scale) + 'px';
+  }
+  window.addEventListener('resize', fitStage);
+  fitStage();
+
+  setMode('blocks');
+  renderBlockList('');
+})();
+</script>
+</body>
+</html>
