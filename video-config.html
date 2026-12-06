@@ -181,33 +181,57 @@ footer{margin-top:auto;padding-top:20px;border-top:1px solid var(--line-strong);
       <h1>UNICODE VIDEO CONFIG</h1>
       <p>Select code points, set video fields, edit collector and compositor values, then export <code>video-config.json</code>. Run <code>npm run render:config</code> from the project root.</p>
     </div>
-    <div class="hero-note"><b>OUTPUT IDENTITY</b>TOOL ONLY. Author and repo stay on this page.</div>
+    <div class="hero-note"><b>ORIGINAL COPY</b>All copy fields are editable. TOOL is locked.</div>
   </section>
 
   <div class="layout">
     <div class="stack">
       <section class="card">
-        <div class="card-head"><h2>01 / VIDEO INFO</h2><span>TOOL ONLY</span></div>
+        <div class="card-head"><h2>01 / VIDEO INFO</h2><span>ORIGINAL COPY</span></div>
         <div class="card-body grid">
           <div class="field">
             <label for="title">TITLE</label>
-            <input id="title" type="text" value="UNICODE SELECTION">
+            <input id="title" type="text" value="FULL CHARACTER ATLAS">
           </div>
           <div class="field">
             <label for="subtitle">SUBTITLE</label>
-            <input id="subtitle" type="text" value="ONE CODE POINT PER FRAME">
+            <input id="subtitle" type="text" value="EVERY UNICODE CODE POINT, ONE FRAME AT A TIME">
           </div>
           <div class="field wide">
-            <label for="tool">TOOL</label>
-            <input id="tool" type="text" value="Yushichadao VIDEO CONFIG">
+            <label for="tool">TOOL / LOCKED</label>
+            <input id="tool" type="text" value="Yushichadao VIDEO CONFIG" readonly>
           </div>
           <div class="field">
             <label for="version">VERSION</label>
             <input id="version" type="text" value="UNICODE 18.0">
           </div>
-          <div class="field wide">
+          <div class="field">
             <label for="runtime">RUNTIME</label>
-            <input id="runtime" type="text" placeholder="AUTO / FRAMES + FPS">
+            <input id="runtime" type="text" value="30:57:16.2" placeholder="AUTO / FRAMES + FPS">
+          </div>
+          <div class="field">
+            <label for="author">AUTHOR</label>
+            <input id="author" type="text" value="Yushichadao">
+          </div>
+          <div class="field wide">
+            <label for="repo">REPO</label>
+            <input id="repo" type="text" value="GITHUB.COM/Yushichadao/UNICODE-SHOW">
+          </div>
+          <div class="field">
+            <label for="introAlias">INTRO ALIAS</label>
+            <input id="introAlias" type="text" value="FULL CHARACTER ATLAS">
+          </div>
+          <div class="field">
+            <label for="outroAlias">OUTRO ALIAS</label>
+            <input id="outroAlias" type="text" value="END OF ATLAS">
+          </div>
+          <div class="field">
+            <label for="script">SCRIPT</label>
+            <input id="script" type="text" value="LATIN">
+          </div>
+          <div class="field">
+            <label for="direction">DIRECTION</label>
+            <input id="direction" type="text" value="L / ATLAS">
           </div>
         </div>
       </section>
@@ -277,11 +301,21 @@ U+1F600-U+1F60F</textarea>
           <div class="field"><label for="outroFrames">OUTRO FRAMES</label><input id="outroFrames" type="number" min="0" value="100"></div>
           <div class="field wide">
             <label for="introSlides">INTRO SLIDES</label>
-            <textarea id="introSlides" spellcheck="false" placeholder="LABEL | TEXT PER LINE"></textarea>
+            <textarea id="introSlides" spellcheck="false" placeholder="LABEL | TEXT PER LINE">INTRO | EVERY UNICODE CODE POINT, ONE FRAME AT A TIME
+AUTHOR | Yushichadao
+DATASET | 1,114,112 CODE POINTS / ALL CHARACTERS
+COVERAGE | U+0000 - U+10FFFF / FULL PLANE RANGE
+SOURCE | UNICODE 18.0 UCD / CODECHARTS PDF
+START | ENTERING THE ATLAS NOW</textarea>
           </div>
           <div class="field wide">
             <label for="outroSlides">OUTRO SLIDES</label>
-            <textarea id="outroSlides" spellcheck="false" placeholder="LABEL | TEXT PER LINE"></textarea>
+            <textarea id="outroSlides" spellcheck="false" placeholder="LABEL | TEXT PER LINE">END | THE FINAL FRAME OF THE FULL UNICODE SPACE
+AFTERWORD | 1,114,112 FRAMES / ONE CODE POINT PER FRAME
+COMPLETE | U+0000 - U+10FFFF / ALL PLANES COVERED
+CREDITS | AUTHOR: Yushichadao / UNICODE 18.0
+REPO | SOURCE CODE: GITHUB.COM/Yushichadao/UNICODE-SHOW
+THANKS | THANKS FOR WATCHING</textarea>
           </div>
         </div>
       </section>
@@ -357,6 +391,7 @@ U+1F600-U+1F60F</textarea>
 <script>
 (function(){
   'use strict';
+  var FIXED_TOOL = 'Yushichadao VIDEO CONFIG';
   var $ = function(id){ return document.getElementById(id); };
   var UCDATA = (window.UCDATA || {});
   var S = UCDATA.S || [];
@@ -466,9 +501,15 @@ U+1F600-U+1F60F</textarea>
       video:{
         title:val('title'),
         subtitle:val('subtitle'),
-        tool:val('tool'),
+        tool:FIXED_TOOL,
         version:val('version'),
-        runtime:val('runtime')
+        runtime:val('runtime'),
+        author:val('author'),
+        repo:val('repo'),
+        introAlias:val('introAlias'),
+        outroAlias:val('outroAlias'),
+        script:val('script'),
+        direction:val('direction')
       },
       selection:selection,
       collector:{
@@ -559,9 +600,15 @@ U+1F600-U+1F60F</textarea>
     var mx = config.compositor || {};
     $('title').value = v.title == null ? '' : v.title;
     $('subtitle').value = v.subtitle == null ? '' : v.subtitle;
-    $('tool').value = v.tool == null ? '' : v.tool;
+    $('tool').value = FIXED_TOOL;
     $('version').value = v.version == null ? '' : v.version;
     $('runtime').value = v.runtime == null ? '' : v.runtime;
+    $('author').value = v.author == null ? '' : v.author;
+    $('repo').value = v.repo == null ? '' : v.repo;
+    $('introAlias').value = v.introAlias == null ? '' : v.introAlias;
+    $('outroAlias').value = v.outroAlias == null ? '' : v.outroAlias;
+    $('script').value = v.script == null ? '' : v.script;
+    $('direction').value = v.direction == null ? '' : v.direction;
     mode = ['all','nonPua','blocks','ranges'].indexOf(sel.mode) >= 0 ? sel.mode : 'ranges';
     selectedBlocks = new Set(Array.isArray(sel.blocks) ? sel.blocks : []);
     $('ranges').value = Array.isArray(sel.ranges) ? sel.ranges.join('\n') : '';
@@ -640,7 +687,7 @@ U+1F600-U+1F60F</textarea>
     selectedBlocks = new Set(blocks.filter(function(b){ return wanted.indexOf(b.name) >= 0; }).map(function(b){ return b.name; }));
     refresh(); renderBlockList($('blockSearch').value);
   });
-  ['title','subtitle','tool','version','runtime','ranges','fps','batch','shards','crf','preset','collectorOut','collectorVideo','introFrames','outroFrames','introSlides','outroSlides','introInput','outroInput','videoInput','bgmInput','finalOutput','segmentMaxHours','segmentOutput'].forEach(function(id){
+  ['title','subtitle','tool','version','runtime','author','repo','introAlias','outroAlias','script','direction','ranges','fps','batch','shards','crf','preset','collectorOut','collectorVideo','introFrames','outroFrames','introSlides','outroSlides','introInput','outroInput','videoInput','bgmInput','finalOutput','segmentMaxHours','segmentOutput'].forEach(function(id){
     $(id).addEventListener('input', refresh);
     $(id).addEventListener('change', refresh);
   });

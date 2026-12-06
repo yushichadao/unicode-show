@@ -20,14 +20,22 @@ const PUA_RANGES = [
   { start: 0x100000, end: 0x10FFFD }
 ];
 
+export const FIXED_TOOL = 'Yushichadao VIDEO CONFIG';
+
 export const DEFAULT_CONFIG = {
   schemaVersion: 1,
   video: {
-    title: 'UNICODE SELECTION',
-    subtitle: 'ONE CODE POINT PER FRAME',
-    tool: 'Yushichadao VIDEO CONFIG',
+    title: 'FULL CHARACTER ATLAS',
+    subtitle: 'EVERY UNICODE CODE POINT, ONE FRAME AT A TIME',
+    tool: FIXED_TOOL,
     version: 'UNICODE 18.0',
-    runtime: ''
+    runtime: '30:57:16.2',
+    author: 'Yushichadao',
+    repo: 'GITHUB.COM/Yushichadao/UNICODE-SHOW',
+    introAlias: 'FULL CHARACTER ATLAS',
+    outroAlias: 'END OF ATLAS',
+    script: 'LATIN',
+    direction: 'L / ATLAS'
   },
   selection: { mode: 'all' },
   collector: {
@@ -43,8 +51,22 @@ export const DEFAULT_CONFIG = {
   introOutro: {
     introFrames: 150,
     outroFrames: 100,
-    introSlides: [],
-    outroSlides: []
+    introSlides: [
+      ['INTRO', 'EVERY UNICODE CODE POINT, ONE FRAME AT A TIME'],
+      ['AUTHOR', 'Yushichadao'],
+      ['DATASET', '1,114,112 CODE POINTS / ALL CHARACTERS'],
+      ['COVERAGE', 'U+0000 - U+10FFFF / FULL PLANE RANGE'],
+      ['SOURCE', 'UNICODE 18.0 UCD / CODECHARTS PDF'],
+      ['START', 'ENTERING THE ATLAS NOW']
+    ],
+    outroSlides: [
+      ['END', 'THE FINAL FRAME OF THE FULL UNICODE SPACE'],
+      ['AFTERWORD', '1,114,112 FRAMES / ONE CODE POINT PER FRAME'],
+      ['COMPLETE', 'U+0000 - U+10FFFF / ALL PLANES COVERED'],
+      ['CREDITS', 'AUTHOR: Yushichadao / UNICODE 18.0'],
+      ['REPO', 'SOURCE CODE: GITHUB.COM/Yushichadao/UNICODE-SHOW'],
+      ['THANKS', 'THANKS FOR WATCHING']
+    ]
   },
   compositor: {
     intro: 'intro.mp4',
@@ -106,7 +128,11 @@ function unicodeData() {
 }
 
 export function loadConfig(file) {
-  if (!file || file === 'true') return merge(DEFAULT_CONFIG, {});
+  if (!file || file === 'true') {
+    const config = merge(DEFAULT_CONFIG, {});
+    config.video.tool = FIXED_TOOL;
+    return config;
+  }
   const target = resolvePath(String(file));
   if (!fs.existsSync(target)) throw new Error('config not found: ' + target);
   let parsed;
@@ -118,7 +144,9 @@ export function loadConfig(file) {
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
     throw new Error('config must be a JSON object: ' + target);
   }
-  return merge(DEFAULT_CONFIG, parsed);
+  const config = merge(DEFAULT_CONFIG, parsed);
+  config.video.tool = FIXED_TOOL;
+  return config;
 }
 
 export function loadConfigFromArg(argv) {

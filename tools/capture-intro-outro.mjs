@@ -8,6 +8,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
   arg,
+  FIXED_TOOL,
   loadConfigFromArg,
   resolvePath,
   resolveRanges,
@@ -108,13 +109,19 @@ function buildClips() {
   const total = rangeCount(ranges);
   const first = ranges[0].start;
   const last = ranges[ranges.length - 1].end;
-  const title = String(video.title || 'UNICODE SELECTION');
-  const subtitle = String(video.subtitle || 'ONE CODE POINT PER FRAME');
-  const tool = String(video.tool || '');
-  const version = String(video.version || '');
+  const title = String(video.title || 'FULL CHARACTER ATLAS');
+  const subtitle = String(video.subtitle || 'EVERY UNICODE CODE POINT, ONE FRAME AT A TIME');
+  const tool = FIXED_TOOL;
+  const version = String(video.version || 'UNICODE 18.0');
   const runtime = String(video.runtime || runtimeLabel(total, FPS));
+  const author = String(video.author || 'Yushichadao');
+  const repo = String(video.repo || 'GITHUB.COM/Yushichadao/UNICODE-SHOW');
+  const introAlias = String(video.introAlias || title || 'FULL CHARACTER ATLAS');
+  const outroAlias = String(video.outroAlias || title || 'END OF ATLAS');
+  const script = String(video.script || 'LATIN');
+  const direction = String(video.direction || 'L / ATLAS');
   const coverage = ranges.length === 1
-    ? formatCodePoint(first) + '-' + formatCodePoint(last)
+    ? formatCodePoint(first) + ' ~ ' + formatCodePoint(last)
     : formatRanges(ranges, 4);
   const common = {
     frames: 1,
@@ -127,40 +134,55 @@ function buildClips() {
     coverage,
     ribbonTokens: ribbonTokens()
   };
-  const identity = tool ? [['TOOL', tool]] : [];
   const meta = [];
   if (version) meta.push(['VERSION', version]);
-  meta.push(['ALIAS', title], ['RUNTIME', runtime], ...identity);
+  meta.push(['ALIAS', introAlias], ['AUTHOR', author], ['RUNTIME', runtime]);
+  const metaOutro = meta.map(([label, value]) => label === 'ALIAS' ? ['ALIAS', outroAlias] : [label, value]);
   const stats = [
     ['PERCENT', ''],
     ['FRAME RATE', FPS + ' FPS'],
     ['DATABASE TOTAL', total.toLocaleString('en-US')]
   ];
-  const plane = [
-    ['PLANE', ranges.length === 1 ? 'SELECTED RANGE' : 'MULTI-RANGE SELECTION'],
-    ['RANGE', coverage]
-  ];
   const encoding = [
     ['DECIMAL', first + ' - ' + last],
-    ['HEX', formatCodePoint(first) + ' - ' + formatCodePoint(last)],
+    ['HEX', formatCodePoint(first).replace(/^U\+/, '') + ' - ' + formatCodePoint(last).replace(/^U\+/, '')],
     ['FPS', String(FPS)],
     ['TOTAL', total.toLocaleString('en-US')]
   ];
+  const props = [
+    ['CODE POINT', formatCodePoint(first)],
+    ['CATEGORY', 'INTRO'],
+    ['SCRIPT', script],
+    ['DIRECTION', direction],
+    ['REPO', repo]
+  ];
+  const encodingOutro = [
+    ['DECIMAL', String(last)],
+    ['HEX', formatCodePoint(last).replace(/^U\+/, '')],
+    ['FPS', String(FPS)],
+    ['TOTAL', total.toLocaleString('en-US')]
+  ];
+  const propsOutro = props.map(([label, value], i) => {
+    if (i === 0) return ['CODE POINT', formatCodePoint(last)];
+    if (label === 'CATEGORY') return ['CATEGORY', 'OUTRO'];
+    return [label, value];
+  });
   const customIntro = parseSlides(io.introSlides);
   const customOutro = parseSlides(io.outroSlides);
   const introSlides = customIntro.length ? customIntro : [
     ['INTRO', subtitle],
-    ['TITLE', title],
-    ['DATASET', total.toLocaleString('en-US') + ' CODE POINTS / SELECTED RANGES'],
-    ['COVERAGE', coverage],
-    ['TOOL', tool],
+    ['AUTHOR', author],
+    ['DATASET', total.toLocaleString('en-US') + ' CODE POINTS / ALL CHARACTERS'],
+    ['COVERAGE', 'U+0000 - U+10FFFF / FULL PLANE RANGE'],
+    ['SOURCE', version + ' UCD / CODECHARTS PDF'],
     ['START', 'ENTERING THE ATLAS NOW']
   ].filter((row) => row[1]);
   const outroSlides = customOutro.length ? customOutro : [
-    ['END', subtitle],
+    ['END', 'THE FINAL FRAME OF THE FULL UNICODE SPACE'],
     ['AFTERWORD', total.toLocaleString('en-US') + ' FRAMES / ONE CODE POINT PER FRAME'],
-    ['COMPLETE', coverage],
-    ['CREDITS', tool ? 'TOOL: ' + tool : ''],
+    ['COMPLETE', 'U+0000 - U+10FFFF / ALL PLANES COVERED'],
+    ['CREDITS', 'AUTHOR: ' + author + ' / ' + version],
+    ['REPO', 'SOURCE CODE: ' + repo],
     ['THANKS', 'THANKS FOR WATCHING']
   ].filter((row) => row[1]);
 
@@ -171,22 +193,22 @@ function buildClips() {
       label: 'INTRO',
       meta,
       stats,
-      plane,
-      block: [['NAME', title], ['RANGE', coverage], ['BLOCK', 'OPENING SEQUENCE']],
+      plane: [['PLANE', 'INTRO SEQUENCE'], ['RANGE', coverage]],
+      block: [['NAME', introAlias], ['RANGE', coverage], ['BLOCK', 'OPENING SEQUENCE']],
       encoding,
-      props: [['CODE POINT', formatCodePoint(first)], ['CATEGORY', 'INTRO'], ['SCRIPT', '-'], ['DIRECTION', 'L / ATLAS'], ...identity],
+      props,
       slides: introSlides
     },
     outro: {
       ...common,
       frames: Math.max(1, Number(io.outroFrames) || 100),
       label: 'OUTRO',
-      meta,
+      meta: metaOutro,
       stats,
-      plane,
-      block: [['NAME', title], ['RANGE', coverage], ['BLOCK', 'CLOSING SEQUENCE']],
-      encoding,
-      props: [['CODE POINT', formatCodePoint(last)], ['CATEGORY', 'OUTRO'], ['SCRIPT', '-'], ['DIRECTION', 'L / ATLAS'], ...identity],
+      plane: [['PLANE', 'FINAL SEQUENCE'], ['RANGE', coverage]],
+      block: [['NAME', outroAlias], ['RANGE', coverage], ['BLOCK', 'CLOSING SEQUENCE']],
+      encoding: encodingOutro,
+      props: propsOutro,
       slides: outroSlides
     }
   };

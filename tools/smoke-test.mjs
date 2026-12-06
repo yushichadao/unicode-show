@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  DEFAULT_CONFIG,
+  FIXED_TOOL,
   loadConfig,
   resolveRanges,
   rangeCount,
@@ -128,13 +128,15 @@ const customRanges = mergeRanges([
   parseRangeSpec('U+1F600-U+1F60F')
 ]);
 check(rangeCount(customRanges) === 176, 'video config: custom range parsing/count failed');
-const videoKeys = Object.keys(DEFAULT_CONFIG.video || {});
-check(!videoKeys.some((key) => /author|repo|source|website|credit/i.test(key)), 'video config: identity fields must be limited to tool');
+check(config.video.tool === FIXED_TOOL, 'video config: tool must be fixed');
+check(config.video.author === 'Yushichadao' && config.video.repo === 'GITHUB.COM/Yushichadao/UNICODE-SHOW', 'video config: original copy defaults missing');
 const guiHtml = fs.readFileSync(path.join(ROOT, 'video-config.html'), 'utf8');
 check(guiHtml.includes('id="tool"'), 'video-config.html: TOOL field missing');
-check(!guiHtml.includes('id="author"'), 'video-config.html: author field must not be exported to video');
+check(/id="tool"[^>]*readonly/.test(guiHtml), 'video-config.html: TOOL field must be readonly');
+check(guiHtml.includes('id="author"') && guiHtml.includes('id="repo"'), 'video-config.html: original copy fields missing');
 const introJs = fs.readFileSync(path.join(ROOT, 'tools/capture-intro-outro.mjs'), 'utf8');
-check(!/yushichadao|github\.com\/yushichadao/i.test(introJs), 'capture-intro-outro.mjs: author info leaked into generated video source');
+check(/FIXED_TOOL/.test(introJs), 'capture-intro-outro.mjs: fixed tool import missing');
+check(/\['REPO', repo\]/.test(introJs), 'capture-intro-outro.mjs: original REPO copy missing');
 
 if (failures.length) {
   console.error('smoke test failed:');
