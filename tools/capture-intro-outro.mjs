@@ -167,7 +167,7 @@ function buildClips() {
   return {
     intro: {
       ...common,
-      frames: Math.max(1, Number.isFinite(Number(io.introFrames)) ? Number(io.introFrames) : 150),
+      frames: Math.max(1, Number(io.introFrames) || 150),
       label: 'INTRO',
       meta,
       stats,
@@ -179,7 +179,7 @@ function buildClips() {
     },
     outro: {
       ...common,
-      frames: Math.max(1, Number.isFinite(Number(io.outroFrames)) ? Number(io.outroFrames) : 100),
+      frames: Math.max(1, Number(io.outroFrames) || 100),
       label: 'OUTRO',
       meta,
       stats,
