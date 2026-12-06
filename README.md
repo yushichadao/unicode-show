@@ -99,7 +99,9 @@ npm run config:check
 npm run render:config
 ```
 
-`config:check` 只打印将要执行的命令和选中的码位范围，不生成文件。`render:config` 会依次完成采集、片头片尾和最终合成，成功时最后一行是 `RENDER_DONE ...`，成片在配置里的 `compositor.output` 路径，默认是 `build/unicode-final.mp4`。
+`config:check` 只打印将要执行的命令和选中的码位范围，不生成文件。`render:config` 会依次完成采集、片头片尾、最终合成和分段输出，成功时最后一行是 `RENDER_DONE ...`，成片在配置里的 `compositor.output` 路径，默认是 `build/unicode-final.mp4`。
+
+分段输出可在 GUI 的 `05 / COMPOSITOR` 区调节：`SPLIT OUTPUT` 开关、`MAX HOURS / PART` 小时数、`SPLIT PATTERN (OPTIONAL)` 文件名模板。对应 JSON 字段是 `compositor.segmentMaxHours`（`0` 表示关闭分段）、`compositor.segmentOutput`（可选，必须包含 `%03d`）。默认 `9.9` 小时，实际切分点会再留 2 分钟关键帧余量，避免平台按整 10 小时判超时不通过。默认分段文件名是 `build/unicode-final-part-001.mp4`、`build/unicode-final-part-002.mp4` ...。也可以单独运行 `npm run render:split`，或用 `node tools/split-video.mjs --config video-config.json --max-hours 5` 临时改时长；`--segment-seconds 120` 可以直接按秒切分，方便测试。
 
 旧的 `render:supervise`、`render:all`、`render:intro`、`render:mux` 仍然可以单独使用；`render:config` 只是把同一套脚本串起来，并统一读取 `video-config.json`。全量渲染会生成 1,114,112 帧，耗时长、磁盘占用大；自定义小范围更适合先试跑。
 

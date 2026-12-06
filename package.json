@@ -24,6 +24,7 @@
     "render:supervise": "node tools/supervise-render.mjs --batch 6000 --shards 3",
     "render:intro": "node tools/capture-intro-outro.mjs",
     "render:mux": "node tools/mux-video.mjs",
+    "render:split": "node tools/split-video.mjs",
     "render:config": "node tools/render-video.mjs --config video-config.json"
   },
   "devDependencies": {

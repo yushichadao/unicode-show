@@ -32,7 +32,7 @@ npm run config:check
 npm run render:config
 ```
 
-`render:sample` 只用于确认环境。`config:check` 只打印计划和选中的码位范围；`render:config` 依次跑采集、片头片尾和最终合成。GUI 可以选择全码位、非私用区、Unicode 区块或自定义范围，也能直接编辑 JSON；成片来源信息只写 `TOOL` 字段，默认 `Yushichadao VIDEO CONFIG`（作者署名 + GUI 名），不写仓库或来源网址。
+`render:sample` 只用于确认环境。`config:check` 只打印计划和选中的码位范围；`render:config` 依次跑采集、片头片尾、最终合成和分段输出。分段由 `compositor.segmentMaxHours` 控制，默认 `9.9` 小时，`0` 关闭；输出模板可用 `compositor.segmentOutput` 覆盖。GUI 可以选择全码位、非私用区、Unicode 区块或自定义范围，也能直接编辑 JSON；成片来源信息只写 `TOOL` 字段，默认 `Yushichadao VIDEO CONFIG`（作者署名 + GUI 名），不写仓库或来源网址。
 
 旧的 `render:supervise`、`render:all`、`render:intro`、`render:mux` 仍可单独使用，适合手动控制中间产物。`render:mux` 会生成 `build/mux/video-list.txt` 并输出 `build/unicode-final.mp4`。BGM 默认读 `bgm/UFM.mp3`，不随仓库分发；来源是 `THIRD_PARTY_NOTICES.md` 链接的 Unicode 快闪通用素材仓库。运行 `npm run bgm:fetch` 可从上游下载并校验 SHA-256，`一键完整字形.bat` 也会自动下载。自备其他音频时用 `--bgm` 指定，或用 `--no-audio` 输出无声版。音轨默认用 `-c:a copy` 原样保留，需要 AAC 时显式加 `--aac`。所有渲染脚本都只认 `FFMPEG` 环境变量或 `PATH` 里的 `ffmpeg`；如果本机已有 Chrome/Edge，也可以用 `UNICODE_CHROMIUM_PATH` 指定浏览器可执行文件，跳过 Playwright 自带 Chromium 下载。
 

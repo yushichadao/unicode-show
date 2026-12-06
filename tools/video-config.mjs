@@ -55,7 +55,9 @@ export const DEFAULT_CONFIG = {
     noAudio: false,
     aac: false,
     renderIntro: true,
-    renderMux: true
+    renderMux: true,
+    segmentMaxHours: 9.9,
+    segmentOutput: ''
   }
 };
 
@@ -267,6 +269,13 @@ export function validateConfig(config, ranges = resolveRanges(config)) {
   const mx = config.compositor || {};
   for (const key of ['intro', 'outro', 'video', 'bgm', 'output']) {
     if (typeof mx[key] !== 'string' || !mx[key].trim()) errors.push('compositor.' + key + ' must be a non-empty string');
+  }
+  if (mx.segmentMaxHours !== undefined && mx.segmentMaxHours !== null && mx.segmentMaxHours !== '') {
+    const hours = Number(mx.segmentMaxHours);
+    if (!Number.isFinite(hours) || hours < 0 || hours > 24) errors.push('compositor.segmentMaxHours must be between 0 and 24 (0 disables splitting)');
+  }
+  if (mx.segmentOutput !== undefined && mx.segmentOutput !== null && typeof mx.segmentOutput !== 'string') {
+    errors.push('compositor.segmentOutput must be a string');
   }
   if (errors.length) throw new Error('invalid config:\n  - ' + errors.join('\n  - '));
   return config;

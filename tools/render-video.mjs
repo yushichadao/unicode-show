@@ -52,6 +52,10 @@ function muxCommand() {
   return [process.execPath, path.join(HERE, 'mux-video.mjs'), ...configArgs()];
 }
 
+function splitCommand() {
+  return [process.execPath, path.join(HERE, 'split-video.mjs'), ...configArgs()];
+}
+
 function run(label, command) {
   console.log('\n' + label + ':', command.map((part) => /\s/.test(part) ? JSON.stringify(part) : part).join(' '));
   if (DRY_RUN) return;
@@ -60,13 +64,16 @@ function run(label, command) {
   if (result.status !== 0) throw new Error(label + ' exited with ' + result.status);
 }
 
+const segmentMaxHours = Number(config.compositor.segmentMaxHours ?? 0);
 const commands = [];
 if (!hasArg(argv, 'skip-collector')) commands.push(['COLLECTOR', collectorCommand()]);
 if (config.compositor.renderIntro !== false && !hasArg(argv, 'skip-intro')) commands.push(['INTRO / OUTRO', introCommand()]);
 if (config.compositor.renderMux !== false && !hasArg(argv, 'skip-mux')) commands.push(['MUX', muxCommand()]);
+if (Number.isFinite(segmentMaxHours) && segmentMaxHours > 0 && !hasArg(argv, 'skip-split')) commands.push(['SPLIT OUTPUT', splitCommand()]);
 
 console.log('render config:', CONFIG_FILE || '(defaults)');
 console.log('selection:', formatRanges(ranges), '| frames:', rangeCount(ranges));
 console.log('identity:', config.video.tool || '(none)', '| final:', config.compositor.output);
+console.log('segments:', Number.isFinite(segmentMaxHours) && segmentMaxHours > 0 ? segmentMaxHours + 'h max' : 'disabled');
 for (const [label, command] of commands) run(label, command);
 console.log('\nRENDER_DONE', path.resolve(ROOT, config.compositor.output));

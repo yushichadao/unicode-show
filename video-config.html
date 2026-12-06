@@ -294,6 +294,9 @@ U+1F600-U+1F60F</textarea>
           <div class="field"><label for="videoInput">MAIN VIDEO</label><input id="videoInput" type="text" value="unicode-full.mp4"></div>
           <div class="field"><label for="bgmInput">BGM</label><input id="bgmInput" type="text" value="bgm/UFM.mp3"></div>
           <div class="field wide"><label for="finalOutput">FINAL OUTPUT</label><input id="finalOutput" type="text" value="build/unicode-final.mp4"></div>
+          <button class="toggle" id="splitOutput" type="button" aria-pressed="true"><span>SPLIT OUTPUT</span><i></i></button>
+          <div class="field"><label for="segmentMaxHours">MAX HOURS / PART</label><input id="segmentMaxHours" type="number" value="9.9"></div>
+          <div class="field wide"><label for="segmentOutput">SPLIT PATTERN (OPTIONAL)</label><input id="segmentOutput" type="text" value=""></div>
           <button class="toggle" id="noAudio" type="button" aria-pressed="false"><span>SILENT OUTPUT</span><i></i></button>
           <button class="toggle" id="aac" type="button" aria-pressed="false"><span>AAC AUDIO</span><i></i></button>
           <button class="toggle" id="renderIntro" type="button" aria-pressed="true"><span>BUILD INTRO / OUTRO</span><i></i></button>
@@ -493,7 +496,9 @@ U+1F600-U+1F60F</textarea>
         noAudio:isOn('noAudio'),
         aac:isOn('aac'),
         renderIntro:isOn('renderIntro'),
-        renderMux:isOn('renderMux')
+        renderMux:isOn('renderMux'),
+        segmentMaxHours:isOn('splitOutput') ? num('segmentMaxHours',9.9) : 0,
+        segmentOutput:val('segmentOutput') || ''
       }
     };
   }
@@ -577,6 +582,9 @@ U+1F600-U+1F60F</textarea>
     $('videoInput').value = mx.video || 'unicode-full.mp4';
     $('bgmInput').value = mx.bgm || 'bgm/UFM.mp3';
     $('finalOutput').value = mx.output || 'build/unicode-final.mp4';
+    setOn('splitOutput', mx.segmentMaxHours !== 0);
+    $('segmentMaxHours').value = mx.segmentMaxHours == null || mx.segmentMaxHours === 0 ? 9.9 : mx.segmentMaxHours;
+    $('segmentOutput').value = mx.segmentOutput || '';
     setOn('noAudio', !!mx.noAudio);
     setOn('aac', !!mx.aac);
     setOn('renderIntro', mx.renderIntro !== false);
@@ -632,11 +640,11 @@ U+1F600-U+1F60F</textarea>
     selectedBlocks = new Set(blocks.filter(function(b){ return wanted.indexOf(b.name) >= 0; }).map(function(b){ return b.name; }));
     refresh(); renderBlockList($('blockSearch').value);
   });
-  ['title','subtitle','tool','version','runtime','ranges','fps','batch','shards','crf','preset','collectorOut','collectorVideo','introFrames','outroFrames','introSlides','outroSlides','introInput','outroInput','videoInput','bgmInput','finalOutput'].forEach(function(id){
+  ['title','subtitle','tool','version','runtime','ranges','fps','batch','shards','crf','preset','collectorOut','collectorVideo','introFrames','outroFrames','introSlides','outroSlides','introInput','outroInput','videoInput','bgmInput','finalOutput','segmentMaxHours','segmentOutput'].forEach(function(id){
     $(id).addEventListener('input', refresh);
     $(id).addEventListener('change', refresh);
   });
-  ['keepFrames','noAudio','aac','renderIntro','renderMux'].forEach(function(id){
+  ['keepFrames','splitOutput','noAudio','aac','renderIntro','renderMux'].forEach(function(id){
     $(id).addEventListener('click', function(){ setOn(id, !isOn(id)); refresh(); });
   });
   $('applyJson').addEventListener('click', function(){
