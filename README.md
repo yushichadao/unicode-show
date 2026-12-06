@@ -49,6 +49,37 @@ python tools\serve.py --port 8000
 
 然后打开 <http://127.0.0.1:8000/>。
 
+## 如何读文档和界面里的英文
+
+文档、GUI 和命令行报错大多是英文。不用逐字翻译，先看动词，再看对象：`install` 是安装，`fetch` 是下载，`generate` 是生成，`render` 是渲染，`check` 是检查，`skip` 是跳过，`retry` 是重试。
+
+| 英文 | 含义 |
+| --- | --- |
+| config / configuration | 配置；本项目里指 `video-config.json` |
+| GUI | 图形界面；这里指 `video-config.html` |
+| collector | 采集器；逐帧截图的环节 |
+| compositor | 合成器；把片头、正片、片尾和 BGM 合到一起 |
+| shard / shards | 分片；把全码位拆成多段处理 |
+| parallel | 同时运行的数量 |
+| batch | 每批处理的帧数 |
+| segment / split | 分段 / 切分长视频 |
+| no split / disable | 不分段 / 关闭 |
+| dry run | 只预览将要执行的命令，不真正生成文件 |
+| smoke test | 基础自检 |
+| source ZIP | GitHub 自动生成的源码压缩包 |
+| release / tag | 发布版 / 版本标记 |
+| PATH | 系统查找命令的路径列表 |
+| environment variable | 环境变量，例如 `FFMPEG` |
+| dependency | 依赖，也就是需要安装的包 |
+| missing / not found | 找不到 |
+| failed / error | 失败 / 错误 |
+| expected X, got Y | 期望 X，实际却是 Y |
+| skipped | 已跳过 |
+| done / ok | 完成 / 成功 |
+| not recognized as an internal or external command | Windows 找不到这个命令，或批处理脚本无法执行 |
+
+看报错时先看最后一行；像 `Address this before completing your current task.` 这样的句子是通用协作话术，不是项目命令，意思同样是“先把这个问题处理完，再结束当前任务”。
+
 ## 从 ZIP 包制作视频
 
 从 GitHub 下载源码 ZIP、解压并进入目录后，按这一节顺序执行即可；不需要 Git，也不依赖作者本机路径。渲染脚本直接读取本地 `index.html`，不需要同时启动查看器。当前 `v1.0.0` Release 已重新发布；如果旧归档里的 `.bat` 报命令无法识别，直接重新下载，不需要改源码。
