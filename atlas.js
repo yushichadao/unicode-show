@@ -1532,7 +1532,7 @@
     try { await prefetchAhead(1000); } catch (_) {}
     if (document.fonts && document.fonts.load) {
       try {
-        await Promise.all(['16px PDFChartNotes', '16px PDFUnihanInfo', '16px PDFCJKRadicals', '16px PDFSealRadicals']
+        await Promise.all(['16px PDFUnihanInfo', '16px PDFCJKRadicals', '16px PDFSealRadicals']
           .map((spec) => document.fonts.load(spec)));
       } catch (_) { /* fall back to system fonts */ }
     }

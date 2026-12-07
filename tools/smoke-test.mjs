@@ -126,7 +126,7 @@ check(atlasJs.includes('CHART NOTES:') && !atlasJs.includes('CHART NOTES：') &&
   'atlas.js: J region title must use a pixel-font ASCII colon');
 check(/function percent\(value\)\s*\{\s*return value\.toFixed\(4\) \+ '%';/.test(atlasJs),
   'atlas.js: progress percent must keep four decimals');
-check(/font-family:"PDFChartNotes"/.test(atlasCss), 'atlas.css: note glyph font missing');
+check(!/PDFChartNotes|pdf-chart-notes\.woff2/.test(atlasCss), 'atlas.css: note glyph font must not be referenced');
 check(/--font/.test(fs.readFileSync(path.join(ROOT, 'tools', 'build-chart-notes.py'), 'utf8')),
   'build-chart-notes.py: note font generation missing');
 

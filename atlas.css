@@ -1,5 +1,4 @@
 ﻿@font-face{font-family:"PressStart2P";src:url(PressStart2P.woff2) format("woff2");font-display:block}
-@font-face{font-family:"PDFChartNotes";src:url(pdf-chart-notes.woff2?v=221) format("woff2");font-display:block}
 @font-face{font-family:"PDFUnihanInfo";src:url(pdf-unihaninfo.woff2?v=158) format("woff2");font-display:block}
 @font-face{font-family:"PDFCJKRadicals";src:url(pdf-cjkradicals.woff2?v=158) format("woff2");font-display:block}
 @font-face{font-family:"PDFSealRadicals";src:url(pdf-sealradicals.woff2?v=158) format("woff2");font-display:block}
@@ -102,7 +101,7 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:var(--bg-de
 .jmap .jvalue{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--fg-soft)}
 .jmap .jcode{color:var(--muted);margin-right:4px}
 .jmap .jname{color:var(--fg-soft);margin-left:1px}
-.jmap .pdfchar{font-family:"PDFChartNotes",serif;vertical-align:baseline;color:var(--fg)}
+.jmap .pdfchar{font-family:serif;vertical-align:baseline;color:var(--fg)}
 .jmap .jref .pdfchar{line-height:0}
 .jmap .jchartglyph{display:inline-block;overflow:visible;color:var(--fg)}
 .jmap .pdfchar.combining{margin-left:-1em}
