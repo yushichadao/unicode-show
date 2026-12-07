@@ -1,8 +1,10 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   FIXED_TOOL,
+  autoRuntime,
   loadConfig,
   resolveRanges,
   rangeCount,
@@ -28,6 +30,7 @@ for (const name of [
   'atlas.js',
   'unicode-data.js',
   'radical-data.js',
+  'chart-notes.js',
   'chart-glyphs-loader.js',
   'PressStart2P.woff2',
   'README.md',
@@ -108,16 +111,54 @@ check(ranges === 430, `unexpected contiguous block count: ${ranges}`);
 
 const indexHtml = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
 const atlasJs = fs.readFileSync(path.join(ROOT, 'atlas.js'), 'utf8');
+const atlasCss = fs.readFileSync(path.join(ROOT, 'atlas.css'), 'utf8');
 check(indexHtml.includes('id="aboutPanel"'), 'index.html: About panel missing');
 check(indexHtml.includes('id="aboutBtn"'), 'index.html: About button missing');
 check(atlasJs.includes("el('aboutPanel')"), 'atlas.js: About panel not wired');
+check(indexHtml.includes('id="jmap"'), 'index.html: J region missing');
+check(!/rel="preload"[^>]*pdf-unihaninfo\.woff2/.test(indexHtml), 'index.html: PDF font preload must be removed');
+check(!/rel="preload"[^>]*pdf-chart-notes\.woff2/.test(indexHtml), 'index.html: note glyph font preload must be removed');
+check(/font-family:"PDFUnihanInfo"/.test(atlasCss), 'atlas.css: PDF font face missing');
+check(/\['J', 'NOTES', '#jmap'\]/.test(atlasJs), 'atlas.js: J region guide missing');
+check(/function renderNotes\(/.test(atlasJs) && /renderNotes\(cp\)/.test(atlasJs),
+  'atlas.js: J region notes not rendered');
+check(atlasJs.includes('CHART NOTES:') && !atlasJs.includes('CHART NOTES：') && !atlasJs.includes('J / CHART NOTES'),
+  'atlas.js: J region title must use a pixel-font ASCII colon');
+check(/function percent\(value\)\s*\{\s*return value\.toFixed\(4\) \+ '%';/.test(atlasJs),
+  'atlas.js: progress percent must keep four decimals');
+check(/font-family:"PDFChartNotes"/.test(atlasCss), 'atlas.css: note glyph font missing');
+check(/--font/.test(fs.readFileSync(path.join(ROOT, 'tools', 'build-chart-notes.py'), 'utf8')),
+  'build-chart-notes.py: note font generation missing');
 
 const loader = fs.readFileSync(path.join(ROOT, 'chart-glyphs-loader.js'), 'utf8');
 const shards = [...loader.matchAll(/chart-glyphs-\d+\.js/g)].map((m) => m[0]);
-check(shards.length === 7, `unexpected chart shard count: ${shards.length}`);
+check(shards.length === 10, `unexpected chart shard count: ${shards.length}`);
+const shardTable = loader.match(/window\.CHART_SHARDS\s*=\s*(\[\[[\s\S]*?\]\]);/);
+check(!!shardTable, 'chart-glyphs-loader.js: numeric CHART_SHARDS table missing');
+if (shardTable) {
+  const ranges = JSON.parse(shardTable[1]);
+  check(ranges.length === 10, `unexpected chart shard range count: ${ranges.length}`);
+  let expectedFirst = 0;
+  let contiguous = true;
+  for (const range of ranges) {
+    if (!Array.isArray(range) || range.length !== 3 || !Number.isInteger(range[0]) ||
+        !Number.isInteger(range[1]) || range[0] !== expectedFirst ||
+        range[1] < range[0] || typeof range[2] !== 'string') {
+      contiguous = false;
+      break;
+    }
+    expectedFirst = range[1] + 1;
+  }
+  check(contiguous && expectedFirst === 0x110000,
+    'chart-glyphs-loader.js: shard bounds must be numeric, contiguous and cover U+0000-U+10FFFF');
+}
 const missingShards = [...new Set(shards)].filter((name) => !fs.existsSync(path.join(ROOT, name)));
 const generatedFonts = ['pdf-unihaninfo.woff2', 'pdf-cjkradicals.woff2', 'pdf-sealradicals.woff2'];
 const presentFonts = generatedFonts.filter((name) => fs.existsSync(path.join(ROOT, name)));
+check(/unicodeLowMemory/.test(loader) && /then\(step\)/.test(loader),
+  'chart-glyphs-loader.js: low-memory sequential shard loading missing');
+const requirements = fs.readFileSync(path.join(ROOT, 'requirements.txt'), 'utf8');
+check(/^brotli>=/m.test(requirements), 'requirements.txt: brotli is required for woff2 output');
 
 const config = loadConfig();
 const defaultRanges = resolveRanges(config);
@@ -129,12 +170,34 @@ const customRanges = mergeRanges([
 ]);
 check(rangeCount(customRanges) === 176, 'video config: custom range parsing/count failed');
 check(config.video.tool === FIXED_TOOL, 'video config: tool must be fixed');
+check(config.video.runtime === '30:57:16.2', 'video config: runtime must be derived from frames, intro, outro and fps');
+const runtimeTemp = fs.mkdtempSync(path.join(os.tmpdir(), 'unicode-runtime-'));
+try {
+  const runtimeConfigPath = path.join(runtimeTemp, 'manual-runtime.json');
+  fs.writeFileSync(runtimeConfigPath, JSON.stringify({ video: { runtime: '99:99:99.9' } }));
+  const runtimeConfig = loadConfig(runtimeConfigPath);
+  check(runtimeConfig.video.runtime === '30:57:16.2', 'video config: manual runtime must be ignored');
+  const shortConfig = loadConfig(runtimeConfigPath);
+  shortConfig.selection = { mode: 'ranges', ranges: ['U+0000-U+007F'] };
+  check(autoRuntime(shortConfig, [parseRangeSpec('U+0000-U+007F')]) === '0:00:37.8',
+    'video config: runtime must follow selected frames');
+} finally {
+  fs.rmSync(runtimeTemp, { recursive: true, force: true });
+}
 check(config.video.author === 'Yushichadao' && config.video.repo === 'GITHUB.COM/Yushichadao/UNICODE-SHOW', 'video config: original copy defaults missing');
 check(config.collector.parallel === 1 && config.collector.staggerSec === 0 && config.collector.needMb === 0,
   'video config: collector parallel defaults missing');
 const guiHtml = fs.readFileSync(path.join(ROOT, 'video-config.html'), 'utf8');
 check(guiHtml.includes('id="tool"'), 'video-config.html: TOOL field missing');
 check(/id="tool"[^>]*readonly/.test(guiHtml), 'video-config.html: TOOL field must be readonly');
+check(/id="runtime"[^>]*readonly/.test(guiHtml), 'video-config.html: RUNTIME field must be readonly');
+check(/runtime:runtimeLabel\(/.test(guiHtml), 'video-config.html: RUNTIME must be computed on export');
+check(/\.grid\{[^}]*align-items:start/.test(guiHtml) && /\.field\{[^}]*align-content:start/.test(guiHtml),
+  'video-config.html: field rows must align to the top');
+check(/\.hero code\{[^}]*background:var\(--accent-soft\)/.test(guiHtml),
+  'video-config.html: inline code background must be explicit');
+check(/input\[readonly\]\{color:var\(--fg\)/.test(guiHtml),
+  'video-config.html: readonly inputs need readable text color');
 check(guiHtml.includes('id="author"') && guiHtml.includes('id="repo"'), 'video-config.html: original copy fields missing');
 check(guiHtml.includes('id="parallel"') && guiHtml.includes('id="needMb"') && guiHtml.includes('id="noSplit"') &&
   guiHtml.includes('id="presetRecommended"'), 'video-config.html: parallel/split controls missing');
@@ -142,9 +205,19 @@ const renderJs = fs.readFileSync(path.join(ROOT, 'tools/render-video.mjs'), 'utf
 check(/'--parallel'/.test(renderJs) && /'--need-mb'/.test(renderJs), 'render-video.mjs: parallel options not forwarded');
 const introJs = fs.readFileSync(path.join(ROOT, 'tools/capture-intro-outro.mjs'), 'utf8');
 check(/FIXED_TOOL/.test(introJs), 'capture-intro-outro.mjs: fixed tool import missing');
+check(/autoRuntime/.test(introJs), 'capture-intro-outro.mjs: runtime must be derived');
 check(/\['REPO', repo\]/.test(introJs), 'capture-intro-outro.mjs: original REPO copy missing');
 const supervisorJs = fs.readFileSync(path.join(ROOT, 'tools/supervise-render.mjs'), 'utf8');
 check(/DEFAULT_NEED_MB/.test(supervisorJs) && /need-mb/.test(supervisorJs), 'supervise-render.mjs: adaptive memory threshold missing');
+const splitJs = fs.readFileSync(path.join(ROOT, 'tools/split-video.mjs'), 'utf8');
+check(/video_track_timescale=1000/.test(splitJs), 'split-video.mjs: BILIBILI_SAFE timescale missing');
+check(/'-c:a', 'aac'/.test(splitJs) && /'-b:a', '128k'/.test(splitJs), 'split-video.mjs: BILIBILI_SAFE audio settings missing');
+check(/SPLIT_FRAME_MISMATCH/.test(splitJs), 'split-video.mjs: frame count verification missing');
+const exportPy = fs.readFileSync(path.join(ROOT, 'tools/export-codecharts.py'), 'utf8');
+check(/'--start'/.test(exportPy) && /'--end'/.test(exportPy) && /'--skip-fonts'/.test(exportPy),
+  'export-codecharts.py: range-only export options missing');
+check(/key=lambda kv: int\(kv\[0\]\)/.test(exportPy), 'export-codecharts.py: numeric shard ordering missing');
+check(/PATH_CACHE_LIMIT/.test(exportPy), 'export-codecharts.py: path cache limit missing');
 
 if (failures.length) {
   console.error('smoke test failed:');

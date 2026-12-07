@@ -73,7 +73,7 @@ button{cursor:pointer}
 .hero{padding:56px 0 40px;display:grid;grid-template-columns:minmax(0,1fr) 460px;gap:26px;align-items:stretch}
 .hero h1{margin:0 0 18px;font:44px/1.5 var(--pixel);letter-spacing:.03em;color:var(--fg)}
 .hero p{margin:0;color:var(--fg-soft);font:18px/1.9 var(--pixel);max-width:1180px}
-.hero code{font:inherit;color:var(--accent)}
+.hero code{display:inline-block;padding:0 6px;background:var(--accent-soft);border:1px solid var(--line);color:var(--fg);font:inherit;line-height:1.5}
 .hero-note{border:1px solid var(--line-strong);padding:18px 22px;background:var(--panel);color:var(--muted);font:18px/1.9 var(--pixel)}
 .hero-note b{display:block;color:var(--accent);font:16px/1.6 var(--pixel);letter-spacing:.12em;margin-bottom:10px}
 .layout{display:grid;grid-template-columns:minmax(0,1fr) 520px;gap:26px;align-items:start}
@@ -92,9 +92,9 @@ button{cursor:pointer}
 .card-head h2{margin:0;font:16px/1.5 var(--pixel);letter-spacing:.12em}
 .card-head span{font:16px/1.5 var(--pixel);color:var(--muted)}
 .card-body{padding:22px}
-.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;align-items:start}
 .grid.three{grid-template-columns:repeat(3,minmax(0,1fr))}
-.field{display:grid;gap:10px;min-width:0}
+.field{display:grid;grid-auto-rows:max-content;align-content:start;gap:10px;min-width:0}
 .field.wide,.wide{grid-column:1/-1}
 .field label,.field .label{font:15px/1.5 var(--pixel);letter-spacing:.1em;color:var(--muted)}
 .hint{font:16px/1.8 var(--pixel);color:var(--muted)}
@@ -108,6 +108,7 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
 textarea{height:auto;min-height:140px;resize:vertical}
 select{appearance:none;padding-right:36px;background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);background-position:calc(100% - 20px) 50%,calc(100% - 14px) 50%;background-size:7px 7px,7px 7px;background-repeat:no-repeat}
 input:focus,textarea:focus,select:focus{border-color:var(--accent);outline:1px solid var(--accent-soft);outline-offset:2px}
+input[readonly]{color:var(--fg);background:var(--bg-deep);border-color:var(--line-strong)}
 .segmented{display:flex;gap:10px;flex-wrap:wrap}
 .segmented button{
   height:42px;padding:0 14px;border:1px solid var(--line);background:transparent;
@@ -206,8 +207,9 @@ footer{margin-top:auto;padding-top:20px;border-top:1px solid var(--line-strong);
             <input id="version" type="text" value="UNICODE 18.0">
           </div>
           <div class="field">
-            <label for="runtime">RUNTIME</label>
-            <input id="runtime" type="text" value="30:57:16.2" placeholder="AUTO / FRAMES + FPS">
+            <label for="runtime">RUNTIME / AUTO</label>
+            <input id="runtime" type="text" value="AUTO" readonly>
+            <div class="hint">MAIN + INTRO + OUTRO / FPS</div>
           </div>
           <div class="field">
             <label for="author">AUTHOR</label>
@@ -476,6 +478,15 @@ THANKS | THANKS FOR WATCHING</textarea>
     var s = sec % 60;
     return h + ':' + String(m).padStart(2,'0') + ':' + String(s).padStart(2,'0');
   }
+  function runtimeLabel(frames, fps){
+    var rate = Math.max(1, Number(fps) || 1);
+    var tenths = Math.max(0, Math.round((Math.max(0, Number(frames) || 0) / rate) * 10));
+    var h = Math.floor(tenths / 36000);
+    var m = Math.floor((tenths % 36000) / 600);
+    var s = Math.floor((tenths % 600) / 10);
+    var d = tenths % 10;
+    return h + ':' + String(m).padStart(2,'0') + ':' + String(s).padStart(2,'0') + '.' + d;
+  }
   function parseSlides(text){
     return String(text || '').split(/\r?\n/).map(function(line){
       var raw = line.trim();
@@ -514,7 +525,7 @@ THANKS | THANKS FOR WATCHING</textarea>
         subtitle:val('subtitle'),
         tool:FIXED_TOOL,
         version:val('version'),
-        runtime:val('runtime'),
+        runtime:runtimeLabel(countRanges(ranges) + Math.max(0,num('introFrames',150)) + Math.max(0,num('outroFrames',100)), Math.max(1, num('fps',10))),
         author:val('author'),
         repo:val('repo'),
         introAlias:val('introAlias'),
@@ -569,6 +580,7 @@ THANKS | THANKS FOR WATCHING</textarea>
     var fps = Math.max(1, num('fps',10));
     $('sumFrames').textContent = frames.toLocaleString('en-US');
     $('rangeCount').textContent = frames.toLocaleString('en-US') + ' frames';
+    $('runtime').value = runtimeLabel(frames + Math.max(0,num('introFrames',150)) + Math.max(0,num('outroFrames',100)), fps);
     $('sumDuration').textContent = duration(frames, fps);
     $('sumFirst').textContent = ranges.length ? hex(ranges[0].start) : '-';
     $('sumLast').textContent = ranges.length ? hex(ranges[ranges.length-1].end) : '-';
@@ -616,7 +628,6 @@ THANKS | THANKS FOR WATCHING</textarea>
     $('subtitle').value = v.subtitle == null ? '' : v.subtitle;
     $('tool').value = FIXED_TOOL;
     $('version').value = v.version == null ? '' : v.version;
-    $('runtime').value = v.runtime == null ? '' : v.runtime;
     $('author').value = v.author == null ? '' : v.author;
     $('repo').value = v.repo == null ? '' : v.repo;
     $('introAlias').value = v.introAlias == null ? '' : v.introAlias;
@@ -704,7 +715,7 @@ THANKS | THANKS FOR WATCHING</textarea>
     selectedBlocks = new Set(blocks.filter(function(b){ return wanted.indexOf(b.name) >= 0; }).map(function(b){ return b.name; }));
     refresh(); renderBlockList($('blockSearch').value);
   });
-  ['title','subtitle','tool','version','runtime','author','repo','introAlias','outroAlias','script','direction','ranges','fps','batch','shards','parallel','staggerSec','needMb','crf','preset','collectorOut','collectorVideo','introFrames','outroFrames','introSlides','outroSlides','introInput','outroInput','videoInput','bgmInput','finalOutput','segmentMaxHours','segmentOutput'].forEach(function(id){
+  ['title','subtitle','tool','version','author','repo','introAlias','outroAlias','script','direction','ranges','fps','batch','shards','parallel','staggerSec','needMb','crf','preset','collectorOut','collectorVideo','introFrames','outroFrames','introSlides','outroSlides','introInput','outroInput','videoInput','bgmInput','finalOutput','segmentMaxHours','segmentOutput'].forEach(function(id){
     $(id).addEventListener('input', refresh);
     $(id).addEventListener('change', refresh);
   });

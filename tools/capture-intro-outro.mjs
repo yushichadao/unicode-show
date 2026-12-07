@@ -19,7 +19,7 @@ import {
   parseSlides,
   formatCodePoint,
   formatRanges,
-  runtimeLabel
+  autoRuntime
 } from './video-config.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -113,7 +113,7 @@ function buildClips() {
   const subtitle = String(video.subtitle || 'EVERY UNICODE CODE POINT, ONE FRAME AT A TIME');
   const tool = FIXED_TOOL;
   const version = String(video.version || 'UNICODE 18.0');
-  const runtime = String(video.runtime || runtimeLabel(total, FPS));
+  const runtime = autoRuntime(config, ranges);
   const author = String(video.author || 'Yushichadao');
   const repo = String(video.repo || 'GITHUB.COM/Yushichadao/UNICODE-SHOW');
   const introAlias = String(video.introAlias || title || 'FULL CHARACTER ATLAS');

@@ -7,6 +7,7 @@
   const records = unicode.D;
   const chart = window.CHART_GLYPHS || {};
   const chartIndex = window.CHART_INDEX || {};
+  const chartNotes = window.CHART_NOTES || {};
   const hasChartEntry = (cp) => Object.prototype.hasOwnProperty.call(chartIndex, String(cp));
   const hasChartLayer = () => Object.keys(chart).length > 0;
   const radicalData = window.RADICAL_DATA || {};
@@ -53,7 +54,8 @@
     ['F', 'BLOCK', '#block'],
     ['G', 'ENCODING', '#encoding'],
     ['H', 'PROPERTIES', '#props'],
-    ['I', 'SOURCES', '#regions']
+    ['I', 'SOURCES', '#regions'],
+    ['J', 'NOTES', '#jmap']
   ];
 
   const blockSize = {};
@@ -536,7 +538,7 @@
   }
 
   function percent(value) {
-    return (value >= 1 ? value.toFixed(2) : value.toFixed(4)) + '%';
+    return value.toFixed(4) + '%';
   }
 
   function fitCanvas() {
@@ -564,10 +566,38 @@
     state.cps = new Set(state.order.map((index) => records[index][0]));
   }
 
+  function libraryStats() {
+    const blocks = new Set();
+    const blockCounts = new Map();
+    const planeBlocks = new Map();
+    state.order.forEach((index) => {
+      const row = records[index];
+      if (!row) return;
+      const block = String(row[3]);
+      const plane = row[0] >> 16;
+      blocks.add(block);
+      blockCounts.set(block, (blockCounts.get(block) || 0) + 1);
+      if (!planeBlocks.has(plane)) planeBlocks.set(plane, new Set());
+      planeBlocks.get(plane).add(block);
+    });
+    return {
+      total: state.order.length,
+      blocks: blocks.size,
+      planes: planeBlocks.size,
+      blockCounts: blockCounts,
+      planeBlocks: planeBlocks
+    };
+  }
+
+  function planeName(cp) {
+    const label = planeLabel(cp);
+    const parts = label.split(' / ');
+    return parts.length > 1 ? parts.slice(1).join(' / ') : label;
+  }
+
   function drawGuides() {
     const canvasRect = canvas.getBoundingClientRect();
     const scale = parseFloat(getComputedStyle(canvas).getPropertyValue('--scale')) || 1;
-    const charWidth = parseFloat(getComputedStyle(root).getPropertyValue('--data-size')) || 17;
     el('guides').innerHTML = zoneMap.map((zone) => {
       const node = document.querySelector(zone[2]);
       if (!node || getComputedStyle(node).display === 'none') return '';
@@ -577,23 +607,156 @@
       const y = Math.round((rect.top - canvasRect.top) / scale);
       const width = Math.round(rect.width / scale);
       const height = Math.round(rect.height / scale);
-      const extraLeft = zone[0] === 'F' ? charWidth : 0;
       const topPanel = y < 100;
       const padY = topPanel ? 0 : 6;
-      const boxX = Math.max(0, x - 14 - extraLeft);
+      const boxX = Math.max(0, x - 14);
       const boxY = Math.max(0, y - padY);
-      const boxW = Math.min(1920 - boxX, width + 28 + extraLeft);
+      const boxW = Math.min(1920 - boxX, width + 28);
       const boxH = Math.min(1080 - boxY, height + padY * 2);
-      const zoneLeft = zone[0] === 'B' ? 26 : zone[0] === 'F' ? 26 + charWidth : null;
+      const zoneLeft = zone[0] === 'B' || zone[0] === 'F' ? 26 : null;
       const tagText = zone[0] + ' ' + zone[1];
       const tagWidth = tagText.length * 12 + 20;
       const tagLeft = zoneLeft != null
         ? zoneLeft
-        : topPanel ? Math.max(4, Math.min(1920 - tagWidth - 12, boxX + boxW - tagWidth - 12)) : boxX;
+        : topPanel && zone[0] !== 'C' ? Math.max(4, Math.min(1920 - tagWidth - 12, boxX + boxW - tagWidth - 12)) : boxX;
       const labelTop = topPanel ? boxY + boxH + 2 : zone[0] === 'G' ? boxY - 27 : boxY - 38;
       return '<div class="box" style="left:' + boxX + 'px;top:' + boxY + 'px;width:' + boxW + 'px;height:' + boxH + 'px"></div>' +
         '<div class="tag" style="left:' + tagLeft + 'px;top:' + labelTop + 'px">' + tagText + '</div>';
     }).join('');
+  }
+
+  const NOTE_PIXEL_UNICODE = new Set([0x00A0, 0x2022, 0x2192]);
+  const NOTE_BASE_GLYPH = 983074;
+
+  function noteGlyphSpan(pua, ratio, dy, combining) {
+    const style = 'font-size:' + (ratio || 1).toFixed(4) + 'em' +
+      (dy ? ';vertical-align:' + dy.toFixed(4) + 'em' : '');
+    return '<span class="pdfchar' + (combining ? ' combining' : '') + '" style="' + style + '">' + String.fromCodePoint(pua) + '</span>';
+  }
+
+  function noteSegmentsMarkup(segments) {
+    if (typeof segments === 'string') return noteTextMarkup(segments);
+    const list = segments || [];
+    let out = '';
+    let afterGlyph = false;
+    for (let i = 0; i < list.length; i++) {
+      const seg = list[i];
+      if (seg[0] === 't') {
+        const text = seg[1].replace(/\u00a0/g, ' ');
+        // Code Charts separate the sample glyph from its name by one space.
+        // The PDF text layer drops it, so restore it here.
+        if (afterGlyph && text && !/^\s/.test(text)) out += ' ';
+        out += escapeHtml(text);
+        afterGlyph = false;
+      } else if (seg[0] === 'g' && seg[1] === NOTE_BASE_GLYPH && i + 1 < list.length &&
+                 list[i + 1][0] === 'g' && list[i + 1][3]) {
+        // Combining marks are drawn over the dotted-circle placeholder in
+        // Code Charts; inline text would place them beside it.
+        out += noteGlyphSpan(seg[1], seg[2], seg[3]);
+        while (i + 1 < list.length && list[i + 1][0] === 'g' && list[i + 1][3]) {
+          i++;
+          out += noteGlyphSpan(list[i][1], list[i][2], list[i][3], true);
+        }
+        afterGlyph = true;
+      } else {
+        out += noteGlyphSpan(seg[1], seg[2], seg[3]);
+        afterGlyph = true;
+      }
+    }
+    return out;
+  }
+
+  function noteTextMarkup(text) {
+    let out = '';
+    for (const ch of String(text || '')) {
+      const cp = ch.codePointAt(0);
+      if (cp === 0x00A0) { out += ' '; continue; }
+      if (cp < 128 || NOTE_PIXEL_UNICODE.has(cp)) { out += escapeHtml(ch); continue; }
+      out += '<span class="pdfchar">' + escapeHtml(ch) + '</span>';
+    }
+    return out;
+  }
+
+  function noteChartGlyph(glyph) {
+    const units = glyph.u || 1000;
+    return '<svg class="jchartglyph" data-units="' + units + '" viewBox="-80 ' + (-units) + ' ' + (units + 160) + ' ' + (units + 160) + '" preserveAspectRatio="xMidYMid meet"><g transform="scale(1,-1)"><path d="' + glyph.p + '" fill="currentColor"/></g></svg>';
+  }
+
+  function fitNoteChartGlyphs() {
+    const host = el('jmap');
+    if (!host) return;
+    const base = parseFloat(getComputedStyle(host).fontSize) || 17;
+    [...host.querySelectorAll('.jchartglyph')].forEach((svg) => {
+      const path = svg.querySelector('path');
+      if (!path || !path.getBBox) return;
+      try {
+        const b = path.getBBox();
+        const units = parseFloat(svg.getAttribute('data-units')) || 1000;
+        const scale = base * 1.5 / units;
+        svg.setAttribute('viewBox', [b.x, -(b.y + b.height), b.width, b.height].join(' '));
+        svg.style.width = (b.width * scale).toFixed(2) + 'px';
+        svg.style.height = (b.height * scale).toFixed(2) + 'px';
+        svg.style.verticalAlign = (b.y * scale).toFixed(2) + 'px';
+        svg.style.lineHeight = '0';
+      } catch (_) {}
+    });
+  }
+
+  let noteRenderToken = 0;
+  function renderNotes(cp) {
+    const token = ++noteRenderToken;
+    const key = cp.toString(16).toUpperCase().padStart(4, '0');
+    const entries = chartNotes[key] || [];
+    const paint = () => {
+      if (token !== noteRenderToken) return;
+      if (!entries.length) { el('jmap').innerHTML = ''; return; }
+      const rows = entries.map((entry) => {
+        if (entry[0] === 'r') {
+          const refCp = /^[0-9A-F]{4,6}$/.test(entry[1]) ? parseInt(entry[1], 16) : NaN;
+          const eGlyph = Number.isFinite(refCp) ? chartGlyph(refCp, '') : null;
+          let body = noteSegmentsMarkup(entry[2]);
+          if (eGlyph) {
+            const segs = entry[2] || [];
+            let i = 0;
+            while (i < segs.length && segs[i][0] === 'g') i++;
+            const rest = noteSegmentsMarkup(segs.slice(i));
+            body = noteChartGlyph(eGlyph) + (rest ? ' ' + rest : '');
+          }
+          return '<div class="jrow jref"><span class="jmark">→</span><span class="jvalue"><span class="jcode">' + escapeHtml(entry[1]) + '</span>' +
+            '<span class="jname"> ' + body + '</span></span></div>';
+        }
+        const split = splitNoteMarker(entry[1]);
+        return '<div class="jrow jnote"><span class="jmark">' + escapeHtml(split[0]) + '</span><span class="jvalue">' + noteSegmentsMarkup(split[1]) + '</span></div>';
+      }).join('');
+      el('jmap').innerHTML = '<div class="jhead">CHART NOTES:</div>' + rows;
+      fitNoteChartGlyphs();
+    };
+    const refCps = entries
+      .filter((entry) => entry[0] === 'r' && /^[0-9A-F]{4,6}$/.test(entry[1]))
+      .map((entry) => parseInt(entry[1], 16));
+    if (refCps.length && typeof window.prefetchChartShards === 'function') {
+      window.prefetchChartShards(refCps).then(paint);
+      return;
+    }
+    paint();
+  }
+
+  const NOTE_MARK_RE = /^[=≡≈~⁓≠]/;
+  function splitNoteMarker(segments) {
+    if (typeof segments === 'string') {
+      const match = segments.match(NOTE_MARK_RE);
+      return match ? [match[0], segments.slice(match[0].length).replace(/^\s+/, '')] : ['•', segments];
+    }
+    const list = (segments || []).slice();
+    if (list.length && list[0][0] === 't') {
+      const match = list[0][1].match(NOTE_MARK_RE);
+      if (match) {
+        const rest = list[0][1].slice(match[0].length).replace(/^\s+/, '');
+        const head = rest ? [['t', rest]] : [];
+        return [match[0], head.concat(list.slice(1))];
+      }
+    }
+    return ['•', list];
   }
 
   function renderUndefined(cp) {
@@ -635,28 +798,36 @@
       line('ALIAS:', '-') +
       line('DECOMPOSITION:', '-') +
       line('FONT:', outOfRange ? '-' : isPlaceholderCp(cp, row) ? 'SpecialsUC6' : glyph ? glyph.f : hasChartLayer() ? 'PDF CHART REFERENCE' : 'SYSTEM FONT / NO PDF LAYER');
+    const stats = libraryStats();
+    const plane = cp >> 16;
+    const planeBlocks = stats.planeBlocks.get(plane);
+    const blockIndex = range ? String(range.index) : '';
     el('pct').innerHTML =
-      line('PERCENT:', '0.0000%') +
-      line('BLOCK TOTAL:', '0') +
-      line('DATABASE TOTAL:', records.length.toLocaleString('en-US'));
+      line('LIBRARY TOTAL:', stats.total.toLocaleString('en-US')) +
+      line('LIBRARY BLOCKS:', stats.blocks.toLocaleString('en-US')) +
+      line('LIBRARY PLANES:', stats.planes.toLocaleString('en-US'));
     el('plane').innerHTML =
-      line('PLANE:', planeLabel(cp)) +
-      line('RANGE:', rangeText);
+      line('PLANE:', String(plane)) +
+      line('PLANE NAME:', planeName(cp)) +
+      line('PLANE BLOCKS:', String(planeBlocks ? planeBlocks.size : 0));
     el('glyph').innerHTML = glyphMarkup(cp, name, category, glyph);
     fitGlyph();
     el('block').innerHTML =
       line('NAME:', escapeHtml(statusText(cp, row))) +
-      line('RANGE:', rangeText) +
+      line('BLOCK RANGE:', rangeText) +
       line('BLOCK:', escapeHtml(blockName).toUpperCase()) +
-      line('NOTE:', note.replace(' / PROCESS-INTERNAL USE', ' / INTERNAL').replace(' / UNASSIGNED CODE POINT', ' / UNASSIGNED'));
+      line('BLOCK COUNT:', (blockIndex ? (stats.blockCounts.get(blockIndex) || 0) : 0).toLocaleString('en-US'));
     el('encoding').innerHTML = encodingMarkup(cp, utf16);
     el('props').innerHTML =
       line('CODE POINT:', codePointLabel(cp)) +
       line('CATEGORY:', outOfRange ? '-' : (category || 'Cn')) +
-      line('SCRIPT:', '- / AGE -') +
-      line('DIRECTION:', '- / EAW - / CCC -') +
-      line('VARIANTS:', '0 / 0 SOURCES');
+      line('SCRIPT:', '-') +
+      line('ADDED IN:', '-') +
+      line('DIRECTION:', '-') +
+      line('EAW:', '-') +
+      line('CCC:', '-');
     el('regions').innerHTML = '';
+    renderNotes(cp);
     syncJumpPlaceholder(cp);
     drawGuides();
   }
@@ -699,14 +870,18 @@
       line('FONT:', placeholder ? 'SpecialsUC6' : glyph ? glyph.f : hasChartLayer() ? 'PDF CHART REFERENCE' : 'SYSTEM FONT / NO PDF LAYER');
 
     const span = blockSpan[row[3]] || { first: cp, last: cp };
+    const stats = libraryStats();
+    const plane = cp >> 16;
+    const planeBlocks = stats.planeBlocks.get(plane);
     el('pct').innerHTML =
-      line('PERCENT:', percent(position)) +
-      line('BLOCK TOTAL:', (blockSize[row[3]] || 1).toLocaleString('en-US')) +
-      line('DATABASE TOTAL:', records.length.toLocaleString('en-US'));
+      line('LIBRARY TOTAL:', stats.total.toLocaleString('en-US')) +
+      line('LIBRARY BLOCKS:', stats.blocks.toLocaleString('en-US')) +
+      line('LIBRARY PLANES:', stats.planes.toLocaleString('en-US'));
 
     el('plane').innerHTML =
-      line('PLANE:', planeLabel(cp)) +
-      openLine(codePointLabel(span.first) + ' ~ ' + codePointLabel(span.last));
+      line('PLANE:', String(plane)) +
+      line('PLANE NAME:', planeName(cp)) +
+      line('PLANE BLOCKS:', String(planeBlocks ? planeBlocks.size : 0));
 
     const sourceMarkup = primarySource && !placeholder
       ? '<div class="glyph-source"><span>' + escapeHtml(primarySource.t || '-') + '</span><span>' + escapeHtml(primarySource.c || '-') + '</span></div>'
@@ -717,8 +892,9 @@
 
     el('block').innerHTML =
       line('NAME:', escapeHtml(statusText(cp, row))) +
-      line('RANGE:', codePointLabel(span.first) + ' ~ ' + codePointLabel(span.last)) +
+      line('BLOCK RANGE:', codePointLabel(span.first) + ' ~ ' + codePointLabel(span.last)) +
       line('BLOCK:', dash(block)) +
+      line('BLOCK COUNT:', (stats.blockCounts.get(String(row[3])) || 0).toLocaleString('en-US')) +
       (placeholder ? line('NOTE:', isNoncharacter(cp) ? 'NONCHARACTER / INTERNAL' : 'RESERVED / UNASSIGNED') : '');
 
     el('encoding').innerHTML = encodingMarkup(cp, utf16);
@@ -726,9 +902,13 @@
     el('props').innerHTML =
       line('CODE POINT:', codePointLabel(cp)) +
       line('CATEGORY:', dash(category)) +
-      line('SCRIPT:', dash(script) + ' / AGE ' + dash(age)) +
-      line('DIRECTION:', dash(direction) + ' / EAW ' + dash(eastAsian) + ' / CCC ' + dash(combining)) +
-      line('VARIANTS:', variantCount + ' / ' + variants.length + ' SOURCES');
+      line('SCRIPT:', dash(script)) +
+      line('ADDED IN:', dash(age)) +
+      line('DIRECTION:', dash(direction)) +
+      line('EAW:', dash(eastAsian)) +
+      line('CCC:', dash(combining)) +
+      (variantCount || variants.length ? line('VARIANTS:', variantCount + ' / ' + variants.length + ' SOURCES') : '');
+    renderNotes(cp);
 
     const fixedSlots = variants.length > 1 ? variants : [];
     const slotMarkup = (slot) => {
@@ -1306,9 +1486,33 @@
   }
 
   async function start() {
+    // Parse URL query params for initial code point
+    let initialCp = null;
+    try {
+      // Parse location.search manually because URLSearchParams treats '+' as space
+      const m = location.search.match(/[?&]cp=([^&]+)/i);
+      const rawCp = m ? decodeURIComponent(m[1]).replace(/ /g, '+') : null;
+      if (rawCp) {
+        const found = findCodePoints(rawCp, true);
+        if (found.length && validCodePoint(found[0])) {
+          initialCp = found[0];
+        }
+      }
+    } catch (_) {}
+
     setLoading('PREPARING VIEWER...', 0.1);
     fitCanvas();
     buildOrder();
+    if (initialCp != null) {
+      // Try to find in current collection order first
+      const orderIndex = state.order.findIndex((recIdx) => records[recIdx] && records[recIdx][0] === initialCp);
+      if (orderIndex >= 0) {
+        state.cursor = orderIndex;
+      } else {
+        // Use manual mode - renderUndefined also calls renderNotes(cp)
+        state.manual = initialCp;
+      }
+    }
     bindControls();
     syncGuides();
     renderFrame();
@@ -1326,6 +1530,12 @@
     drawGuides();
     setLoading('LOADING NEXT 1000 GLYPHS...', 0.82);
     try { await prefetchAhead(1000); } catch (_) {}
+    if (document.fonts && document.fonts.load) {
+      try {
+        await Promise.all(['16px PDFChartNotes', '16px PDFUnihanInfo', '16px PDFCJKRadicals', '16px PDFSealRadicals']
+          .map((spec) => document.fonts.load(spec)));
+      } catch (_) { /* fall back to system fonts */ }
+    }
     if (document.fonts && document.fonts.ready) {
       try { await document.fonts.ready; } catch (_) {}
       drawGuides();

@@ -156,9 +156,21 @@ npm run render:config
 
 分段输出可在 GUI 的 `05 / COMPOSITOR` 区调节：`SPLIT OUTPUT` 开关、`NO SPLIT` 快捷按钮、`MAX HOURS / PART` 小时数、`SPLIT PATTERN (OPTIONAL)` 文件名模板。关闭开关或点 `NO SPLIT` 后导出的配置里 `segmentMaxHours` 为 `0`，`render:config` 不会生成分段文件。对应 JSON 字段是 `compositor.segmentMaxHours`（`0` 表示关闭分段）、`compositor.segmentOutput`（可选，必须包含 `%03d`）。默认 `9.9` 小时，实际切分点会再留 2 分钟关键帧余量，避免平台按整 10 小时判超时不通过。默认分段文件名是 `build/unicode-final-part-000.mp4`、`build/unicode-final-part-001.mp4` ...。也可以单独运行 `npm run render:split`，或用 `node tools/split-video.mjs --config video-config.json --max-hours 5` 临时改时长；`--segment-seconds 120` 可以直接按秒切分，方便测试。
 
+分段默认按 B 站友好参数输出：视频流保持复制（不重新编码、不丢帧），音轨统一为 AAC 44.1 kHz / 128 kbps 立体声，MP4 时基统一为 `1000`，时间戳归零并启用 `faststart`。脚本还会在切完后用 ffprobe 逐段核对总帧数，不一致会报 `SPLIT_FRAME_MISMATCH` 并退出。对已上传的 `BV1yKCgzcEB6` 公开转码流实测：第一P `287980` 帧（本地 `288000`，少 20 帧），第二P/第三P 各 `288000` 帧，第四P `250362` 帧，后三段与本地完全一致；四段合计 `1114342` 帧，比本地少 20 帧。丢帧只发生在旧第一P，该文件在切分后带负 DTS 和编辑列表；当前脚本的 `-avoid_negative_ts make_zero`、AAC 音轨和 `1000` 时基就是针对这一路径。需要复现修复时，用当前脚本重新生成分段并重新上传后再逐段数包。
+
 旧的 `render:supervise`、`render:all`、`render:intro`、`render:mux` 仍然可以单独使用；`render:config` 只是把同一套脚本串起来，并统一读取 `video-config.json`。全量渲染会生成 1,114,112 帧，耗时长、磁盘占用大；自定义小范围更适合先试跑。
 
 内存与并行方面，GUI 的 `03 / COLLECTOR` 提供 `SHARDS`（总分片）、`PARALLEL`（最大同时运行数）、`STAGGER SEC`（启动间隔）、`MEMORY NEED MB`（`0` = 按物理内存自动，`-1` = 不等待，`>0` = 指定 MB）。自动阈值是物理内存的 20%，最低 256 MB、最高 3200 MB。`RECOMMENDED` 预设为 SHARDS 1 / PARALLEL 1 / BATCH 6000 / NEED MB 0 自动 / SPLIT 9.9H；`SERIAL LOW MEMORY` 为 SHARDS 1 / PARALLEL 1 / BATCH 1000 / NEED MB -1；`HIGH MEMORY` 为 SHARDS 3 / PARALLEL 2 / STAGGER 90 / NEED MB 0 自动。ffmpeg 固定 `-threads 2`，采集时逐帧写盘，不需要一次性把全码位装进内存；低内存机器直接用推荐或串行预设即可。
+
+低内存或后台任务受限环境（例如 2 GB 内存、单次后台任务约 6 分钟被回收）按下面的方式拆开做，不要一次跑全量：
+
+```bash
+python -m pip install -r requirements.txt
+python tools/export-codecharts.py --start 0x4E00 --end 0x4E1F --skip-fonts
+node tools/capture-unicode.mjs segment --start 0 --count 1800 --batch 1800
+```
+
+`requirements.txt` 现在包含 `brotli`，否则 `fontTools` 写 `.woff2` 会在干净环境里报 `No module named brotli`。`export-codecharts.py` 的 `--start` / `--end` 只导出指定码位，输出文件带 `-range-XXXX-XXXX` 后缀，不会覆盖全量分片；`--skip-fonts` 跳过字体子集重写，`--path-cache-limit` 可进一步减小路径缓存。导出器现在按码位数值排序生成分片，避免旧版字典序边界造成漏字。查看器加载器默认顺序加载分片，添加 `?lowmem=1`（或设置 `localStorage.unicode.lowmem=1`）后只保留当前分片，避免两片约 111 MB 字形同时占满内存。受限环境用 `segment --start N --count 1800` 一段一段渲染，最后再按 `render:concat` 的流程合并。
 
 ## 直接运行页面
 
@@ -175,6 +187,8 @@ python -m http.server 8000
 ```
 
 打开 <http://localhost:8000>。公开落地页的部署目录带有完整字形层，但只按当前码位加载所需分片；本地要显示完整 CodeCharts.pdf 字形库，需要使用者自己下载 PDF 并用仓库工具生成字形分片和三个 PDF 字体子集。它们都不随仓库分发，原因见 `THIRD_PARTY_NOTICES.md`。
+
+画布左侧中部的 `J / CHART NOTES` 是 CodeCharts 风格的注释区，分别用 `=` 显示当前码位别名、`·` 显示类别、`→` 显示分解或码位提示。PDF 字体子集按需通过 `@font-face` 加载，不在页面头部预加载，避免本地静态服务器把 WOFF2 返回成 `application/octet-stream` 时产生资源类型错误；渲染器复用同一个页面，因此视频帧里也会出现该区域。
 
 字体使用边界：PDF 字形及本地提取出的字体、字形路径数据仅用于展示、学习与个人研究，非商业使用；不得随仓库、落地页或其他公开产品分发。商业使用需另行取得字体权利人授权。
 

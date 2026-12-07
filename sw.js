@@ -1,8 +1,8 @@
-/* Unicode atlas glyph cache: cache only shards the user actually loads. */
+﻿/* Unicode atlas glyph cache: cache only shards the user actually loads. */
 (function () {
   'use strict';
 
-  var CACHE = 'unicode-show-glyphs-v3';
+  var CACHE = 'unicode-show-glyphs-v49';
   var PREFIX = 'unicode-show-glyphs-';
   var SCOPE = new URL('./', self.location.href).pathname;
 
@@ -17,8 +17,8 @@
     if (request.method !== 'GET') return false;
     var url = new URL(request.url);
     if (url.origin !== self.location.origin || url.pathname.indexOf(SCOPE) !== 0) return false;
-    return /\/(chart-glyphs-\d+|chart-glyphs|chart-glyphs-loader|chart-index|unicode-data|radical-data|atlas)\.js$/.test(url.pathname)
-      || /\/(atlas\.css|PressStart2P\.woff2|pdf-(unihaninfo|cjkradicals|sealradicals)\.woff2)$/.test(url.pathname);
+    return /\/(chart-glyphs-\d+|chart-glyphs|chart-glyphs-loader|chart-index|chart-notes|unicode-data|radical-data|atlas)\.js$/.test(url.pathname)
+      || /\/(atlas\.css|PressStart2P\.woff2|pdf-(chart-notes|unihaninfo|cjkradicals|sealradicals)\.woff2)$/.test(url.pathname);
   }
 
   async function cacheFirst(request) {

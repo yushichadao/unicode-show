@@ -19,7 +19,7 @@ PDF_UNIHANINFO_FONT = os.path.join(ROOT, 'pdf-unihaninfo.woff2')
 PDF_CJKRADICALS_FONT = os.path.join(ROOT, 'pdf-cjkradicals.woff2')
 PDF_SEAL_FONT = os.path.join(ROOT, 'pdf-sealradicals.woff2')
 CHUNK_LIMIT = 110 * 1024 * 1024
-CHUNK_VERSION = '170'
+CHUNK_VERSION = '182'
 UCD_PATH = os.path.join(ROOT, 'unicode-data.js')
 with open(UCD_PATH, encoding='utf-8') as fh:
     UCD = json.loads(fh.read().strip().replace('window.UCDATA=', '').rstrip(';'))
@@ -36,6 +36,25 @@ for row in UCD['D']:
         if cp > span[1]: span[1] = cp
 ALL_RANGES = sorted(BLOCK_RANGE.values())
 ALL_STARTS = [r[0] for r in ALL_RANGES]
+
+RANGE_START = 0
+RANGE_END = 0x10FFFF
+RANGE_ONLY = False
+PATH_CACHE_LIMIT = 50000
+
+def parse_cp_arg(value, fallback):
+    if value is None or str(value).strip() == '': return fallback
+    raw = str(value).strip()
+    upper = raw.upper()
+    if upper.startswith('U+'): raw = raw[2:]
+    if raw.lower().startswith('0x'): return int(raw, 16)
+    if re.fullmatch(r'[0-9A-Fa-f]+', raw) and any(c in upper for c in 'ABCDEF'):
+        return int(raw, 16)
+    return int(raw, 10)
+
+def in_range(cp):
+    cp = int(cp)
+    return RANGE_START <= cp <= RANGE_END
 
 INTERNAL = {
     'MyriadPro-Bold', 'MyriadPro-It', 'MyriadPro-Regular', 'MyriadPro-Light',
@@ -414,20 +433,35 @@ def infer_forward_layout(page, rows, choices_by_row, page_cps):
     return bool(re.search(r'CJK|Ideographic|Seal|Tangut', page.get_text()))
 
 def main():
+    global RANGE_START, RANGE_END, RANGE_ONLY, PATH_CACHE_LIMIT
     ap = argparse.ArgumentParser()
     ap.add_argument('--limit', type=int, default=0)
     ap.add_argument('--sample', type=str, default='')
     ap.add_argument('--radicals-only', action='store_true')
+    ap.add_argument('--start', type=str, default='', help='First code point, e.g. 0x4E00 or 19968')
+    ap.add_argument('--end', type=str, default='', help='Last code point, e.g. 0x4E1F or 19999')
+    ap.add_argument('--skip-fonts', action='store_true', help='Do not rewrite PDF font subsets')
+    ap.add_argument('--path-cache-limit', type=int, default=PATH_CACHE_LIMIT)
     a = ap.parse_args()
+    if a.start or a.end:
+        RANGE_START = parse_cp_arg(a.start, 0)
+        RANGE_END = parse_cp_arg(a.end, 0x10FFFF)
+        if RANGE_START > RANGE_END: ap.error('--start is after --end')
+        RANGE_ONLY = True
+    PATH_CACHE_LIMIT = max(100, a.path_cache_limit)
     print('source', PDF_PATH)
+    if RANGE_ONLY:
+        print('range', 'U+%04X-U+%04X' % (RANGE_START, RANGE_END), '(partial export)')
     doc = pymupdf.open(PDF_PATH)
     if a.radicals_only:
         result, paths = radical_data_of(doc)
-        write_pdf_fonts(doc)
+        if not a.skip_fonts: write_pdf_fonts(doc)
         doc.close()
         write_radical_data(result, paths)
         print('wrote', len(result), 'radical entries')
         return
+    if RANGE_ONLY:
+        print('skipping radical and font subsets in partial export')
     gmap = {}; font_cache = {}; unresolved = 0
     for pno in range(len(doc)):
         page = doc[pno]
@@ -442,6 +476,8 @@ def main():
             for _, text in choices:
                 try: page_cps.add(int(text, 16))
                 except ValueError: pass
+        if RANGE_ONLY and page_cps and not any(in_range(cp) for cp in page_cps):
+            continue
         forward_layout = infer_forward_layout(page, rows, row_choices_cache, page_cps)
         sources = source_labels_of(page)
         xrefs = {}
@@ -461,6 +497,7 @@ def main():
                     cp = uni
                 if cp is None or not valid_cp(cp):
                     unresolved += 1; continue
+                if RANGE_ONLY and not in_range(cp): continue
                 tag, code = source_tag_of(x, y, sources)
                 if tag and is_seal_cp(cp): tag = SEAL_SOURCE_TAG.get(tag, tag)
                 xlist = font_xrefs(xrefs, f)
@@ -486,10 +523,10 @@ def main():
                             }
                     except Exception:
                         font_cache[ck] = None
-                gmap.setdefault(cp, []).append((pno, f, gid, tag, code, sz, xlist))
+                gmap.setdefault(cp, []).append((pno, f, gid, tag, code, sz, xlist, x, y))
         if (pno + 1) % 250 == 0:
             print(' ', pno + 1, '/', len(doc), 'pages,', len(gmap), 'cps')
-    write_pdf_fonts(doc)
+    if not a.skip_fonts and not RANGE_ONLY: write_pdf_fonts(doc)
     doc.close()
     print('collected', len(gmap), 'code points,', len(font_cache), 'font instances,', unresolved, 'unresolved')
     result = {}; chart_index = {}; path_cache = {}; seen = set()
@@ -500,29 +537,69 @@ def main():
             mx = max(z[5] for z in entries)
             entries = [z for z in entries if z[5] >= mx - 4]
         arr = []
-        for pno, f, gid, tag, code, sz, xlist in entries:
-            if len(arr) >= 16: break
+        def glyph_path(font, gname, scale=1.0, dx=0.0):
+            from fontTools.misc.transform import Transform
+            from fontTools.pens.transformPen import TransformPen
+            try:
+                glyphset = font['gs'] if 'gs' in font else font['cff']
+                pen = SVGPathPen(font['gs'] if 'gs' in font else None)
+                glyphset[gname].draw(TransformPen(pen, Transform(scale, 0, 0, scale, dx, 0)))
+                return pen.getCommands()
+            except Exception:
+                return ''
+        recs = []
+        for pno, f, gid, tag, code, sz, xlist, gx, gy in entries:
+            if len(recs) >= 32: break
             for xref in xlist:
                 font = font_cache.get(xref)
                 if not font or gid >= len(font['order']): continue
                 gname = font['order'][gid]
                 ck = (xref, gid)
-                if ck not in path_cache:
-                    try:
-                        if 'gs' in font:
-                            pen = SVGPathPen(font['gs']); font['gs'][gname].draw(pen)
-                        else:
-                            pen = SVGPathPen(None); font['cff'][gname].draw(pen)
-                        path = pen.getCommands()
-                    except Exception: path = ''
+                if ck in path_cache:
+                    path = path_cache[ck]
+                else:
+                    path = glyph_path(font, gname)
                     path_cache[ck] = path
-                path = path_cache[ck]
+                    if len(path_cache) > PATH_CACHE_LIMIT: path_cache.clear()
                 if not path or len(path) > 200000: continue
-                dedupe = (cp, f, gid, tag, code, path)
-                if dedupe in seen: break
-                seen.add(dedupe)
-                arr.append({'p': path, 't': tag, 'c': code, 'f': f, 'u': font['upm']})
+                recs.append({'p': path, 'u': font['upm'], 'f': f, 'gid': gid, 't': tag, 'c': code,
+                             'pno': pno, 'y': round(gy, 1), 'sz': round(sz, 1), 'x': gx,
+                             'font': font, 'gname': gname})
                 break
+        groups = {}; gorder = []
+        for rec in recs:
+            gk = (rec['pno'], rec['y'], rec['sz'], rec['t'])
+            if gk not in groups:
+                groups[gk] = []
+                gorder.append(gk)
+            groups[gk].append(rec)
+        for gk in gorder:
+            group = groups[gk]
+            if len(group) == 1:
+                rec = group[0]
+                dedupe = (cp, rec['f'], rec['gid'], rec['t'], rec['c'], rec['p'])
+                if dedupe in seen: continue
+                seen.add(dedupe)
+                arr.append({'p': rec['p'], 't': rec['t'], 'c': rec['c'], 'f': rec['f'], 'u': rec['u']})
+            else:
+                # Several glyph draws share one cell (e.g. dotted circle + combining mark):
+                # compose them into a single path on a common 1000-unit em.
+                x0 = min(rec['x'] for rec in group)
+                parts = []
+                for rec in group:
+                    size = rec['sz'] or 10.0
+                    dx = (rec['x'] - x0) * 1000.0 / size
+                    scale = 1000.0 / float(rec['u'] or 1000)
+                    part = glyph_path(rec['font'], rec['gname'], scale, dx)
+                    if part: parts.append(part)
+                if not parts: continue
+                comp = ''.join(parts)
+                if len(comp) > 200000: continue
+                dedupe = (cp, group[0]['f'], tuple(rec['gid'] for rec in group), group[0]['t'], group[0]['c'], comp)
+                if dedupe in seen: continue
+                seen.add(dedupe)
+                arr.append({'p': comp, 't': group[0]['t'], 'c': group[0]['c'], 'f': group[0]['f'], 'u': 1000})
+            if len(arr) >= 16: break
         if arr:
             result[str(cp)] = arr
             tags = []
@@ -532,57 +609,117 @@ def main():
             chart_index[str(cp)] = tags
         if a.limit and len(result) >= a.limit: break
     chunks = []; buf = []; buf_size = 0; chunk_cps = []
+    suffix = '-range-%X-%X' % (RANGE_START, RANGE_END) if RANGE_ONLY else ''
+    chunk_stem = 'chart-glyphs' + suffix
+    out_js = os.path.join(ROOT, 'chart-glyphs' + suffix + '.js')
+    index_js = os.path.join(ROOT, 'chart-index' + suffix + '.js')
+    loader_js = os.path.join(ROOT, 'chart-glyphs-loader' + suffix + '.js')
     def flush_chunk():
         nonlocal buf, buf_size, chunk_cps
         if not buf: return
         body = 'window.CHART_GLYPHS=window.CHART_GLYPHS||{};Object.assign(window.CHART_GLYPHS,{' + ','.join(buf) + '});'
-        name = 'chart-glyphs-%d.js' % len(chunks)
+        name = '%s-%d.js' % (chunk_stem, len(chunks))
         path = os.path.join(ROOT, name)
         with open(path, 'w', encoding='utf-8') as fo: fo.write(body)
-        chunks.append((name, os.path.getsize(path), chunk_cps[0], chunk_cps[-1]))
+        chunks.append((name, os.path.getsize(path), int(chunk_cps[0]), int(chunk_cps[-1])))
         buf = []; buf_size = 0; chunk_cps = []
-    for cp, arr in sorted(result.items()):
+    for cp, arr in sorted(result.items(), key=lambda kv: int(kv[0])):
         piece = json.dumps(str(cp), ensure_ascii=False, separators=(',', ':')) + ':' + json.dumps(arr, ensure_ascii=False, separators=(',', ':'))
         size = len(piece.encode('utf-8'))
         if buf and buf_size + size > CHUNK_LIMIT: flush_chunk()
         buf.append(piece); buf_size += size; chunk_cps.append(str(cp))
     flush_chunk()
-    with open(OUT, 'w', encoding='utf-8') as fo:
+    with open(out_js, 'w', encoding='utf-8') as fo:
         fo.write('window.CHART_GLYPHS=window.CHART_GLYPHS||{};')
-    with open(INDEX, 'w', encoding='utf-8') as fo:
+    with open(index_js, 'w', encoding='utf-8') as fo:
         fo.write('window.CHART_INDEX=' + json.dumps(chart_index, ensure_ascii=False, separators=(',', ':')) + ';')
     files = [[first, last, name + '?v=' + CHUNK_VERSION] for name, _, first, last in chunks]
     loader = '''(function () {
   'use strict';
+  // Numeric shard bounds: chunks are sorted by code point, not by string text.
   window.CHART_SHARDS = __SHARDS__;
   var pending = Object.create(null);
   var ready = Object.create(null);
-  function findShard(cp) {
-    var key = String(cp);
+  var lowMemory = false;
+  try {
+    lowMemory = new URLSearchParams(location.search).get('lowmem') === '1' ||
+      localStorage.getItem('unicode.lowmem') === '1';
+  } catch (_) { /* storage may be unavailable for file:// */ }
+  window.unicodeLowMemory = lowMemory;
+
+  function inRange(cp, shard) {
+    var value = Number(cp);
+    return Number.isFinite(value) && value >= shard[0] && value <= shard[1];
+  }
+  function rangeOf(file) {
     for (var i = 0; i < window.CHART_SHARDS.length; i++) {
-      var shard = window.CHART_SHARDS[i];
-      if (key >= shard[0] && key <= shard[1]) return shard[2];
+      if (window.CHART_SHARDS[i][2] === file) return window.CHART_SHARDS[i];
     }
     return null;
   }
-  window.loadChartShard = function (cp) {
-    var file = findShard(cp);
+  function findShard(cp) {
+    for (var i = 0; i < window.CHART_SHARDS.length; i++) {
+      if (inRange(cp, window.CHART_SHARDS[i])) return window.CHART_SHARDS[i][2];
+    }
+    return null;
+  }
+  function evictOtherShards(activeFile) {
+    if (!lowMemory || !window.CHART_GLYPHS) return;
+    var active = rangeOf(activeFile);
+    if (!active) return;
+    for (var i = 0; i < window.CHART_SHARDS.length; i++) {
+      if (window.CHART_SHARDS[i][2] !== activeFile) delete ready[window.CHART_SHARDS[i][2]];
+    }
+    for (var key in window.CHART_GLYPHS) {
+      if (!inRange(key, active)) delete window.CHART_GLYPHS[key];
+    }
+  }
+  function loadShardFile(file) {
     if (!file) return Promise.resolve(false);
     if (ready[file]) return Promise.resolve(true);
     if (pending[file]) return pending[file];
     pending[file] = new Promise(function (resolve) {
       var script = document.createElement('script');
       script.src = file;
-      script.onload = function () { ready[file] = true; delete pending[file]; resolve(true); };
+      script.onload = function () {
+        ready[file] = true;
+        evictOtherShards(file);
+        delete pending[file];
+        resolve(true);
+      };
       script.onerror = function () { delete pending[file]; resolve(false); };
       document.head.appendChild(script);
     });
     return pending[file];
+  }
+  window.chartShardFile = findShard;
+  window.chartShardReady = function (cp) {
+    var file = findShard(cp);
+    return !file || !!ready[file];
+  };
+  window.loadChartShard = function (cp) { return loadShardFile(findShard(cp)); };
+  window.prefetchChartShards = function (cps) {
+    if (lowMemory) return Promise.resolve(false);
+    var files = [];
+    var seen = Object.create(null);
+    for (var i = 0; i < cps.length; i++) {
+      var file = findShard(cps[i]);
+      if (file && !seen[file]) { seen[file] = true; files.push(file); }
+    }
+    var index = 0;
+    function step() {
+      if (index >= files.length) return Promise.resolve(files.length > 0);
+      return loadShardFile(files[index++]).then(step);
+    }
+    return step();
   };
 })();
 '''.replace('__SHARDS__', json.dumps(files, ensure_ascii=False, separators=(',', ':')))
-    with open(LOADER, 'w', encoding='utf-8') as fo: fo.write(loader)
+    with open(loader_js, 'w', encoding='utf-8') as fo: fo.write(loader)
     print('wrote', len(result), 'glyph entries in', len(chunks), 'chunks,', sum(s for _, s, _, _ in chunks)//1024, 'KB')
+    print('base', out_js)
+    print('index', index_js)
+    print('loader', loader_js)
     for name, size, first, last in chunks: print(' ', name, size//1024, 'KB', first, '-', last)
     for cp in [0x0000, 0x0041, 0x0300, 0x11700, 0x2471, 0x4E00, 0x3FB19, 0x10FFFF]:
         e = result.get(str(cp))

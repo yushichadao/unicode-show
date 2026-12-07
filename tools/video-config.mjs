@@ -29,7 +29,7 @@ export const DEFAULT_CONFIG = {
     subtitle: 'EVERY UNICODE CODE POINT, ONE FRAME AT A TIME',
     tool: FIXED_TOOL,
     version: 'UNICODE 18.0',
-    runtime: '30:57:16.2',
+    runtime: 'AUTO',
     author: 'Yushichadao',
     repo: 'GITHUB.COM/Yushichadao/UNICODE-SHOW',
     introAlias: 'FULL CHARACTER ATLAS',
@@ -134,6 +134,11 @@ export function loadConfig(file) {
   if (!file || file === 'true') {
     const config = merge(DEFAULT_CONFIG, {});
     config.video.tool = FIXED_TOOL;
+    try {
+      config.video.runtime = autoRuntime(config);
+    } catch {
+      config.video.runtime = 'AUTO';
+    }
     return config;
   }
   const target = resolvePath(String(file));
@@ -149,6 +154,11 @@ export function loadConfig(file) {
   }
   const config = merge(DEFAULT_CONFIG, parsed);
   config.video.tool = FIXED_TOOL;
+  try {
+    config.video.runtime = autoRuntime(config);
+  } catch {
+    config.video.runtime = 'AUTO';
+  }
   return config;
 }
 
@@ -334,9 +344,19 @@ export function parseSlides(value) {
 }
 
 export function runtimeLabel(frames, fps) {
-  const seconds = Math.max(0, Math.round(frames / Math.max(1, fps)));
-  const h = Math.floor(seconds / 3600);
-  const m = Math.floor((seconds % 3600) / 60);
-  const s = seconds % 60;
-  return [h, m, s].map((n, i) => (i === 0 ? String(n) : String(n).padStart(2, '0'))).join(':');
+  const rate = Math.max(1, Number(fps) || 1);
+  const tenths = Math.max(0, Math.round((Math.max(0, Number(frames) || 0) / rate) * 10));
+  const h = Math.floor(tenths / 36000);
+  const m = Math.floor((tenths % 36000) / 600);
+  const s = Math.floor((tenths % 600) / 10);
+  const d = tenths % 10;
+  return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${d}`;
+}
+
+export function autoRuntime(config, ranges = resolveRanges(config)) {
+  const io = config.introOutro || {};
+  const intro = Math.max(0, Number(io.introFrames) || 0);
+  const outro = Math.max(0, Number(io.outroFrames) || 0);
+  const frames = rangeCount(ranges) + intro + outro;
+  return runtimeLabel(frames, config.collector?.fps);
 }

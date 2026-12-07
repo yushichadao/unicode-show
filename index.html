@@ -1,11 +1,12 @@
-<!doctype html>
+﻿<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<link rel="icon" href="data:,">
 <title>UNICODE 18.0 / FULL CHARACTER ATLAS</title>
-<link rel="stylesheet" href="atlas.css?v=170">
+<link rel="stylesheet" href="atlas.css?v=221">
 </head>
 <body>
 <div class="loading" id="loading">
@@ -18,11 +19,12 @@
 </div>
 <div class="viewport">
   <div class="canvas" id="canvas">
-    <div class="progress" id="progress"><div class="fill" id="progFill"></div><span class="pl" id="progLeft">000000 / 000000</span><span class="pr" id="progRight">0.00%</span></div>
+    <div class="progress" id="progress"><div class="fill" id="progFill"></div><span class="pl" id="progLeft">000000 / 000000</span><span class="pr" id="progRight">0.0000%</span></div>
     <div class="stamp" id="stamp">CANVAS 1920X1080 / 1 FPS / SCALED</div>
     <div class="meta" id="meta"></div>
     <div class="pct" id="pct"></div>
     <div class="plane" id="plane"></div>
+    <div class="jmap" id="jmap"></div>
     <div class="glyph" id="glyph"></div>
     <div class="block" id="block"></div>
     <div class="encoding" id="encoding"></div>
@@ -117,16 +119,17 @@
 <script>
 (function () {
   if (!('serviceWorker' in navigator)) return;
-  navigator.serviceWorker.register('sw.js?v=170').then(function () {
+  navigator.serviceWorker.register('sw.js?v=221').then(function () {
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {});
   }).catch(function () {});
 })();
 </script>
-<script src="chart-glyphs.js?v=170"></script>
-<script src="chart-glyphs-loader.js?v=170"></script>
-<script src="unicode-data.js?v=170"></script>
-<script src="radical-data.js?v=170"></script>
-<script src="chart-index.js?v=170"></script>
-<script src="atlas.js?v=170"></script>
+<script src="chart-glyphs.js?v=221"></script>
+<script src="chart-glyphs-loader.js?v=221"></script>
+<script src="unicode-data.js?v=171"></script>
+<script src="radical-data.js?v=171"></script>
+<script src="chart-index.js?v=221"></script>
+<script src="chart-notes.js?v=221"></script>
+<script src="atlas.js?v=221"></script>
 </body>
 </html>
