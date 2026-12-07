@@ -127,6 +127,7 @@ check(atlasJs.includes('CHART NOTES:') && !atlasJs.includes('CHART NOTES：') &&
 check(/function percent\(value\)\s*\{\s*return value\.toFixed\(4\) \+ '%';/.test(atlasJs),
   'atlas.js: progress percent must keep four decimals');
 check(!/PDFChartNotes|pdf-chart-notes\.woff2/.test(atlasCss), 'atlas.css: note glyph font must not be referenced');
+check(!/PDFChartNotes|pdf-chart-notes\.woff2/.test(atlasJs), 'atlas.js: note glyph font must not be loaded');
 check(/--font/.test(fs.readFileSync(path.join(ROOT, 'tools', 'build-chart-notes.py'), 'utf8')),
   'build-chart-notes.py: note font generation missing');
 

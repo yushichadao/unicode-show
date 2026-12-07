@@ -628,15 +628,65 @@
   const NOTE_PIXEL_UNICODE = new Set([0x00A0, 0x2022, 0x2192]);
   const NOTE_BASE_GLYPH = 983074;
 
+  const NOTE_CODE_RE = /[0-9A-F]{4,6}/g;
+
   function noteGlyphSpan(pua, ratio, dy, combining) {
     const style = 'font-size:' + (ratio || 1).toFixed(4) + 'em' +
       (dy ? ';vertical-align:' + dy.toFixed(4) + 'em' : '');
     return '<span class="pdfchar' + (combining ? ' combining' : '') + '" style="' + style + '">' + String.fromCodePoint(pua) + '</span>';
   }
 
+  function noteCodePoints(segments) {
+    const list = typeof segments === 'string' ? [['t', segments]] : (segments || []);
+    const out = [];
+    for (const seg of list) {
+      if (!seg || seg[0] !== 't') continue;
+      const text = String(seg[1] || '').replace(/\u00a0/g, ' ');
+      NOTE_CODE_RE.lastIndex = 0;
+      let match;
+      while ((match = NOTE_CODE_RE.exec(text))) out.push(parseInt(match[0], 16));
+    }
+    return out;
+  }
+
+  function noteEntryCodePoints(entry) {
+    if (!entry) return [];
+    const cps = [];
+    if (entry[0] === 'r' && /^[0-9A-F]{4,6}$/.test(entry[1])) cps.push(parseInt(entry[1], 16));
+    cps.push(...noteCodePoints(entry[0] === 'r' ? entry[2] : entry[1]));
+    return cps;
+  }
+
+  let notePuaCpMap = null;
+  function notePuaCp() {
+    if (notePuaCpMap) return notePuaCpMap;
+    notePuaCpMap = new Map();
+    Object.keys(chartNotes).forEach((key) => {
+      (chartNotes[key] || []).forEach((entry) => {
+        const cps = noteEntryCodePoints(entry);
+        const segs = entry[0] === 'r' ? entry[2] : entry[1];
+        let index = 0;
+        (segs || []).forEach((seg) => {
+          if (!seg || seg[0] !== 'g') return;
+          const cp = cps[index++];
+          if (Number.isFinite(cp) && !notePuaCpMap.has(seg[1])) notePuaCpMap.set(seg[1], cp);
+        });
+      });
+    });
+    return notePuaCpMap;
+  }
+
+  function noteGlyphFromSegment(seg, cp, combining) {
+    const resolved = Number.isFinite(cp) ? cp : notePuaCp().get(seg[1]);
+    const glyph = Number.isFinite(resolved) ? chartGlyph(resolved, '') : null;
+    if (glyph) return noteChartGlyph(glyph);
+    return noteGlyphSpan(seg[1], seg[2], seg[3] || combining);
+  }
+
   function noteSegmentsMarkup(segments) {
     if (typeof segments === 'string') return noteTextMarkup(segments);
     const list = segments || [];
+    const pending = noteCodePoints(list);
     let out = '';
     let afterGlyph = false;
     for (let i = 0; i < list.length; i++) {
@@ -652,14 +702,14 @@
                  list[i + 1][0] === 'g' && list[i + 1][3]) {
         // Combining marks are drawn over the dotted-circle placeholder in
         // Code Charts; inline text would place them beside it.
-        out += noteGlyphSpan(seg[1], seg[2], seg[3]);
+        out += noteGlyphFromSegment(seg, 0x25CC);
         while (i + 1 < list.length && list[i + 1][0] === 'g' && list[i + 1][3]) {
           i++;
-          out += noteGlyphSpan(list[i][1], list[i][2], list[i][3], true);
+          out += noteGlyphFromSegment(list[i], pending.shift(), true);
         }
         afterGlyph = true;
       } else {
-        out += noteGlyphSpan(seg[1], seg[2], seg[3]);
+        out += noteGlyphFromSegment(seg, pending.shift());
         afterGlyph = true;
       }
     }
@@ -731,11 +781,14 @@
       el('jmap').innerHTML = '<div class="jhead">CHART NOTES:</div>' + rows;
       fitNoteChartGlyphs();
     };
-    const refCps = entries
-      .filter((entry) => entry[0] === 'r' && /^[0-9A-F]{4,6}$/.test(entry[1]))
-      .map((entry) => parseInt(entry[1], 16));
-    if (refCps.length && typeof window.prefetchChartShards === 'function') {
-      window.prefetchChartShards(refCps).then(paint);
+    const noteCps = [];
+    entries.forEach((entry) => {
+      noteEntryCodePoints(entry).forEach((cp) => {
+        if (noteCps.indexOf(cp) === -1) noteCps.push(cp);
+      });
+    });
+    if (noteCps.length && typeof window.prefetchChartShards === 'function') {
+      window.prefetchChartShards(noteCps).then(paint);
       return;
     }
     paint();
