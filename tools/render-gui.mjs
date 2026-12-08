@@ -1,0 +1,481 @@
+#!/usr/bin/env node
+// Cross-platform render control GUI. Node-only, no framework and no extra deps.
+// Serves the repository and exposes a small API for one-at-a-time render tasks.
+import http from 'node:http';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import {
+  ROOT,
+  loadConfig,
+  loadConfigFromArg,
+  resolveRanges,
+  validateConfig,
+  resolveOutput
+} from './video-config.mjs';
+import {
+  taskId,
+  taskLockPath,
+  readState,
+  writeState,
+  initState,
+  updateState,
+  cleanupTemp,
+  preflight,
+  autoTune,
+  buildRenderPlan,
+  tailFile,
+  isAlive,
+  killProcessTree
+} from './render-runtime.mjs';
+
+const argv = process.argv.slice(2);
+function option(name, fallback) {
+  const i = argv.indexOf(name);
+  if (i < 0 || !argv[i + 1] || argv[i + 1].startsWith('--')) return fallback;
+  return argv[i + 1];
+}
+const PORT = Number(option('--port', process.env.UNICODE_GUI_PORT || 8787)) || 8787;
+const BIND = option('--bind', process.env.UNICODE_GUI_BIND || '127.0.0.1');
+
+if (argv.includes('--preflight')) {
+  console.log(JSON.stringify(preflight(), null, 2));
+  process.exit(0);
+}
+
+let current = null;
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.md': 'text/markdown; charset=utf-8',
+  '.txt': 'text/plain; charset=utf-8',
+  '.woff2': 'font/woff2',
+  '.ttf': 'font/ttf',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.svg': 'image/svg+xml',
+  '.mp4': 'video/mp4',
+  '.mp3': 'audio/mpeg'
+};
+
+const V = (name, type = 'value') => ({ name, type });
+const F = (name) => ({ name, type: 'flag' });
+const CLI_COMMANDS = {
+  'render-video': {
+    script: 'tools/render-video.mjs',
+    label: 'FULL PIPELINE',
+    options: [V('config'), V('out-root'), V('out'), V('output'), V('fps', 'number'), V('batch', 'number'),
+      F('dry-run'), F('skip-collector'), F('skip-intro'), F('skip-mux'), F('skip-split'), F('no-resume'), F('resume')]
+  },
+  'capture-unicode': {
+    script: 'tools/capture-unicode.mjs',
+    label: 'FRAME CAPTURE',
+    subcommands: ['sample', 'segment', 'all', 'concat', 'probe', 'watch'],
+    options: [V('config'), V('out-root'), V('out'), V('output'), V('fps', 'number'), V('crf', 'number'),
+      V('preset'), V('batch', 'number'), V('max', 'number'), V('shards', 'number'), V('shard', 'number'),
+      V('start', 'number'), V('count', 'number'), V('interval', 'number'), F('no-concat'), F('capture-only'),
+      F('keep-frames'), F('no-resume')]
+  },
+  'supervise-render': {
+    script: 'tools/supervise-render.mjs',
+    label: 'SHARD SUPERVISOR',
+    options: [V('config'), V('out-root'), V('out'), V('output'), V('fps', 'number'), V('batch', 'number'),
+      V('shards', 'number'), V('parallel', 'number'), V('stagger', 'number'), V('need-mb'), V('target', 'number')]
+  },
+  'capture-intro-outro': {
+    script: 'tools/capture-intro-outro.mjs',
+    label: 'INTRO / OUTRO',
+    options: [V('config'), V('out-root'), V('intro'), V('outro'), F('nopua'), F('dry-run')]
+  },
+  'mux-video': {
+    script: 'tools/mux-video.mjs',
+    label: 'AUDIO + VIDEO MUX',
+    options: [V('config'), V('out-root'), V('intro'), V('outro'), V('video'), V('bgm'), V('output'), V('list'),
+      F('no-audio'), F('aac'), F('nopua')]
+  },
+  'split-video': {
+    script: 'tools/split-video.mjs',
+    label: 'FINAL SPLIT',
+    options: [V('config'), V('out-root'), V('input'), V('output'), V('max-hours', 'number'),
+      V('segment-seconds', 'number'), F('dry-run')]
+  },
+  'encode-frames': {
+    script: 'tools/encode-frames.mjs',
+    label: 'FRAME RECOVERY ENCODER',
+    positional: { name: 'out', default: 'build' },
+    options: []
+  }
+};
+
+function formatCliCommand(args) {
+  return args.map((part) => /\s/.test(part) ? JSON.stringify(part) : part).join(' ');
+}
+
+function buildCliCommand(body) {
+  const entry = CLI_COMMANDS[body.command];
+  if (!entry) throw Object.assign(new Error('unknown CLI command: ' + body.command), { status: 400 });
+  const args = [process.execPath, path.join(ROOT, entry.script)];
+  if (entry.subcommands) {
+    if (!entry.subcommands.includes(body.subcommand)) throw Object.assign(new Error('unknown subcommand: ' + body.subcommand), { status: 400 });
+    args.push(body.subcommand);
+  }
+  if (entry.positional) {
+    const value = body.positional?.[entry.positional.name] ?? body.args?.[entry.positional.name];
+    args.push(String(value || entry.positional.default));
+  }
+  const values = body.args || {};
+  for (const opt of entry.options) {
+    const value = values[opt.name];
+    if (value === undefined || value === null || value === '') continue;
+    if (opt.type === 'flag') {
+      if (value === true || value === 'true' || value === 1 || value === '1') args.push('--' + opt.name);
+    } else {
+      args.push('--' + opt.name, String(value));
+    }
+  }
+  return args;
+}
+
+function cliTaskId(outRoot, args) {
+  return crypto.createHash('sha256').update(outRoot + '\0' + args.join('\0')).digest('hex').slice(0, 16);
+}
+
+function sendJson(res, status, body) {
+  const text = JSON.stringify(body, null, 2) + '\n';
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Content-Length': Buffer.byteLength(text),
+    'Cache-Control': 'no-store'
+  });
+  res.end(text);
+}
+
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let size = 0;
+    req.on('data', (chunk) => {
+      size += chunk.length;
+      if (size > 16 * 1024 * 1024) { reject(new Error('request too large')); req.destroy(); return; }
+      chunks.push(chunk);
+    });
+    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+    req.on('error', reject);
+  });
+}
+
+async function jsonBody(req) {
+  const text = await readBody(req);
+  if (!text.trim()) return {};
+  try {
+    const parsed = JSON.parse(text);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+  } catch (error) {
+    throw new Error('invalid JSON body: ' + error.message);
+  }
+}
+
+function resolveOutRoot(value) {
+  const text = String(value || '').trim();
+  if (!text) return ROOT;
+  const target = text.startsWith('~')
+    ? path.join(process.env.USERPROFILE || process.env.HOME || ROOT, text.slice(1).replace(/^[\\/]/, ''))
+    : text;
+  return path.isAbsolute(target) ? path.normalize(target) : path.resolve(ROOT, target);
+}
+
+function configPathFor(outRoot) {
+  return path.join(outRoot, 'video-config.json');
+}
+
+function stateResponse(outRoot) {
+  const state = readState(outRoot) || { status: 'idle', taskId: '', outRoot };
+  const lock = JSON.parse((() => { try { return fs.readFileSync(taskLockPath(outRoot), 'utf8'); } catch { return '{}'; } })());
+  const alive = !!current && current.outRoot === outRoot && isAlive(current.pid);
+  return {
+    state,
+    running: alive,
+    currentPid: alive ? current.pid : null,
+    lockPid: lock?.pid || null,
+    log: tailFile(state.logPath || path.join(outRoot, 'render.log'), 120)
+  };
+}
+
+function stopCurrent(reason = 'interrupted') {
+  if (!current) return false;
+  const { pid, outRoot } = current;
+  killProcessTree(pid, 'SIGTERM');
+  const state = readState(outRoot);
+  if (state && state.status === 'running') {
+    updateState(outRoot, {
+      status: reason,
+      stage: reason,
+      message: 'render ' + reason + ' by user',
+      pid: null
+    });
+  }
+  current = null;
+  return true;
+}
+
+function assertSingleTask(outRoot, id, gcOnSwitch = true) {
+  if (current && isAlive(current.pid)) {
+    if (current.taskId === id && current.outRoot === outRoot) {
+      throw Object.assign(new Error('TASK_ALREADY_RUNNING: same task is still active'), { status: 409 });
+    }
+    const previous = current;
+    stopCurrent('interrupted');
+    if (previous.config?.runtime?.gcOnSwitch !== false) cleanupTemp(previous.outRoot, { segments: true, frames: true, logs: false });
+  }
+  const lock = JSON.parse((() => { try { return fs.readFileSync(taskLockPath(outRoot), 'utf8'); } catch { return '{}'; } })());
+  if (lock?.pid && isAlive(lock.pid)) {
+    throw Object.assign(new Error('TASK_ALREADY_RUNNING: pid ' + lock.pid + ' is still active in ' + outRoot), { status: 409 });
+  }
+  const oldState = readState(outRoot);
+  if (oldState && oldState.taskId !== id && gcOnSwitch !== false) {
+    cleanupTemp(outRoot, { segments: true, frames: true, logs: false });
+  }
+}
+
+function launchProcess({ outRoot, args, id, taskName, config, configFile = '', stage = 'starting', logName = 'render.log', message = 'task started' }) {
+  const logPath = path.join(outRoot, logName);
+  const fd = fs.openSync(logPath, 'a');
+  initState(outRoot, config, ['--out-root', outRoot], {
+    taskId: id,
+    taskName,
+    config: configFile,
+    stage,
+    logPath,
+    pid: null,
+    plan: config.plan || null
+  });
+  const child = spawn(args[0], args.slice(1), {
+    cwd: ROOT,
+    stdio: ['ignore', fd, fd],
+    windowsHide: true,
+    detached: process.platform !== 'win32'
+  });
+  current = {
+    pid: child.pid,
+    child,
+    taskId: id,
+    outRoot,
+    config,
+    configFile,
+    startedAt: new Date().toISOString()
+  };
+  updateState(outRoot, { pid: child.pid, status: 'running', stage, message });
+  child.on('close', (code) => {
+    if (current?.child === child) current = null;
+    try { fs.closeSync(fd); } catch { /* already closed */ }
+    const latest = readState(outRoot);
+    if (latest && latest.status === 'running') {
+      updateState(outRoot, {
+        status: code === 0 ? 'done' : 'error',
+        stage: code === 0 ? 'done' : 'error',
+        pid: null,
+        message: code === 0 ? 'command finished' : 'command exited with ' + code
+      });
+    }
+  });
+  child.on('error', (error) => {
+    updateState(outRoot, { status: 'error', stage: 'error', message: String(error.message || error) });
+  });
+  return { taskId: id, pid: child.pid, outRoot, configFile, logPath };
+}
+
+async function startTask(body) {
+  const outRoot = resolveOutRoot(body.outRoot || body.config?.paths?.outputRoot || ROOT);
+  fs.mkdirSync(outRoot, { recursive: true });
+  const configFile = configPathFor(outRoot);
+  const raw = body.config || {};
+  raw.paths = { ...(raw.paths || {}), outputRoot: outRoot };
+  raw.runtime = {
+    taskName: body.taskName || raw.runtime?.taskName || 'unicode-atlas',
+    resume: body.resume !== false && raw.runtime?.resume !== false,
+    gcOnSwitch: body.gcOnSwitch !== false && raw.runtime?.gcOnSwitch !== false
+  };
+  fs.writeFileSync(configFile, JSON.stringify(raw, null, 2) + '\n');
+  const config = loadConfig(configFile);
+  const ranges = resolveRanges(config);
+  validateConfig(config, ranges);
+  const id = taskId(config, ['--out-root', outRoot]);
+  assertSingleTask(outRoot, id, raw.runtime.gcOnSwitch);
+  return launchProcess({
+    outRoot,
+    args: [process.execPath, path.join(ROOT, 'tools', 'render-video.mjs'), '--config', configFile, '--out-root', outRoot],
+    id,
+    taskName: raw.runtime.taskName,
+    config: { ...config, plan: buildRenderPlan(config, preflight()) },
+    configFile,
+    stage: 'starting',
+    logName: 'render.log',
+    message: 'render task started'
+  });
+}
+
+function startCli(body) {
+  const outRoot = resolveOutRoot(body.outRoot || body.args?.['out-root'] || ROOT);
+  fs.mkdirSync(outRoot, { recursive: true });
+  const args = buildCliCommand(body);
+  const id = cliTaskId(outRoot, args);
+  const gcOnSwitch = body.gcOnSwitch !== false;
+  assertSingleTask(outRoot, id, gcOnSwitch);
+  const config = {
+    paths: { outputRoot: outRoot },
+    runtime: { taskName: body.taskName || 'cli-' + body.command, gcOnSwitch }
+  };
+  return launchProcess({
+    outRoot,
+    args,
+    id,
+    taskName: config.runtime.taskName,
+    config,
+    configFile: '',
+    stage: 'cli:' + body.command,
+    logName: 'cli-' + body.command + '.log',
+    message: 'CLI ' + formatCliCommand(args)
+  });
+}
+
+function serveStatic(req, res, pathname) {
+  let rel = decodeURIComponent(pathname);
+  if (rel === '/' || rel === '') rel = '/index.html';
+  const target = path.resolve(ROOT, '.' + rel);
+  if (target !== ROOT && !target.startsWith(ROOT + path.sep)) {
+    res.writeHead(403); res.end('forbidden'); return;
+  }
+  let file = target;
+  try {
+    if (fs.statSync(file).isDirectory()) file = path.join(file, 'index.html');
+  } catch {
+    res.writeHead(404); res.end('not found'); return;
+  }
+  const ext = path.extname(file).toLowerCase();
+  fs.readFile(file, (error, data) => {
+    if (error) { res.writeHead(404); res.end('not found'); return; }
+    res.writeHead(200, {
+      'Content-Type': MIME[ext] || 'application/octet-stream',
+      'Content-Length': data.length,
+      'Cache-Control': 'no-store'
+    });
+    res.end(data);
+  });
+}
+
+const server = http.createServer(async (req, res) => {
+  try {
+    const url = new URL(req.url, 'http://localhost');
+    const pathname = url.pathname;
+
+    if (req.method === 'GET' && pathname === '/api/preflight') {
+      sendJson(res, 200, preflight());
+      return;
+    }
+    if (req.method === 'GET' && pathname === '/api/render/state') {
+      const outRoot = resolveOutRoot(url.searchParams.get('outRoot'));
+      sendJson(res, 200, stateResponse(outRoot));
+      return;
+    }
+    if (req.method === 'GET' && pathname === '/api/cli/options') {
+      sendJson(res, 200, CLI_COMMANDS);
+      return;
+    }
+    if (req.method === 'POST' && pathname === '/api/cli/preview') {
+      const body = await jsonBody(req);
+      const args = buildCliCommand(body);
+      sendJson(res, 200, { args, command: formatCliCommand(args), taskId: cliTaskId(resolveOutRoot(body.outRoot), args) });
+      return;
+    }
+    if (req.method === 'POST' && pathname === '/api/cli/run') {
+      const body = await jsonBody(req);
+      sendJson(res, 200, startCli(body));
+      return;
+    }
+    if (req.method === 'POST' && pathname === '/api/render/plan') {
+      const body = await jsonBody(req);
+      const outRoot = resolveOutRoot(body.outRoot || body.config?.paths?.outputRoot || ROOT);
+      const config = body.config && Object.keys(body.config).length ? body.config : loadConfig(configPathFor(outRoot));
+      const patch = autoTune(preflight());
+      sendJson(res, 200, { plan: buildRenderPlan(config, preflight()), recommended: patch });
+      return;
+    }
+    if (req.method === 'POST' && pathname === '/api/render/start') {
+      sendJson(res, 200, await startTask(await jsonBody(req)));
+      return;
+    }
+    if (req.method === 'POST' && pathname === '/api/render/stop') {
+      const body = await jsonBody(req);
+      const stopped = stopCurrent('interrupted');
+      if (body.outRoot) {
+        const outRoot = resolveOutRoot(body.outRoot);
+        updateState(outRoot, { status: 'interrupted', stage: 'interrupted', message: 'render interrupted by user', pid: null });
+      }
+      sendJson(res, 200, { stopped });
+      return;
+    }
+    if (req.method === 'POST' && pathname === '/api/render/discard') {
+      const body = await jsonBody(req);
+      const outRoot = resolveOutRoot(body.outRoot || current?.outRoot || ROOT);
+      if (current?.outRoot === outRoot) stopCurrent('interrupted');
+      cleanupTemp(outRoot, { segments: true, frames: true, logs: false });
+      writeState(outRoot, {
+        ...(readState(outRoot) || {}),
+        status: 'discarded',
+        stage: 'discarded',
+        message: 'task discarded, temporary data removed',
+        doneSegments: 0,
+        framesDone: 0,
+        currentSegment: '',
+        pid: null
+      });
+      sendJson(res, 200, { discarded: true, outRoot });
+      return;
+    }
+    if (req.method === 'POST' && pathname === '/api/render/clean') {
+      const body = await jsonBody(req);
+      const outRoot = resolveOutRoot(body.outRoot || ROOT);
+      if (current?.outRoot === outRoot) stopCurrent('interrupted');
+      const result = cleanupTemp(outRoot, { segments: true, frames: true, logs: true });
+      sendJson(res, 200, result);
+      return;
+    }
+    if (req.method === 'GET' && pathname === '/api/render/gui-config') {
+      const outRoot = resolveOutRoot(url.searchParams.get('outRoot'));
+      const candidates = [configPathFor(outRoot), path.join(ROOT, 'video-config.json')];
+      const found = candidates.find((file) => fs.existsSync(file));
+      if (!found) { sendJson(res, 404, { error: 'no saved config' }); return; }
+      sendJson(res, 200, { config: loadConfig(found), file: found });
+      return;
+    }
+    if (pathname.startsWith('/api/')) {
+      sendJson(res, 404, { error: 'unknown api' });
+      return;
+    }
+    if (req.method === 'GET' || req.method === 'HEAD') serveStatic(req, res, pathname);
+    else { res.writeHead(405); res.end('method not allowed'); }
+  } catch (error) {
+    const status = Number(error?.status) || 400;
+    sendJson(res, status, { error: String(error.message || error) });
+  }
+});
+
+server.listen(PORT, BIND, () => {
+  console.log('UNICODE RENDER GUI');
+  console.log('open http://' + BIND + ':' + PORT + '/video-config.html');
+  console.log('out root default:', ROOT);
+});
+
+function shutdown() {
+  stopCurrent('interrupted');
+  server.close(() => process.exit(0));
+}
+process.on('SIGINT', shutdown);
+process.on('SIGTERM', shutdown);

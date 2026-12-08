@@ -2,6 +2,7 @@
 // Shared video configuration loader, range parser and validator.
 // The GUI at video-config.html writes the same schema.
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -23,7 +24,24 @@ const PUA_RANGES = [
 export const FIXED_TOOL = 'Yushichadao VIDEO CONFIG';
 
 export const DEFAULT_CONFIG = {
-  schemaVersion: 1,
+  schemaVersion: 2,
+  paths: {
+    outputRoot: ''
+  },
+  environment: {
+    ffmpeg: '',
+    ffprobe: '',
+    chromiumPath: '',
+    jpeg: false,
+    cdpPipeline: false,
+    cdpBatch: 16,
+    threads: 2
+  },
+  runtime: {
+    taskName: 'unicode-atlas',
+    resume: true,
+    gcOnSwitch: true
+  },
   video: {
     title: 'FULL CHARACTER ATLAS',
     subtitle: 'EVERY UNICODE CODE POINT, ONE FRAME AT A TIME',
@@ -108,6 +126,50 @@ function merge(base, extra) {
 
 export function resolvePath(name) {
   return path.isAbsolute(name) ? name : path.resolve(ROOT, name);
+}
+
+export function normalizeUserPath(value) {
+  let text = String(value ?? '').trim();
+  if (!text) return '';
+  if (text === '~') text = os.homedir();
+  else if (text.startsWith('~/') || text.startsWith('~\\')) text = path.join(os.homedir(), text.slice(2));
+  text = text.replace(/\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g, (_, key) => process.env[key] || '');
+  text = text.replace(/\$([A-Za-z_][A-Za-z0-9_]*)/g, (_, key) => process.env[key] || '');
+  text = text.replace(/%([^%]+)%/g, (_, key) => process.env[key] || '');
+  return path.normalize(text);
+}
+
+export function outputRootOf(config, argv = []) {
+  const raw = arg(argv, 'out-root', config?.paths?.outputRoot ?? '');
+  if (!raw || raw === 'true') return ROOT;
+  const target = normalizeUserPath(raw);
+  return path.isAbsolute(target) ? target : path.resolve(ROOT, target);
+}
+
+export function resolveOutput(config, argv, value) {
+  const name = normalizeUserPath(value);
+  if (!name) return '';
+  if (path.isAbsolute(name)) return path.normalize(name);
+  return path.resolve(outputRootOf(config, argv), name);
+}
+
+export function applyEnvironment(config) {
+  const env = config?.environment || {};
+  if (env.ffmpeg) process.env.FFMPEG = resolveOutput(config, [], env.ffmpeg);
+  if (env.ffprobe) process.env.FFPROBE = resolveOutput(config, [], env.ffprobe);
+  if (env.chromiumPath) process.env.UNICODE_CHROMIUM_PATH = resolveOutput(config, [], env.chromiumPath);
+  if (env.jpeg) process.env.UNICODE_CDP_JPEG = '1';
+  else if (process.env.UNICODE_CDP_JPEG === '1') delete process.env.UNICODE_CDP_JPEG;
+  if (env.cdpPipeline) process.env.UNICODE_CDP_PIPELINE = '1';
+  else if (process.env.UNICODE_CDP_PIPELINE === '1') delete process.env.UNICODE_CDP_PIPELINE;
+  const batch = Number(env.cdpBatch ?? 16);
+  if (Number.isFinite(batch) && batch > 0) process.env.UNICODE_CDP_BATCH = String(Math.floor(batch));
+  return process.env;
+}
+
+export function ensureDir(dir) {
+  fs.mkdirSync(dir, { recursive: true });
+  return dir;
 }
 
 let dataCache = null;
@@ -303,6 +365,9 @@ export function validateConfig(config, ranges = resolveRanges(config)) {
   checkNumber(c.staggerSec, 'collector.staggerSec', 0, 3600);
   checkNumber(c.needMb, 'collector.needMb', -1, 1048576);
   checkNumber(c.crf, 'collector.crf', 0, 51);
+  const env = config.environment || {};
+  checkNumber(env.cdpBatch, 'environment.cdpBatch', 1, 256);
+  checkNumber(env.threads, 'environment.threads', 1, 64);
   checkNumber(io.introFrames, 'introOutro.introFrames', 0, 100000);
   checkNumber(io.outroFrames, 'introOutro.outroFrames', 0, 100000);
   if (!ranges.length) errors.push('selection resolved to no code points');
@@ -321,6 +386,13 @@ export function validateConfig(config, ranges = resolveRanges(config)) {
   if (mx.segmentOutput !== undefined && mx.segmentOutput !== null && typeof mx.segmentOutput !== 'string') {
     errors.push('compositor.segmentOutput must be a string');
   }
+  const paths = config.paths || {};
+  if (paths.outputRoot !== undefined && paths.outputRoot !== null && typeof paths.outputRoot !== 'string') {
+    errors.push('paths.outputRoot must be a string');
+  }
+  const runtime = config.runtime || {};
+  if (runtime.resume !== undefined && typeof runtime.resume !== 'boolean') errors.push('runtime.resume must be a boolean');
+  if (runtime.gcOnSwitch !== undefined && typeof runtime.gcOnSwitch !== 'boolean') errors.push('runtime.gcOnSwitch must be a boolean');
   if (errors.length) throw new Error('invalid config:\n  - ' + errors.join('\n  - '));
   return config;
 }

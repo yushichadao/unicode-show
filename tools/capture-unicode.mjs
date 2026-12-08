@@ -15,16 +15,24 @@ import { spawn, spawnSync } from 'node:child_process';
 import {
   loadConfigFromArg,
   resolveRanges,
+  resolveOutput,
+  outputRootOf,
+  applyEnvironment,
   validateConfig,
   segmentsFromRanges,
   rangeCount,
   formatRanges
 } from './video-config.mjs';
+import { ensureState, updateState } from './render-runtime.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
 const TOTAL = 0x110000; // U+0000 .. U+10FFFF
 const INDEX = path.join(ROOT, 'index.html').replace(/\\/g, '/');
+let OUT_ROOT = ROOT;
+let FFMPEG = 'ffmpeg';
+let FFPROBE = 'ffprobe';
+let THREADS = 2;
 
 function parseArgs(argv) {
   const cmd = argv[0] || 'help';
@@ -57,8 +65,12 @@ function findFfmpeg() {
   throw new Error('ffmpeg not found');
 }
 
-const FFMPEG = findFfmpeg();
-const FFPROBE = process.env.FFPROBE || FFMPEG.replace(/ffmpeg(\.exe)?$/i, 'ffprobe$1');
+function configureBinaries() {
+  FFMPEG = findFfmpeg();
+  FFPROBE = process.env.FFPROBE || (FFMPEG === 'ffmpeg'
+    ? 'ffprobe'
+    : path.join(path.dirname(FFMPEG), 'ffprobe' + (process.platform === 'win32' ? '.exe' : '')));
+}
 const pad = (n, width) => String(n).padStart(width, '0');
 
 // fs.rmSync is intercepted by the IDE sandbox safe-delete shim and can time out.
@@ -71,6 +83,44 @@ function removeTree(dir) {
     else fs.unlinkSync(target);
   }
   fs.rmdirSync(dir);
+}
+
+function frameExt() {
+  return process.env.UNICODE_CDP_JPEG === '1' ? 'jpg' : 'png';
+}
+
+function framePattern(dir) {
+  return path.join(dir, 'frame_%07d.' + frameExt());
+}
+
+function existingFrames(dir, count) {
+  if (!fs.existsSync(dir)) return 0;
+  const ext = frameExt();
+  const files = new Set(fs.readdirSync(dir));
+  let done = 0;
+  for (let i = 1; i <= count; i++) {
+    const name = 'frame_' + pad(i, 7) + '.' + ext;
+    if (!files.has(name)) break;
+    try {
+      if (fs.statSync(path.join(dir, name)).size <= 0) break;
+    } catch { break; }
+    done = i;
+  }
+  return done;
+}
+
+function reportProgress(name, done, total, sec, cp) {
+  console.log('  ' + pad(done, 5) + '/' + total + '  ' + (done / sec).toFixed(2) + ' fps  cp #' + cp +
+    '  eta ' + ((total - done) / (done / sec) / 60).toFixed(1) + ' min');
+  updateState(OUT_ROOT, {
+    stage: 'collector',
+    status: 'running',
+    currentSegment: name,
+    framesDone: done,
+    framesTotal: total,
+    currentCodePoint: cp,
+    message: name + ' ' + done + '/' + total
+  });
 }
 
 function run(args, extra = {}) {
@@ -151,10 +201,12 @@ async function nextFrame(page) {
   await page.evaluate(() => document.getElementById('next').click());
 }
 
-async function captureFrames(page, start, count, frameDir, onProgress) {
+async function captureFrames(page, start, count, frameDir, onProgress, resumeIndex = 0) {
   fs.mkdirSync(frameDir, { recursive: true });
+  const first = Math.max(0, Math.min(count - 1, Number(resumeIndex) || 0));
+  const seekTo = start + first;
   let cursor = await cursorOf(page);
-  if (cursor !== start) { await seek(page, start); cursor = start; }
+  if (cursor !== seekTo) { await seek(page, seekTo); cursor = seekTo; }
   const locator = page.locator('#canvas');
   const clip = { x: 0, y: 0, width: 1920, height: 1080, scale: 1 };
   const nextExpr = "document.getElementById('next').click()";
@@ -179,19 +231,19 @@ async function captureFrames(page, start, count, frameDir, onProgress) {
   const pipeline = cdp && process.env.UNICODE_CDP_PIPELINE === '1';
   const batchSize = Number(process.env.UNICODE_CDP_BATCH || 16);
   if (pipeline) {
-    for (let base = 0; base < count; base += batchSize) {
+    for (let base = first; base < count; base += batchSize) {
       const thisBatch = Math.min(batchSize, count - base);
       const jobs = [];
       for (let j = 0; j < thisBatch; j++) {
         const i = base + j;
-        if (i > 0) jobs.push(cdp.send('Runtime.evaluate', { expression: nextExpr }));
+        if (i > first) jobs.push(cdp.send('Runtime.evaluate', { expression: nextExpr }));
         jobs.push(cdp.send('Page.captureScreenshot', shotOpts));
       }
       const results = await Promise.all(jobs);
       let r = 0;
       for (let j = 0; j < thisBatch; j++) {
         const i = base + j;
-        if (i > 0) { r++; cursor++; }
+        if (i > first) { r++; cursor++; }
         const shot = results[r++];
         const buffer = Buffer.from(shot.data, 'base64');
         fs.writeFileSync(path.join(frameDir, 'frame_' + pad(i + 1, 7) + '.' + ext), buffer);
@@ -203,8 +255,8 @@ async function captureFrames(page, start, count, frameDir, onProgress) {
       }
     }
   } else {
-    for (let i = 0; i < count; i++) {
-      if (i > 0) {
+    for (let i = first; i < count; i++) {
+      if (i > first) {
         if (cdp) await cdp.send('Runtime.evaluate', { expression: nextExpr });
         else await nextFrame(page);
         cursor++;
@@ -237,12 +289,14 @@ function encode(framesPattern, out, fps, crf, preset) {
   ]);
 }
 
-const ENCODE_LOCK = path.join(ROOT, 'build', 'encode.lock');
+function encodeLock() {
+  return path.join(OUT_ROOT, 'encode.lock');
+}
 
 async function acquireEncodeLock() {
   for (;;) {
     try {
-      const fd = fs.openSync(ENCODE_LOCK, 'wx');
+      const fd = fs.openSync(encodeLock(), 'wx');
       return fd;
     } catch (error) {
       if (error.code !== 'EEXIST') throw error;
@@ -253,7 +307,7 @@ async function acquireEncodeLock() {
 
 function releaseEncodeLock(fd) {
   try { fs.closeSync(fd); } catch { /* ignore */ }
-  try { fs.unlinkSync(ENCODE_LOCK); } catch { /* ignore */ }
+  try { fs.unlinkSync(encodeLock()); } catch { /* ignore */ }
 }
 
 function runOnce(framesPattern, out, fps, crf, preset) {
@@ -261,7 +315,7 @@ function runOnce(framesPattern, out, fps, crf, preset) {
     const child = spawn(FFMPEG, [
       '-y', '-framerate', String(fps), '-i', framesPattern,
       '-c:v', 'libx264', '-preset', preset, '-crf', String(crf),
-      '-threads', '2', '-pix_fmt', 'yuv420p', '-r', String(fps),
+      '-threads', String(THREADS), '-pix_fmt', 'yuv420p', '-r', String(fps),
       '-movflags', '+faststart', out
     ], { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
     let stderr = '';
@@ -358,13 +412,22 @@ async function main() {
   const argv = process.argv.slice(2);
   const { cmd, opt } = parseArgs(argv);
   const config = loadConfigFromArg(argv);
+  applyEnvironment(config);
+  configureBinaries();
   const ranges = resolveRanges(config);
   validateConfig(config, ranges);
+  OUT_ROOT = outputRootOf(config, argv);
+  THREADS = Math.max(1, Number(config.environment?.threads) || 2);
+  const resume = opt['no-resume'] !== true && opt['no-resume'] !== 'true' && config.runtime?.resume !== false;
+  ensureState(OUT_ROOT, config, argv, {
+    stage: 'collector',
+    totalSegments: segmentsFromRanges(ranges, Number(opt.batch ?? config.collector.batch)).length
+  });
   const fps = Number(opt.fps ?? config.collector.fps) || 10;
   const crf = Number(opt.crf ?? config.collector.crf);
   const preset = String(opt.preset ?? (config.collector.preset || 'veryfast'));
-  const outRoot = path.resolve(ROOT, String(opt.out ?? config.collector.out ?? 'build'));
-  const defaultOutput = String(opt.output ?? config.collector.output ?? 'unicode-full.mp4');
+  const outRoot = resolveOutput(config, argv, opt.out ?? config.collector.out ?? 'build');
+  const defaultOutput = resolveOutput(config, argv, opt.output ?? config.collector.output ?? 'unicode-full.mp4');
   const keepFrames = opt['keep-frames'] === undefined
     ? !!config.collector.keepFrames
     : opt['keep-frames'] === true || opt['keep-frames'] === 'true';
@@ -391,9 +454,10 @@ async function main() {
       console.log('capturing', count, 'frames at', fps, 'FPS from', formatRanges([{ start: first.start, end: first.start + count - 1 }]));
       await captureFrames(page, first.start, count, frames, (done, total, sec, cp) => {
         console.log('  ' + pad(done, 4) + '/' + total + '  ' + (done / sec).toFixed(2) + ' fps  cp #' + cp);
+        reportProgress('sample', done, total, sec, cp);
       });
     });
-    encode(path.join(frames, 'frame_%07d.png'), video, fps, crf, preset);
+    encode(framePattern(frames), video, fps, crf, preset);
     console.log('sample video:', video);
     console.log('probe:', JSON.stringify(probe(video)));
     return;
@@ -409,12 +473,14 @@ async function main() {
     const video = path.join(segDir, segName(start, count));
     if (fs.existsSync(video) && fs.statSync(video).size > 0) { console.log('exists, skip:', video); return; }
     const frames = path.join(outRoot, 'frames', segName(start, count).replace(/\.mp4$/, ''));
+    const resumeFrom = resume ? existingFrames(frames, count) : 0;
+    if (!resumeFrom) removeTree(frames);
     await withBrowser(async (page) => {
       await captureFrames(page, start, count, frames, (done, total, sec, cp) => {
-        console.log('  ' + pad(done, 5) + '/' + total + '  ' + (done / sec).toFixed(2) + ' fps  cp #' + cp);
-      });
+        reportProgress(segName(start, count), done, total, sec, cp);
+      }, resumeFrom);
     });
-    encode(path.join(frames, 'frame_%07d.png'), video, fps, crf, preset);
+    encode(framePattern(frames), video, fps, crf, preset);
     if (!keepFrames) removeTree(frames);
     console.log('segment:', video, JSON.stringify(probe(video)));
     return;
@@ -441,17 +507,16 @@ async function main() {
         const video = path.join(segDir, name);
         if (fs.existsSync(video) && fs.statSync(video).size > 0) { console.log('skip', name); continue; }
         const frames = path.join(outRoot, 'frames', name.replace(/\.mp4$/, ''));
+        const resumeFrom = resume ? existingFrames(frames, count) : 0;
         if (opt['capture-only'] === true || opt['capture-only'] === 'true') {
-          const ready = fs.existsSync(frames) && fs.readdirSync(frames).length >= count;
-          if (ready) { console.log('frames already ready:', name); continue; }
+          if (resumeFrom >= count) { console.log('frames already ready:', name); continue; }
         }
-        removeTree(frames);
-        console.log('segment', name, 'start');
+        if (!resumeFrom) removeTree(frames);
+        console.log('segment', name, 'start', resumeFrom ? 'resume from ' + resumeFrom : '');
         // Capture this segment while the previous one is still being encoded.
         await captureFrames(page, start, count, frames, (done, total, sec, cp) => {
-          console.log('  ' + pad(done, 5) + '/' + total + '  ' + (done / sec).toFixed(2) + ' fps  cp #' + cp +
-            '  eta ' + ((total - done) / (done / sec) / 60).toFixed(1) + ' min');
-        });
+          reportProgress(name, done, total, sec, cp);
+        }, resumeFrom);
         produced++;
         if (opt['capture-only'] === true || opt['capture-only'] === 'true') {
           console.log('frames ready:', name);
@@ -466,7 +531,7 @@ async function main() {
         pending = {
           out: video,
           frames,
-          done: startEncode(path.join(frames, 'frame_%07d.png'), video, fps, crf, preset)
+          done: startEncode(framePattern(frames), video, fps, crf, preset)
             .then(() => console.log('encoded', name))
         };
         console.log('encoding started:', name);
@@ -478,7 +543,7 @@ async function main() {
       }
     });
     if (opt['no-concat']) { console.log('shard done, concat skipped'); return; }
-    const out = path.resolve(ROOT, defaultOutput);
+    const out = defaultOutput;
     const n = concatSegments(segDir, out, fps);
     console.log('concatenated', n, 'segments ->', out, JSON.stringify(probe(out)));
     return;
@@ -488,7 +553,7 @@ async function main() {
     const batch = Number(opt.batch ?? config.collector.batch) || 6000;
     const expected = segmentsFromRanges(ranges, batch).length;
     const segDir = path.join(outRoot, 'segments');
-    const out = path.resolve(ROOT, defaultOutput);
+    const out = defaultOutput;
     fs.mkdirSync(segDir, { recursive: true });
     for (;;) {
       const files = fs.readdirSync(segDir).filter((f) => /^seg_\d{7}_\d{7}\.mp4$/.test(f));
@@ -503,7 +568,7 @@ async function main() {
 
   if (cmd === 'concat') {
     const segDir = path.join(outRoot, 'segments');
-    const out = path.resolve(ROOT, defaultOutput);
+    const out = defaultOutput;
     const n = concatSegments(segDir, out, fps);
     console.log('concatenated', n, 'segments ->', out, JSON.stringify(probe(out)));
     return;

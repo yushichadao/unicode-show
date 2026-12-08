@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 // One-command pipeline: collector -> intro/outro -> final mux, driven by video-config.json.
+// Writes a machine-readable state file so the render GUI can show live progress.
 import fs from 'node:fs';
 import path from 'node:path';
+import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { spawnSync } from 'node:child_process';
 import {
   HERE,
   ROOT,
@@ -11,32 +12,86 @@ import {
   hasArg,
   loadConfigFromArg,
   resolveRanges,
+  resolveOutput,
+  outputRootOf,
+  applyEnvironment,
   validateConfig,
+  segmentsFromRanges,
   rangeCount,
   formatRanges
 } from './video-config.mjs';
+import {
+  initState,
+  updateState,
+  scanSegments,
+  preflight,
+  buildRenderPlan,
+  acquireTaskLock,
+  releaseTaskLock,
+  readState
+} from './render-runtime.mjs';
 
 const argv = process.argv.slice(2);
 const config = loadConfigFromArg(argv);
+applyEnvironment(config);
 const ranges = resolveRanges(config);
 validateConfig(config, ranges);
 const CONFIG_FILE = arg(argv, 'config', null);
 const DRY_RUN = hasArg(argv, 'dry-run');
-const FFMPEG = process.env.FFMPEG || 'ffmpeg';
-if (FFMPEG !== 'ffmpeg' && !fs.existsSync(FFMPEG)) throw new Error('FFMPEG not found: ' + FFMPEG);
+const OUT_ROOT = outputRootOf(config, argv);
+const LOG_PATH = path.join(OUT_ROOT, 'render.log');
+const TOTAL_SEGMENTS = segmentsFromRanges(ranges, config.collector.batch).length;
+if (!DRY_RUN) {
+  try {
+    acquireTaskLock(OUT_ROOT, process.pid);
+  } catch (error) {
+    console.error(String(error.message || error));
+    process.exit(2);
+  }
+}
+const PLAN = buildRenderPlan(config, preflight());
+const STATE = DRY_RUN ? null : initState(OUT_ROOT, config, argv, {
+  stage: 'start',
+  totalSegments: TOTAL_SEGMENTS,
+  logPath: LOG_PATH,
+  config: CONFIG_FILE ? path.resolve(ROOT, String(CONFIG_FILE)) : '',
+  plan: PLAN,
+  pid: process.pid
+});
 
-function configArgs() {
-  return CONFIG_FILE && CONFIG_FILE !== 'true' ? ['--config', String(CONFIG_FILE)] : [];
+function stopSignal(signal) {
+  if (!STATE) return;
+  updateState(OUT_ROOT, {
+    status: 'interrupted',
+    stage: 'interrupted',
+    message: 'render interrupted by ' + signal + '; resume or discard from the GUI'
+  });
+  releaseTaskLock(OUT_ROOT, process.pid);
+  console.error('\nRENDER_INTERRUPTED', signal);
+  process.exit(130);
+}
+process.once('SIGINT', () => stopSignal('SIGINT'));
+process.once('SIGTERM', () => stopSignal('SIGTERM'));
+
+function sharedArgs() {
+  const args = ['--out-root', OUT_ROOT];
+  if (CONFIG_FILE && CONFIG_FILE !== 'true') args.push('--config', String(CONFIG_FILE));
+  return args;
+}
+
+function resumeArgs() {
+  return hasArg(argv, 'no-resume') || config.runtime?.resume === false ? ['--no-resume'] : [];
 }
 
 function collectorCommand() {
   const shards = Math.max(1, Number(config.collector.shards) || 1);
   const common = [
-    ...configArgs(),
-    '--batch', String(config.collector.batch),
-    '--out', String(config.collector.out),
-    '--output', String(config.collector.output),
-    '--fps', String(config.collector.fps)
+    ...sharedArgs(),
+    ...resumeArgs(),
+    '--batch', String(arg(argv, 'batch', config.collector.batch)),
+    '--out', resolveOutput(config, argv, arg(argv, 'out', config.collector.out)),
+    '--output', resolveOutput(config, argv, arg(argv, 'output', config.collector.output)),
+    '--fps', String(arg(argv, 'fps', config.collector.fps))
   ];
   if (shards > 1) {
     const parallel = Math.max(1, Math.min(shards, Number(config.collector.parallel) || 1));
@@ -51,23 +106,39 @@ function collectorCommand() {
 }
 
 function introCommand() {
-  return [process.execPath, path.join(HERE, 'capture-intro-outro.mjs'), ...configArgs()];
+  return [process.execPath, path.join(HERE, 'capture-intro-outro.mjs'), ...sharedArgs()];
 }
 
 function muxCommand() {
-  return [process.execPath, path.join(HERE, 'mux-video.mjs'), ...configArgs()];
+  return [process.execPath, path.join(HERE, 'mux-video.mjs'), ...sharedArgs()];
 }
 
 function splitCommand() {
-  return [process.execPath, path.join(HERE, 'split-video.mjs'), ...configArgs()];
+  return [process.execPath, path.join(HERE, 'split-video.mjs'), ...sharedArgs()];
 }
 
-function run(label, command) {
+async function run(label, command) {
   console.log('\n' + label + ':', command.map((part) => /\s/.test(part) ? JSON.stringify(part) : part).join(' '));
   if (DRY_RUN) return;
-  const result = spawnSync(command[0], command.slice(1), { cwd: ROOT, stdio: 'inherit', windowsHide: true });
-  if (result.error) throw result.error;
-  if (result.status !== 0) throw new Error(label + ' exited with ' + result.status);
+  fs.mkdirSync(OUT_ROOT, { recursive: true });
+  updateState(OUT_ROOT, { stage: label.toLowerCase(), status: 'running', message: '' });
+  const fd = fs.openSync(LOG_PATH, 'a');
+  try {
+    await new Promise((resolve, reject) => {
+      const child = spawn(command[0], command.slice(1), {
+        cwd: ROOT,
+        stdio: ['ignore', fd, fd],
+        windowsHide: true
+      });
+      child.on('error', reject);
+      child.on('close', (code) => {
+        if (code === 0) resolve();
+        else reject(new Error(label + ' exited with ' + code));
+      });
+    });
+  } finally {
+    fs.closeSync(fd);
+  }
 }
 
 const segmentMaxHours = Number(config.compositor.segmentMaxHours ?? 0);
@@ -78,8 +149,33 @@ if (config.compositor.renderMux !== false && !hasArg(argv, 'skip-mux')) commands
 if (Number.isFinite(segmentMaxHours) && segmentMaxHours > 0 && !hasArg(argv, 'skip-split')) commands.push(['SPLIT OUTPUT', splitCommand()]);
 
 console.log('render config:', CONFIG_FILE || '(defaults)');
+console.log('output root:', OUT_ROOT);
 console.log('selection:', formatRanges(ranges), '| frames:', rangeCount(ranges));
-console.log('identity:', config.video.tool || '(none)', '| final:', config.compositor.output);
+console.log('identity:', config.video.tool || '(none)', '| final:', resolveOutput(config, argv, config.compositor.output));
 console.log('segments:', Number.isFinite(segmentMaxHours) && segmentMaxHours > 0 ? segmentMaxHours + 'h max' : 'disabled');
-for (const [label, command] of commands) run(label, command);
-console.log('\nRENDER_DONE', path.resolve(ROOT, config.compositor.output));
+
+try {
+  for (const [label, command] of commands) {
+    await run(label, command);
+    if (label === 'COLLECTOR' && STATE) scanSegments(OUT_ROOT, TOTAL_SEGMENTS);
+  }
+  const final = resolveOutput(config, argv, config.compositor.output);
+  if (STATE) updateState(OUT_ROOT, {
+    status: 'done',
+    stage: 'done',
+    doneSegments: scanSegments(OUT_ROOT, TOTAL_SEGMENTS),
+    framesDone: readState(OUT_ROOT)?.framesTotal || 0,
+    currentSegment: '',
+    message: 'RENDER_DONE ' + final
+  });
+  releaseTaskLock(OUT_ROOT, process.pid);
+  console.log('\nRENDER_DONE', final);
+} catch (error) {
+  if (STATE) updateState(OUT_ROOT, {
+    status: 'error',
+    stage: 'error',
+    message: (error && (error.stack || error.message)) || String(error)
+  });
+  releaseTaskLock(OUT_ROOT, process.pid);
+  throw error;
+}

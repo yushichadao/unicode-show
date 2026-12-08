@@ -11,6 +11,9 @@ import {
   FIXED_TOOL,
   loadConfigFromArg,
   resolvePath,
+  resolveOutput,
+  outputRootOf,
+  applyEnvironment,
   resolveRanges,
   validateConfig,
   intersectRanges,
@@ -27,14 +30,19 @@ const ROOT = path.resolve(HERE, '..');
 const INDEX = path.join(ROOT, 'index.html').replace(/\\/g, '/');
 const argv = process.argv.slice(2);
 const config = loadConfigFromArg(argv);
+applyEnvironment(config);
 let ranges = resolveRanges(config);
 validateConfig(config, ranges);
+const OUT_ROOT = outputRootOf(config, argv);
 
 const NO_PUA = argv.includes('--nopua');
 if (NO_PUA) ranges = intersectRanges(ranges, NON_PUA_RANGES);
 const SUFFIX = NO_PUA ? '-nopua' : '';
 const FFMPEG = process.env.FFMPEG || 'ffmpeg';
-const FFPROBE = process.env.FFPROBE || (FFMPEG === 'ffmpeg' ? 'ffprobe' : path.join(path.dirname(FFMPEG), 'ffprobe.exe'));
+const FFPROBE = process.env.FFPROBE || (FFMPEG === 'ffmpeg'
+  ? 'ffprobe'
+  : path.join(path.dirname(FFMPEG), 'ffprobe' + (process.platform === 'win32' ? '.exe' : '')));
+const THREADS = Math.max(1, Number(config.environment?.threads) || 2);
 const FPS = Number(config.collector.fps) || 10;
 const W = 1920;
 const H = 1080;
@@ -309,7 +317,7 @@ function markup(clip, frame) {
 
 async function captureClip(name, clip, out) {
   const { chromium } = loadPlaywright();
-  const framesDir = path.join(ROOT, 'build', name + SUFFIX, 'frames');
+  const framesDir = path.resolve(OUT_ROOT, name + SUFFIX, 'frames');
   removeTree(framesDir);
   fs.mkdirSync(framesDir, { recursive: true });
   fs.mkdirSync(path.dirname(out), { recursive: true });
@@ -359,7 +367,7 @@ async function captureClip(name, clip, out) {
     '-y', '-loglevel', 'error', '-framerate', String(FPS),
     '-i', path.join(framesDir, 'frame_%07d.png'),
     '-c:v', 'libx264', '-preset', String(config.collector.preset || 'veryfast'),
-    '-crf', String(config.collector.crf ?? 18), '-threads', '2',
+    '-crf', String(config.collector.crf ?? 18), '-threads', String(THREADS),
     '-pix_fmt', 'yuv420p', '-r', String(FPS), '-movflags', '+faststart', out
   ], { encoding: 'utf8', windowsHide: true, maxBuffer: 32 * 1024 * 1024 });
   if (res.status !== 0) throw new Error('ffmpeg failed: ' + (res.stderr || '').slice(-1000));
@@ -373,8 +381,8 @@ async function captureClip(name, clip, out) {
 }
 
 const clips = buildClips();
-const introOut = resolvePath(withSuffix(arg(argv, 'intro', config.compositor.intro), SUFFIX));
-const outroOut = resolvePath(withSuffix(arg(argv, 'outro', config.compositor.outro), SUFFIX));
+const introOut = resolveOutput(config, argv, withSuffix(arg(argv, 'intro', config.compositor.intro), SUFFIX));
+const outroOut = resolveOutput(config, argv, withSuffix(arg(argv, 'outro', config.compositor.outro), SUFFIX));
 console.log('selection:', formatRanges(ranges), '| frames:', rangeCount(ranges), '| identity:', config.video.tool || '(none)');
 if (argv.includes('--dry-run')) {
   console.log(JSON.stringify(clips, null, 2));

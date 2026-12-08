@@ -188,6 +188,8 @@ try {
 check(config.video.author === 'Yushichadao' && config.video.repo === 'GITHUB.COM/Yushichadao/UNICODE-SHOW', 'video config: original copy defaults missing');
 check(config.collector.parallel === 1 && config.collector.staggerSec === 0 && config.collector.needMb === 0,
   'video config: collector parallel defaults missing');
+check(config.paths.outputRoot === '' && config.environment.threads === 2 && config.runtime.resume === true,
+  'video config: cross-platform path/environment/runtime defaults missing');
 const guiHtml = fs.readFileSync(path.join(ROOT, 'video-config.html'), 'utf8');
 check(guiHtml.includes('id="tool"'), 'video-config.html: TOOL field missing');
 check(/id="tool"[^>]*readonly/.test(guiHtml), 'video-config.html: TOOL field must be readonly');
@@ -202,8 +204,34 @@ check(/input\[readonly\]\{color:var\(--fg\)/.test(guiHtml),
 check(guiHtml.includes('id="author"') && guiHtml.includes('id="repo"'), 'video-config.html: original copy fields missing');
 check(guiHtml.includes('id="parallel"') && guiHtml.includes('id="needMb"') && guiHtml.includes('id="noSplit"') &&
   guiHtml.includes('id="presetRecommended"'), 'video-config.html: parallel/split controls missing');
+check(guiHtml.includes('id="outRoot"') && guiHtml.includes('id="startBtn"') &&
+  guiHtml.includes('id="discardBtn"') && guiHtml.includes('id="renderFill"'),
+  'video-config.html: render control panel missing');
+check(guiHtml.includes('id="cliCommand"') && guiHtml.includes('id="cliPreviewBtn"') &&
+  guiHtml.includes('id="cliRunBtn"') && guiHtml.includes('id="cliFields"'),
+  'video-config.html: CLI parity panel missing');
+check(guiHtml.includes('QUICK HELP') && guiHtml.includes('README.md#quick-start-english'),
+  'video-config.html: English help card missing');
+const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
+check(readme.includes('## Quick start (English)') && readme.includes('### GUI / CLI reference (English)'),
+  'README.md: English onboarding docs missing');
+const packageJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+check(packageJson.scripts.gui === 'node tools/render-gui.mjs' && packageJson.scripts['check:env'],
+  'package.json: GUI entry points missing');
+const guiServerJs = fs.readFileSync(path.join(ROOT, 'tools/render-gui.mjs'), 'utf8');
+check(/\/api\/render\/state/.test(guiServerJs) && /\/api\/render\/discard/.test(guiServerJs) &&
+  /\/api\/cli\/options/.test(guiServerJs) && /\/api\/cli\/run/.test(guiServerJs) &&
+  /TASK_ALREADY_RUNNING/.test(guiServerJs), 'render-gui.mjs: single-task and CLI APIs missing');
+const runtimeJs = fs.readFileSync(path.join(ROOT, 'tools/render-runtime.mjs'), 'utf8');
+check(/acquireTaskLock/.test(runtimeJs) && /buildRenderPlan/.test(runtimeJs) && /killProcessTree/.test(runtimeJs),
+  'render-runtime.mjs: lock/plan/process helpers missing');
 const renderJs = fs.readFileSync(path.join(ROOT, 'tools/render-video.mjs'), 'utf8');
 check(/'--parallel'/.test(renderJs) && /'--need-mb'/.test(renderJs), 'render-video.mjs: parallel options not forwarded');
+check(/acquireTaskLock/.test(renderJs) && /buildRenderPlan/.test(renderJs) && /RENDER_INTERRUPTED/.test(renderJs) &&
+  /no-resume/.test(renderJs), 'render-video.mjs: single-task lock/plan/interrupt support missing');
+const captureJs = fs.readFileSync(path.join(ROOT, 'tools/capture-unicode.mjs'), 'utf8');
+check(/existingFrames/.test(captureJs) && /framePattern/.test(captureJs) && /no-resume/.test(captureJs),
+  'capture-unicode.mjs: frame-level resume support missing');
 const introJs = fs.readFileSync(path.join(ROOT, 'tools/capture-intro-outro.mjs'), 'utf8');
 check(/FIXED_TOOL/.test(introJs), 'capture-intro-outro.mjs: fixed tool import missing');
 check(/autoRuntime/.test(introJs), 'capture-intro-outro.mjs: runtime must be derived');

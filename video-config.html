@@ -148,6 +148,10 @@ input[readonly]{color:var(--fg);background:var(--bg-deep);border-color:var(--lin
 .summary-row strong{color:var(--accent);font:26px/1.5 var(--pixel);text-align:left}
 .json-editor{min-height:620px;font:16px/1.7 var(--pixel)}
 .status{font:16px/1.6 var(--pixel);color:var(--muted);min-height:26px;overflow-wrap:anywhere}
+.progressbar{height:26px;border:1px solid var(--line-strong);background:var(--bg-deep);position:relative;overflow:hidden}
+.progressbar i{display:block;height:100%;width:0;background:var(--accent);transition:width .2s linear}
+.progressbar span{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font:14px/1 var(--pixel);color:var(--fg)}
+.log{margin:0;padding:14px;border:1px solid var(--line);background:var(--bg-deep);min-height:140px;max-height:260px;overflow:auto;font:14px/1.7 var(--pixel);white-space:pre-wrap;overflow-wrap:anywhere;color:var(--fg-soft)}
 .status.bad{color:var(--accent)}
 .status.good{color:hsl(var(--range-h) 46% 28%)}
 .info-list{margin:0;display:grid;gap:12px}
@@ -242,9 +246,9 @@ footer{margin-top:auto;padding-top:20px;border-top:1px solid var(--line-strong);
         <div class="card-head"><h2>02 / UNICODE RANGE</h2><span id="rangeCount">0 FRAMES</span></div>
         <div class="card-body">
           <div class="segmented" id="modeRow" role="group" aria-label="RANGE MODE">
-            <button type="button" data-mode="all" aria-pressed="false">ALL</button>
+            <button type="button" data-mode="all" aria-pressed="true">ALL</button>
             <button type="button" data-mode="nonPua" aria-pressed="false">NON-PUA</button>
-            <button type="button" data-mode="blocks" aria-pressed="true">BLOCKS</button>
+            <button type="button" data-mode="blocks" aria-pressed="false">BLOCKS</button>
             <button type="button" data-mode="ranges" aria-pressed="false">RANGES</button>
           </div>
 
@@ -352,7 +356,49 @@ THANKS | THANKS FOR WATCHING</textarea>
       </section>
 
       <section class="card">
-        <div class="card-head"><h2>06 / RAW JSON</h2><span>DIRECT EDIT</span></div>
+        <div class="card-head"><h2>06 / RENDER CONTROL</h2><span id="renderBadge">IDLE</span></div>
+        <div class="card-body grid">
+          <div class="field wide">
+            <label for="outRoot">SAVE LOCATION / ABSOLUTE OR RELATIVE</label>
+            <input id="outRoot" type="text" value="build">
+            <div class="hint">WINDOWS: D:\\UNICODE-RENDER · LINUX: /data/unicode-render · RELATIVE: build</div>
+          </div>
+          <button class="btn soft wide" id="applyPathsBtn" type="button">APPLY PATHS TO ALL OUTPUTS</button>
+          <div class="field"><label for="taskName">TASK NAME</label><input id="taskName" type="text" value="unicode-atlas"></div>
+          <button class="btn quiet" id="autoTuneBtn" type="button">AUTO TUNE</button>
+          <button class="btn quiet" id="preflightBtn" type="button">CHECK ENVIRONMENT</button>
+          <button class="toggle" id="resumeToggle" type="button" aria-pressed="true"><span>RESUME ON START</span><i></i></button>
+          <button class="toggle" id="gcToggle" type="button" aria-pressed="true"><span>GC ON TASK SWITCH</span><i></i></button>
+          <button class="btn primary" id="startBtn" type="button">START TASK</button>
+          <button class="btn" id="stopBtn" type="button">STOP</button>
+          <button class="btn" id="resumeBtn" type="button">RESUME INTERRUPTED</button>
+          <button class="btn quiet" id="discardBtn" type="button">DISCARD TASK</button>
+          <button class="btn quiet" id="cleanBtn" type="button">CLEAN TEMP</button>
+          <button class="btn quiet" id="refreshBtn" type="button">REFRESH STATE</button>
+          <div class="wide progressbar"><i id="renderFill"></i><span id="renderLabel">NO TASK</span></div>
+          <div class="wide status" id="renderState" role="status">OPEN VIA npm run render:gui TO ENABLE RENDER CONTROL</div>
+          <pre class="log wide" id="renderLog">LOG TAIL APPEARS HERE.</pre>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head"><h2>07 / CLI PARITY</h2><span id="cliCommandLabel">NO COMMAND</span></div>
+        <div class="card-body grid">
+          <div class="field"><label for="cliCommand">CLI COMMAND</label><select id="cliCommand"></select></div>
+          <div class="field"><label for="cliSubcommand">SUBCOMMAND</label><select id="cliSubcommand"></select></div>
+          <div class="field wide"><label for="cliPositional">POSITIONAL OUT / ENCODE RECOVERY</label><input id="cliPositional" type="text" value="build"></div>
+          <div id="cliFields" class="wide" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px"></div>
+          <div class="btn-row wide">
+            <button class="btn soft" id="cliPreviewBtn" type="button">PREVIEW COMMAND</button>
+            <button class="btn quiet" id="cliCopyBtn" type="button">COPY COMMAND</button>
+            <button class="btn primary" id="cliRunBtn" type="button">RUN CLI</button>
+          </div>
+          <pre class="log wide" id="cliPreview">CLI COMMAND PREVIEW APPEARS HERE.</pre>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head"><h2>08 / RAW JSON</h2><span>DIRECT EDIT</span></div>
         <div class="card-body">
           <div class="btn-row" style="margin-bottom:10px">
             <button class="btn soft" id="applyJson" type="button">APPLY JSON</button>
@@ -372,21 +418,23 @@ THANKS | THANKS FOR WATCHING</textarea>
             <div><dt>AUTHOR</dt><dd>Yushichadao</dd></div>
             <div><dt>REPO</dt><dd><a href="https://github.com/yushichadao/unicode-show" target="_blank" rel="noreferrer">OPEN REPO</a></dd></div>
             <div><dt>DEVELOPED</dt><dd>CodeBuddy</dd></div>
-            <div><dt>DOCS</dt><dd><a href="README.md" target="_blank" rel="noreferrer">README.md / ZH</a></dd></div>
+            <div><dt>DOCS</dt><dd><a href="README.md#quick-start-english" target="_blank" rel="noreferrer">QUICK START / EN</a> · <a href="README.md" target="_blank" rel="noreferrer">FULL / ZH+EN</a></dd></div>
             <div><dt>SCOPE</dt><dd>Page only.</dd></div>
           </dl>
         </div>
       </section>
 
       <section class="card">
-        <div class="card-head"><h2>RENDER ORDER</h2><span>SEQUENCE</span></div>
+        <div class="card-head"><h2>QUICK HELP</h2><span>ENGLISH</span></div>
         <div class="card-body">
           <div class="summary">
-            <div class="summary-row"><span>01</span><b>PLACE JSON IN ROOT</b></div>
-            <div class="summary-row"><span>02</span><b>INSTALL DEPS + DATA</b></div>
-            <div class="summary-row"><span>03</span><b>npm run render:config</b></div>
-            <div class="summary-row"><span>04</span><b>READ FINAL OUTPUT</b></div>
+            <div class="summary-row"><span>01</span><b>SET SAVE LOCATION</b></div>
+            <div class="summary-row"><span>02</span><b>APPLY PATHS TO ALL OUTPUTS</b></div>
+            <div class="summary-row"><span>03</span><b>CHECK ENVIRONMENT + AUTO TUNE</b></div>
+            <div class="summary-row"><span>04</span><b>START TASK / WATCH PROGRESS</b></div>
+            <div class="summary-row"><span>05</span><b>STOP + RESUME, OR DISCARD</b></div>
           </div>
+          <div class="hint" style="margin-top:12px">ONE TASK AT A TIME. COLLECTOR SEGMENTS ARE MERGED INTO THE MAIN VIDEO; FINAL SPLIT ONLY CUTS PARTS. ALL UI TEXT STAYS IN ENGLISH.</div>
         </div>
       </section>
     </aside>
@@ -400,7 +448,7 @@ THANKS | THANKS FOR WATCHING</textarea>
 </div>
 </div>
 
-<script src="unicode-data.js?v=170"></script>
+<script src="unicode-data.js?v=171"></script>
 <script>
 (function(){
   'use strict';
@@ -410,9 +458,13 @@ THANKS | THANKS FOR WATCHING</textarea>
   var S = UCDATA.S || [];
   var B = UCDATA.B || [];
   var blocks = B.map(function(row){ return { first:row[0], last:row[1], name:S[row[2]] || ('BLOCK ' + row[0].toString(16).toUpperCase()) }; });
-  var selectedBlocks = new Set(['Basic Latin']);
-  var mode = 'blocks';
+  var selectedBlocks = new Set();
+  var mode = 'all';
   var MAX = 0x10FFFF;
+  var importedEnvironment = {};
+  var stateTimer = null;
+  var cliCatalog = {};
+  var cliPreviewText = '';
 
   function hex(n, width){
     var s = Math.max(0, Math.min(MAX, Number(n) || 0)).toString(16).toUpperCase();
@@ -519,7 +571,17 @@ THANKS | THANKS FOR WATCHING</textarea>
     if (mode === 'blocks') selection.blocks = Array.from(selectedBlocks).sort();
     if (mode === 'ranges') selection.ranges = $('ranges').value.split(/\r?\n/).map(function(x){ return x.trim(); }).filter(function(x){ return x && x[0] !== '#'; });
     return {
-      schemaVersion:1,
+      schemaVersion:2,
+      paths:{ outputRoot:val('outRoot') || 'build' },
+      environment:Object.assign({
+        ffmpeg:'', ffprobe:'', chromiumPath:'',
+        jpeg:false, cdpPipeline:false, cdpBatch:16, threads:2
+      }, importedEnvironment || {}),
+      runtime:{
+        taskName:val('taskName') || 'unicode-atlas',
+        resume:isOn('resumeToggle'),
+        gcOnSwitch:isOn('gcToggle')
+      },
       video:{
         title:val('title'),
         subtitle:val('subtitle'),
@@ -624,6 +686,12 @@ THANKS | THANKS FOR WATCHING</textarea>
     var c = config.collector || {};
     var io = config.introOutro || {};
     var mx = config.compositor || {};
+    var rt = config.runtime || {};
+    importedEnvironment = config.environment || {};
+    $('outRoot').value = (config.paths && config.paths.outputRoot) || 'build';
+    $('taskName').value = rt.taskName || 'unicode-atlas';
+    setOn('resumeToggle', rt.resume !== false);
+    setOn('gcToggle', rt.gcOnSwitch !== false);
     $('title').value = v.title == null ? '' : v.title;
     $('subtitle').value = v.subtitle == null ? '' : v.subtitle;
     $('tool').value = FIXED_TOOL;
@@ -694,6 +762,251 @@ THANKS | THANKS FOR WATCHING</textarea>
     catch (e) { setStatus('CLIPBOARD UNAVAILABLE / COPY MANUALLY', 'bad'); }
   }
 
+  function joinOut(rel){
+    var root = (val('outRoot') || 'build').replace(/[\\/]+$/,'');
+    return root + '/' + String(rel).replace(/^[\\/]+/,'');
+  }
+  function applyOutputPaths(){
+    setParam('collectorOut', joinOut('build'));
+    setParam('collectorVideo', joinOut('unicode-full.mp4'));
+    setParam('introInput', joinOut('intro.mp4'));
+    setParam('outroInput', joinOut('outro.mp4'));
+    setParam('videoInput', joinOut('unicode-full.mp4'));
+    setParam('finalOutput', joinOut('build/unicode-final.mp4'));
+    setParam('segmentOutput', joinOut('build/unicode-final-part-%03d.mp4'));
+    setOn('splitOutput', true);
+    refresh();
+    setStatus('OUTPUT PATHS APPLIED', 'good');
+  }
+  function setRenderStatus(text, kind){
+    var el = $('renderState');
+    el.textContent = text || '';
+    el.className = 'status' + (kind ? ' ' + kind : '');
+  }
+  async function renderApi(endpoint, body){
+    var response = await fetch(endpoint, {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify(body || {})
+    });
+    var data = await response.json();
+    if (!response.ok) throw new Error(data.error || ('HTTP ' + response.status));
+    return data;
+  }
+  function pollState(){
+    var root = val('outRoot') || 'build';
+    fetch('/api/render/state?outRoot=' + encodeURIComponent(root))
+      .then(function(r){ return r.json(); })
+      .then(function(data){
+        var s = data.state || {};
+        var status = s.status || 'idle';
+        var done = Number(s.doneSegments) || 0;
+        var total = Number(s.totalSegments) || 0;
+        var pct = total > 0 ? Math.min(100, done / total * 100) : 0;
+        $('renderFill').style.width = pct.toFixed(2) + '%';
+        $('renderLabel').textContent = status.toUpperCase() + '  ' + done + ' / ' + total;
+        $('renderBadge').textContent = status.toUpperCase();
+        setRenderStatus(s.message || (data.running ? 'TASK RUNNING' : 'NO ACTIVE TASK'), status === 'error' ? 'bad' : 'good');
+        $('renderLog').textContent = data.log || '(no log yet)';
+      })
+      .catch(function(e){
+        setRenderStatus('RENDER API UNAVAILABLE: ' + e.message + ' / USE npm run render:gui', 'bad');
+      });
+  }
+  async function startRender(){
+    try {
+      var cfg = collectConfig();
+      var data = await renderApi('/api/render/start', {
+        config:cfg,
+        outRoot:cfg.paths.outputRoot,
+        taskName:cfg.runtime.taskName,
+        resume:isOn('resumeToggle'),
+        gcOnSwitch:isOn('gcToggle')
+      });
+      setRenderStatus('TASK STARTED pid=' + data.pid + ' id=' + data.taskId, 'good');
+      pollState();
+    } catch (e) { setRenderStatus('START FAILED: ' + e.message, 'bad'); }
+  }
+  async function stopRender(){
+    try {
+      await renderApi('/api/render/stop', { outRoot:val('outRoot') || 'build' });
+      setRenderStatus('STOP REQUESTED', 'good');
+      pollState();
+    } catch (e) { setRenderStatus('STOP FAILED: ' + e.message, 'bad'); }
+  }
+  async function discardTask(){
+    try {
+      await renderApi('/api/render/discard', { outRoot:val('outRoot') || 'build' });
+      setRenderStatus('TASK DISCARDED / TEMP CLEANED', 'good');
+      pollState();
+    } catch (e) { setRenderStatus('DISCARD FAILED: ' + e.message, 'bad'); }
+  }
+  async function cleanTemp(){
+    try {
+      await renderApi('/api/render/clean', { outRoot:val('outRoot') || 'build' });
+      setRenderStatus('TEMP DATA CLEANED', 'good');
+      pollState();
+    } catch (e) { setRenderStatus('CLEAN FAILED: ' + e.message, 'bad'); }
+  }
+  async function autoTune(){
+    try {
+      var cfg = collectConfig();
+      var data = await renderApi('/api/render/plan', { config:cfg, outRoot:cfg.paths.outputRoot });
+      var r = data.recommended || {};
+      setParam('fps', r.fps); setParam('batch', r.batch); setParam('shards', r.shards);
+      setParam('parallel', r.parallel); setParam('staggerSec', r.staggerSec);
+      setParam('needMb', r.needMb); setParam('crf', r.crf); setParam('preset', r.preset);
+      importedEnvironment = Object.assign({}, importedEnvironment, {
+        threads:r.threads, cdpBatch:r.cdpBatch, jpeg:r.jpeg, cdpPipeline:r.cdpPipeline
+      });
+      if (typeof r.aac === 'boolean') setOn('aac', r.aac);
+      refresh();
+      setRenderStatus('AUTO TUNE APPLIED', 'good');
+    } catch (e) { setRenderStatus('AUTO TUNE FAILED: ' + e.message, 'bad'); }
+  }
+  async function showPreflight(){
+    try {
+      var response = await fetch('/api/preflight');
+      var data = await response.json();
+      setRenderStatus('NODE ' + data.node + ' / ' + data.platform + ' / CPU ' + data.cpus + ' / ffmpeg ' +
+        (data.ffmpeg ? 'OK' : 'MISSING') + ' / ffprobe ' + (data.ffprobe ? 'OK' : 'MISSING') +
+        ' / playwright ' + (data.playwright ? 'OK' : 'MISSING'), data.ready ? 'good' : 'bad');
+    } catch (e) { setRenderStatus('PREFLIGHT FAILED: ' + e.message, 'bad'); }
+  }
+
+  function cliDefaults(name){
+    var map = {
+      'out-root':val('outRoot') || 'build',
+      out:joinOut('build'),
+      output:joinOut('unicode-full.mp4'),
+      fps:num('fps',10), batch:num('batch',6000), crf:num('crf',18), preset:val('preset') || 'veryfast',
+      shards:num('shards',1), parallel:num('parallel',1), stagger:num('staggerSec',0), 'need-mb':num('needMb',0),
+      intro:joinOut('intro.mp4'), outro:joinOut('outro.mp4'), video:joinOut('unicode-full.mp4'),
+      bgm:val('bgmInput') || 'bgm/UFM.mp3', list:'', 'max-hours':num('segmentMaxHours',9.9),
+      'segment-seconds':''
+    };
+    return Object.prototype.hasOwnProperty.call(map, name) ? map[name] : '';
+  }
+  function renderCliFields(){
+    var entry = cliCatalog[$('cliCommand').value] || {};
+    $('cliCommandLabel').textContent = entry.label || 'NO COMMAND';
+    var subs = $('cliSubcommand');
+    subs.innerHTML = '';
+    if (entry.subcommands) {
+      entry.subcommands.forEach(function(name){
+        var option = document.createElement('option');
+        option.value = name; option.textContent = name.toUpperCase();
+        subs.appendChild(option);
+      });
+      subs.disabled = false;
+    } else {
+      var none = document.createElement('option');
+      none.value = ''; none.textContent = '(NONE)';
+      subs.appendChild(none); subs.disabled = true;
+    }
+    $('cliPositional').disabled = !entry.positional;
+    var host = $('cliFields');
+    host.innerHTML = '';
+    (entry.options || []).forEach(function(opt){
+      if (opt.type === 'flag') {
+        var btn = document.createElement('button');
+        btn.type = 'button'; btn.className = 'toggle';
+        btn.setAttribute('data-cli-flag', opt.name); btn.setAttribute('aria-pressed','false');
+        var span = document.createElement('span'); span.textContent = opt.name.toUpperCase();
+        var dot = document.createElement('i');
+        btn.appendChild(span); btn.appendChild(dot);
+        btn.addEventListener('click', function(){
+          btn.setAttribute('aria-pressed', btn.getAttribute('aria-pressed') === 'true' ? 'false' : 'true');
+        });
+        host.appendChild(btn);
+        return;
+      }
+      var field = document.createElement('div'); field.className = 'field';
+      var label = document.createElement('label'); label.textContent = opt.name;
+      var input = document.createElement('input');
+      input.type = opt.type === 'number' ? 'number' : 'text';
+      input.value = cliDefaults(opt.name);
+      input.setAttribute('data-cli-name', opt.name);
+      field.appendChild(label); field.appendChild(input); host.appendChild(field);
+    });
+  }
+  function collectCliBody(){
+    var args = {};
+    Array.prototype.forEach.call($('cliFields').querySelectorAll('[data-cli-name]'), function(input){
+      var value = input.value.trim();
+      if (value !== '') args[input.getAttribute('data-cli-name')] = value;
+    });
+    Array.prototype.forEach.call($('cliFields').querySelectorAll('[data-cli-flag]'), function(btn){
+      args[btn.getAttribute('data-cli-flag')] = btn.getAttribute('aria-pressed') === 'true';
+    });
+    return {
+      command:$('cliCommand').value,
+      subcommand:$('cliSubcommand').disabled ? '' : $('cliSubcommand').value,
+      positional:{ out:$('cliPositional').value.trim() || 'build' },
+      outRoot:val('outRoot') || 'build',
+      args:args
+    };
+  }
+  async function loadCliCatalog(){
+    try {
+      var response = await fetch('/api/cli/options');
+      cliCatalog = await response.json();
+      var sel = $('cliCommand');
+      sel.innerHTML = '';
+      Object.keys(cliCatalog).forEach(function(name){
+        var option = document.createElement('option');
+        option.value = name; option.textContent = name.toUpperCase();
+        sel.appendChild(option);
+      });
+      renderCliFields();
+    } catch (e) { setRenderStatus('CLI CATALOG UNAVAILABLE: ' + e.message, 'bad'); }
+  }
+  async function previewCli(){
+    try {
+      var data = await renderApi('/api/cli/preview', collectCliBody());
+      cliPreviewText = data.command;
+      $('cliPreview').textContent = cliPreviewText + '\n\nTASK ID: ' + data.taskId;
+      setRenderStatus('CLI COMMAND PREVIEWED', 'good');
+    } catch (e) { setRenderStatus('CLI PREVIEW FAILED: ' + e.message, 'bad'); }
+  }
+  function copyCliText(){
+    if (!cliPreviewText) { setRenderStatus('NO COMMAND TO COPY', 'bad'); return; }
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(cliPreviewText).then(function(){ setRenderStatus('CLI COMMAND COPIED', 'good'); }, function(){ fallbackCopyText(cliPreviewText); });
+    } else fallbackCopyText(cliPreviewText);
+  }
+  function fallbackCopyText(text){
+    $('cliPreview').textContent = text;
+    var range = document.createRange();
+    range.selectNodeContents($('cliPreview'));
+    var selection = window.getSelection(); selection.removeAllRanges(); selection.addRange(range);
+    try { document.execCommand('copy'); setRenderStatus('CLI COMMAND COPIED', 'good'); }
+    catch (e) { setRenderStatus('COPY MANUALLY', 'bad'); }
+  }
+  async function runCli(){
+    try {
+      var data = await renderApi('/api/cli/run', collectCliBody());
+      setRenderStatus('CLI STARTED pid=' + data.pid + ' id=' + data.taskId, 'good');
+      $('cliPreview').textContent = 'RUNNING: ' + data.taskId + '\nLOG: ' + data.logPath;
+      pollState();
+    } catch (e) { setRenderStatus('CLI RUN FAILED: ' + e.message, 'bad'); }
+  }
+
+  $('applyPathsBtn').addEventListener('click', applyOutputPaths);
+  $('outRoot').addEventListener('change', applyOutputPaths);
+  $('startBtn').addEventListener('click', startRender);
+  $('resumeBtn').addEventListener('click', startRender);
+  $('stopBtn').addEventListener('click', stopRender);
+  $('discardBtn').addEventListener('click', discardTask);
+  $('cleanBtn').addEventListener('click', cleanTemp);
+  $('refreshBtn').addEventListener('click', pollState);
+  $('autoTuneBtn').addEventListener('click', autoTune);
+  $('preflightBtn').addEventListener('click', showPreflight);
+  $('cliCommand').addEventListener('change', renderCliFields);
+  $('cliPreviewBtn').addEventListener('click', previewCli);
+  $('cliCopyBtn').addEventListener('click', copyCliText);
+  $('cliRunBtn').addEventListener('click', runCli);
+
   $('modeRow').addEventListener('click', function(e){
     var btn = e.target.closest('button[data-mode]');
     if (btn) setMode(btn.dataset.mode);
@@ -715,11 +1028,11 @@ THANKS | THANKS FOR WATCHING</textarea>
     selectedBlocks = new Set(blocks.filter(function(b){ return wanted.indexOf(b.name) >= 0; }).map(function(b){ return b.name; }));
     refresh(); renderBlockList($('blockSearch').value);
   });
-  ['title','subtitle','tool','version','author','repo','introAlias','outroAlias','script','direction','ranges','fps','batch','shards','parallel','staggerSec','needMb','crf','preset','collectorOut','collectorVideo','introFrames','outroFrames','introSlides','outroSlides','introInput','outroInput','videoInput','bgmInput','finalOutput','segmentMaxHours','segmentOutput'].forEach(function(id){
+  ['outRoot','taskName','title','subtitle','tool','version','author','repo','introAlias','outroAlias','script','direction','ranges','fps','batch','shards','parallel','staggerSec','needMb','crf','preset','collectorOut','collectorVideo','introFrames','outroFrames','introSlides','outroSlides','introInput','outroInput','videoInput','bgmInput','finalOutput','segmentMaxHours','segmentOutput'].forEach(function(id){
     $(id).addEventListener('input', refresh);
     $(id).addEventListener('change', refresh);
   });
-  ['keepFrames','splitOutput','noAudio','aac','renderIntro','renderMux'].forEach(function(id){
+  ['keepFrames','splitOutput','noAudio','aac','renderIntro','renderMux','resumeToggle','gcToggle'].forEach(function(id){
     $(id).addEventListener('click', function(){ setOn(id, !isOn(id)); refresh(); });
   });
   function setParam(id, value){ $(id).value = value; }
@@ -778,8 +1091,13 @@ THANKS | THANKS FOR WATCHING</textarea>
   window.addEventListener('resize', fitStage);
   fitStage();
 
-  setMode('blocks');
+  setMode('all');
   renderBlockList('');
+  if (/^https?:$/.test(window.location.protocol)) {
+    pollState();
+    loadCliCatalog();
+    stateTimer = window.setInterval(pollState, 2000);
+  }
 })();
 </script>
 </body>

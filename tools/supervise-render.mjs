@@ -11,25 +11,36 @@ import {
   arg,
   loadConfigFromArg,
   resolveRanges,
+  resolveOutput,
+  outputRootOf,
+  applyEnvironment,
   validateConfig,
   segmentsFromRanges,
   rangeCount,
   formatRanges
 } from './video-config.mjs';
+import { ensureState, updateState, scanSegments, tailFile } from './render-runtime.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
 const argv = process.argv.slice(2);
 const CONFIG_FILE = arg(argv, 'config', null);
 const config = loadConfigFromArg(argv);
+applyEnvironment(config);
 const ranges = resolveRanges(config);
 validateConfig(config, ranges);
+
+const OUT_ROOT = outputRootOf(config, argv);
+const OUT = resolveOutput(config, argv, arg(argv, 'out', config.collector.out));
+const STATE = ensureState(OUT_ROOT, config, argv, {
+  stage: 'collector',
+  totalSegments: segmentsFromRanges(ranges, Number(arg(argv, 'batch', config.collector.batch))).length
+});
 
 const BATCH = Number(arg(argv, 'batch', config.collector.batch));
 const SHARDS = Math.max(1, Number(arg(argv, 'shards', config.collector.shards)) || 1);
 const PARALLEL = Math.max(1, Math.min(SHARDS, Number(arg(argv, 'parallel', config.collector.parallel)) || 1));
 const STAGGER = Math.max(0, Number(arg(argv, 'stagger', config.collector.staggerSec)) || 0) * 1000;
-const OUT = path.resolve(ROOT, String(arg(argv, 'out', config.collector.out)));
 const FPS = Number(arg(argv, 'fps', config.collector.fps));
 const SEG_TOTAL = segmentsFromRanges(ranges, BATCH).length;
 const TARGET = Number(arg(argv, 'target', SEG_TOTAL));
@@ -67,12 +78,14 @@ function launchShard(shard) {
   // (stdin is dropped before the launch handshake), so the shard must stay attached.
   const childArgs = [
     SCRIPT, 'all',
+    '--out-root', OUT_ROOT,
     '--batch', String(BATCH),
     '--shards', String(SHARDS),
     '--shard', String(shard),
     '--no-concat'
   ];
   if (CONFIG_FILE && CONFIG_FILE !== 'true') childArgs.push('--config', String(CONFIG_FILE));
+  if (config.runtime?.resume === false) childArgs.push('--no-resume');
   const child = spawn(process.execPath, childArgs, { cwd: ROOT, stdio: ['ignore', out, out], windowsHide: true });
   return child;
 }
@@ -133,6 +146,16 @@ async function main() {
     const alive = [...running.keys()];
     console.log(new Date().toISOString(), 'segments', done + '/' + TARGET, 'alive', alive.join(',') || '-',
       'running', running.size + '/' + PARALLEL, 'free', freeMB() + 'MB');
+    updateState(OUT_ROOT, {
+      stage: 'collector',
+      status: 'running',
+      doneSegments: done,
+      totalSegments: TARGET,
+      alive,
+      running: running.size,
+      freeMB: freeMB(),
+      message: 'segments ' + done + '/' + TARGET
+    });
     if (done >= TARGET) break;
 
     for (const [shard, child] of [...running]) {
@@ -141,9 +164,11 @@ async function main() {
       if (child.exitCode === 0) {
         finished.add(shard);
         console.log('shard', shard, 'finished');
+        updateState(OUT_ROOT, { message: 'shard ' + shard + ' finished', logTail: tailFile(path.join(logDir, 'shard' + shard + '.log'), 40) });
       } else {
         failures++;
         console.log('shard', shard, 'exited with', child.exitCode, '- retrying');
+        updateState(OUT_ROOT, { message: 'shard ' + shard + ' failed, retrying', logTail: tailFile(path.join(logDir, 'shard' + shard + '.log'), 40) });
         if (failures > 60) throw new Error('too many shard failures');
         pending.push(shard);
       }
@@ -161,7 +186,7 @@ async function main() {
 
   console.log('all segments done, concatenating...');
   stopRunning();
-  const out = path.resolve(ROOT, String(arg(argv, 'output', config.collector.output)));
+  const out = resolveOutput(config, argv, arg(argv, 'output', config.collector.output));
   await new Promise((resolve, reject) => {
     const listPath = path.join(segDir, 'concat-list.txt');
     const files = fs.readdirSync(segDir).filter((f) => /^seg_\d{7}_\d{7}\.mp4$/.test(f)).sort();
@@ -171,7 +196,12 @@ async function main() {
     child.on('close', (code) => (code === 0 ? resolve() : reject(new Error('ffmpeg exit ' + code))));
     child.on('error', reject);
   });
+  updateState(OUT_ROOT, { status: 'done', stage: 'collector-done', doneSegments: scanSegments(OUT_ROOT, TARGET), message: 'SUPERVISOR_DONE ' + out });
   console.log('SUPERVISOR_DONE', out);
 }
 
-main().catch((e) => { console.error('SUPERVISOR_ERR', e.stack || e.message); process.exit(1); });
+main().catch((e) => {
+  updateState(OUT_ROOT, { status: 'error', stage: 'collector-error', message: (e && (e.stack || e.message)) || String(e) });
+  console.error('SUPERVISOR_ERR', e.stack || e.message);
+  process.exit(1);
+});

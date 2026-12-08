@@ -3,14 +3,16 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { ROOT, arg, hasArg, loadConfigFromArg, resolvePath } from './video-config.mjs';
+import { ROOT, arg, hasArg, loadConfigFromArg, resolveOutput, outputRootOf, applyEnvironment } from './video-config.mjs';
 
 const argv = process.argv.slice(2);
 const config = loadConfigFromArg(argv);
+applyEnvironment(config);
+const OUT_ROOT = outputRootOf(config, argv);
 const composite = config.compositor || {};
 
 function resolve(name) {
-  return path.isAbsolute(String(name)) ? String(name) : path.resolve(ROOT, String(name));
+  return resolveOutput(config, argv, name);
 }
 
 function splitPattern(output, custom) {

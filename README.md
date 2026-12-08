@@ -18,6 +18,47 @@
 
 B站置顶跳转表：[BILIBILI-TIMESTAMPS.md](BILIBILI-TIMESTAMPS.md)（17 平面短版 + 完整 430 段，供视频观众跳回仓库）
 
+## Quick start (English)
+
+The interface is intentionally English-only. This section is enough for a new user to run the viewer and the video tools without Chinese documentation.
+
+Requirements: Node.js 20+, Python 3.10+, ffmpeg/ffprobe on `PATH` (or set `FFMPEG` / `FFPROBE`), Playwright Chromium (or set `UNICODE_CHROMIUM_PATH` to Chrome/Edge), and a local copy of `CodeCharts.pdf` if you need the original PDF glyphs.
+
+```bash
+npm ci
+npx playwright install chromium
+python -m pip install -r requirements.txt
+python tools/fetch-data.py
+npm run data:build
+npm run data:charts
+```
+
+Open the viewer:
+
+```bash
+python tools/serve.py
+# http://127.0.0.1:8000/
+```
+
+Open the English render GUI:
+
+```bash
+npm run render:gui
+# http://127.0.0.1:8787/video-config.html
+```
+
+In the GUI: set `SAVE LOCATION`, click `APPLY PATHS TO ALL OUTPUTS`, choose the code-point range, adjust parameters or click `AUTO TUNE`, then click `CHECK ENVIRONMENT` and `START TASK`. Progress, logs and the final output path are shown in `06 / RENDER CONTROL`. Use `STOP` + `RESUME INTERRUPTED` to continue later, or `DISCARD TASK` to throw the interrupted task away. Only one task can run at a time. `07 / CLI PARITY` exposes every CLI option and can preview or run the exact command.
+
+Minimal checks:
+
+```bash
+npm run check:env
+npm run config:check
+npm test
+```
+
+State files live in the save location: `.render-state.json` (progress), `.render-task.lock` (single-task lock), `render.log` or `cli-<command>.log` (logs). Collector segments are merged into `unicode-full.mp4`; the final split step only cuts `build/unicode-final.mp4` into parts and never merges the parts back. The viewer's H-zone layout is intentionally at its original position; do not re-tighten it.
+
 ## 不想敲命令
 
 Windows 用户可以按“零基础”方式使用：
@@ -129,13 +170,44 @@ npm run data:build
 npm run data:charts
 ```
 
-`data:charts` 会生成约 700 MB 字形分片，是把 PDF 字形画进视频的必要步骤，耗时取决于机器。
+`data:charts` 会生成约 1 GB 字形分片（当前 10 个分片，缓存版本 `182`），是把 PDF 字形画进视频的必要步骤，耗时取决于机器。
 
 ### 4. 用 GUI 写配置
 
 直接双击 `video-config.html`，或者运行 `npm run config:gui` 后打开 <http://localhost:8000/video-config.html>。
 
-GUI 可以自由写配置：选择全码位、非私用区、Unicode 区块或自定义码位范围；填写标题、副标题、作者、仓库、片头/片尾别名等原片文案；调整 FPS、分段大小、分片数、片头片尾帧数、BGM 与输出路径。高级区域可以直接编辑 JSON，也可以导入已有配置。点击“下载 video-config.json”，把文件放在项目根目录。
+GUI 可以自由写配置：选择全码位、非私用区、Unicode 区块或自定义码位范围；填写标题、副标题、作者、仓库、片头/片尾别名等原片文案；调整 FPS、分段大小、分片数、片头片尾帧数、BGM 与输出路径。高级区域可以直接编辑 JSON，也可以导入已有配置。点击“下载 video-config.json”，把文件放在项目根目录。默认选择是全码位；“BLOCKS”需要自己勾选区块，不会偷偷只生成 128 帧。
+
+更推荐用 Node 自带的控制界面：`npm run render:gui`，然后打开 <http://127.0.0.1:8787/video-config.html>。它不需要 Python，也不需要额外依赖，Windows / Linux / macOS 都能用。界面里的 `06 / RENDER CONTROL` 可以：
+
+- 填写 `SAVE LOCATION` 后点 `APPLY PATHS TO ALL OUTPUTS`，所有中间文件和成片都会落到你指定的目录；可填绝对路径（`D:\unicode-render`、`/data/unicode-render`），也可填相对路径。
+- `CHECK ENVIRONMENT` 检查 Node、ffmpeg、ffprobe、Playwright、浏览器和数据文件；`AUTO TUNE` 按 CPU / 内存生成推荐参数。
+- `START TASK` 启动任务，进度、日志尾、当前分段和状态每 2 秒刷新；同一时刻只允许一个任务，重复启动会直接拒绝。
+- `STOP` 会中断任务并记为 `interrupted`；下次点 `RESUME INTERRUPTED` 会从已完成的分段和帧继续。`DISCARD TASK` 则清掉该任务的临时帧、分段和锁，重新来过。
+- 切换到不同任务时，默认回收上一个任务的临时数据，保留已导出的成片；在高级 JSON 里把 `runtime.gcOnSwitch` 设为 `false` 可关闭。
+- `AUTO TUNE` 与状态里的 `plan` 会按环境分配四类组件：截帧器（`shards` / `parallel` / `cdpBatch` / JPEG）、合帧器（单并发编码 + `threads` / `crf` / `preset`）、多段合并器（stream-copy + faststart + 帧数校验）、音画合成器（copy / AAC / 无声按 BGM 情况选择）。
+
+`07 / CLI PARITY` 把命令行参数也镜像到界面：可选择 `render-video`、`capture-unicode`（`sample / segment / all / concat / probe / watch`）、`supervise-render`、`capture-intro-outro`、`mux-video`、`split-video` 和 `encode-frames`，逐项填写参数后可以 `PREVIEW COMMAND`、复制命令或 `RUN CLI`。执行走白名单脚本和数组参数，不经过 shell；同样受“一次一个任务”约束，日志写到输出目录的 `cli-<command>.log`。这样 CLI 有的参数，GUI 也能直接用。
+
+纯命令行也可以用同一套能力：`npm run check:env` 打印环境检查，`npm run render:config` 启动任务。单任务锁写在输出目录的 `.render-task.lock`，状态写在 `.render-state.json`，日志在 `render.log` 或 `cli-<command>.log`。
+
+### GUI / CLI reference (English)
+
+| Goal | GUI control | CLI equivalent |
+| --- | --- | --- |
+| Full pipeline | `START TASK` | `npm run render:config` |
+| Preview commands without running | `CHECK ENVIRONMENT` + `AUTO TUNE` + command preview | `npm run config:check` |
+| One segment / sample | `07 / CLI PARITY` → `capture-unicode` → `sample` or `segment` | `node tools/capture-unicode.mjs sample` / `segment --start N --count N` |
+| Master the shard supervisor | `07 / CLI PARITY` → `supervise-render` | `node tools/supervise-render.mjs --config video-config.json` |
+| Intro / outro only | `07 / CLI PARITY` → `capture-intro-outro` | `node tools/capture-intro-outro.mjs --config video-config.json` |
+| Audio + video mux only | `07 / CLI PARITY` → `mux-video` | `node tools/mux-video.mjs --config video-config.json` |
+| Split the final video only | `07 / CLI PARITY` → `split-video` | `node tools/split-video.mjs --config video-config.json` |
+| Recover encoder | `07 / CLI PARITY` → `encode-frames` | `node tools/encode-frames.mjs build` |
+| Continue interrupted task | `RESUME INTERRUPTED` | Start the same task again; completed segments/frames are reused |
+| Drop interrupted task | `DISCARD TASK` | Remove `.render-state.json`, frames, segments and lock manually |
+| Watch progress | `06 / RENDER CONTROL` | stdout, `build/logs/shardN.log`, `.render-state.json` |
+
+Stage plan shown in the GUI state: `capturer = shards/parallel/batch/cdpBatch`; `merger = one encoder at a time with threads/crf/preset`; `concat = stream-copy + faststart + frame verification`; `mux = stream-copy / AAC / silent`. All labels in the interface remain English by design.
 
 片头片尾按原片文案渲染：`AUTHOR`、`REPO`、`SCRIPT` 等字段都可在 GUI 调整；`TOOL` 固定为 `Yushichadao VIDEO CONFIG`，GUI 只读且配置加载层强制覆盖，不会写入画面。B站和来源网址只展示在 GUI 页面。
 
@@ -490,7 +562,7 @@ npm test
 | `npm test` 报 `missing file: pdf-*.woff2` | 这三个字体由 `CodeCharts.pdf` 本地生成，按许可不随仓库分发 | 先跑 `python tools/fetch-data.py` 和 `npm run data:charts`；只改页面时忽略提示即可，当前 smoke test 不会因此失败 |
 | `render:supervise` 报 `ffmpeg not found` 或找不到作者本机路径 | 渲染脚本只认 `FFMPEG` 环境变量或 `PATH` | 设置 `FFMPEG=/path/to/ffmpeg`，或把 `ffmpeg` 放进 `PATH`；不要用写死的绝对路径 |
 | `render:mux` 报 `missing BGM` | `bgm/UFM.mp3` 不随仓库分发 | 先跑 `npm run bgm:fetch`；也可用 `--bgm` 指向自备音频，或用 `--no-audio`；详见 `THIRD_PARTY_NOTICES.md` |
-| 生成字形后页面仍是系统字体 | `CHUNK_VERSION` 与页面 `?v=` 不一致，不可变缓存未更新 | 同步 `tools/export-codecharts.py` 的 `CHUNK_VERSION`、`chart-glyphs-loader.js` 和 `index.html` 里的 `?v=`，当前统一为 `170` |
+| 生成字形后页面仍是系统字体 | `CHUNK_VERSION` 与页面 `?v=` 不一致，不可变缓存未更新 | 同步 `tools/export-codecharts.py` 的 `CHUNK_VERSION`、`chart-glyphs-loader.js` 和 `index.html` 里的 `?v=`；当前字形分片为 `182`，数据层为 `171` |
 | 双击 `.bat` 后提示 `is not recognized as an internal or external command`，或中文提示变成乱码 | 旧版 Release ZIP 的 `.bat` 是 LF 换行，中文全角标点在 cmd 的 DBCS 代码页下会被误拆；当前 `v1.0.0` 已修复 | 重新下载 Release `v1.0.0` 的 Source code (ZIP)；暂不重下时按“不想敲命令”里的 PowerShell 步骤启动 |
 
 这些检查已经写进脚本和 CI；从 GitHub clone 后按“干净 clone 自检”执行即可，不需要改源码。

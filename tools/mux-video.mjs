@@ -4,12 +4,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { arg, hasArg, loadConfigFromArg } from './video-config.mjs';
+import { arg, hasArg, loadConfigFromArg, outputRootOf, resolveOutput, applyEnvironment } from './video-config.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
 const argv = process.argv.slice(2);
 const config = loadConfigFromArg(argv);
+applyEnvironment(config);
+const OUT_ROOT = outputRootOf(config, argv);
 
 function withSuffix(file, suffix) {
   if (!suffix) return file;
@@ -18,7 +20,7 @@ function withSuffix(file, suffix) {
 }
 
 function input(name, label) {
-  const target = path.resolve(ROOT, name);
+  const target = resolveOutput(config, argv, name);
   if (!fs.existsSync(target)) {
     console.error(`missing ${label}: ${target}`);
     process.exit(1);
@@ -42,8 +44,11 @@ const outro = input(outroName, 'outro video');
 const noAudio = hasArg(argv, 'no-audio') || !!config.compositor.noAudio;
 const aacAudio = hasArg(argv, 'aac') || !!config.compositor.aac;
 const bgm = noAudio ? null : input(arg(argv, 'bgm', config.compositor.bgm), 'BGM');
-const out = path.resolve(ROOT, String(arg(argv, 'output', config.compositor.output)));
-const list = path.resolve(ROOT, String(arg(argv, 'list', 'build/mux/video-list.txt')));
+const out = resolveOutput(config, argv, arg(argv, 'output', config.compositor.output));
+const listArg = arg(argv, 'list', null);
+const list = listArg && listArg !== 'true'
+  ? resolveOutput(config, argv, listArg)
+  : path.join(path.dirname(out), 'mux', 'video-list.txt');
 
 fs.mkdirSync(path.dirname(out), { recursive: true });
 fs.mkdirSync(path.dirname(list), { recursive: true });
