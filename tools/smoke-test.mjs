@@ -210,8 +210,8 @@ check(guiHtml.includes('id="outRoot"') && guiHtml.includes('id="startBtn"') &&
 check(guiHtml.includes('id="cliCommand"') && guiHtml.includes('id="cliPreviewBtn"') &&
   guiHtml.includes('id="cliRunBtn"') && guiHtml.includes('id="cliFields"'),
   'video-config.html: CLI parity panel missing');
-check(guiHtml.includes('QUICK HELP') && guiHtml.includes('README.md#quick-start-english'),
-  'video-config.html: English help card missing');
+check(guiHtml.includes('QUICK HELP') && guiHtml.includes('README.md / ZH'),
+  'video-config.html: English help card / original DOCS button missing');
 const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
 check(readme.includes('## Quick start (English)') && readme.includes('### GUI / CLI reference (English)'),
   'README.md: English onboarding docs missing');
