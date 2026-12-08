@@ -10,7 +10,8 @@
     "jpeg": false,
     "cdpPipeline": false,
     "cdpBatch": 16,
-    "threads": 2
+    "threads": 2,
+    "encoderConcurrent": 4
   },
   "runtime": {
     "taskName": "unicode-full-atlas",
@@ -36,15 +37,16 @@
   "collector": {
     "fps": 10,
     "batch": 6000,
-    "shards": 1,
+    "shards": 16,
     "parallel": 1,
+    "capturers": 8,
     "staggerSec": 0,
     "needMb": 0,
     "crf": 18,
     "preset": "veryfast",
     "out": ".",
     "output": "unicode-full-atlas.mp4",
-    "keepFrames": false
+    "keepFrames": true
   },
   "introOutro": {
     "introFrames": 150,
