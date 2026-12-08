@@ -507,8 +507,13 @@ async function main() {
         const { start, count } = segments[index];
         const name = segName(start, count);
         const video = path.join(segDir, name);
-        if (fs.existsSync(video) && fs.statSync(video).size > 0) { console.log('skip', name); completedFrames += count; continue; }
         const frames = path.join(outRoot, 'frames', name.replace(/\.mp4$/, ''));
+        if (fs.existsSync(video) && fs.statSync(video).size > 0) {
+          if (!keepFrames) removeTree(frames);
+          console.log('skip', name);
+          completedFrames += count;
+          continue;
+        }
         const resumeFrom = resume ? existingFrames(frames, count) : 0;
         if (opt['capture-only'] === true || opt['capture-only'] === 'true') {
           if (resumeFrom >= count) { console.log('frames already ready:', name); completedFrames += count; continue; }

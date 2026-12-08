@@ -28,6 +28,7 @@ import {
   buildRenderPlan,
   acquireTaskLock,
   releaseTaskLock,
+  cleanupTemp,
   readState
 } from './render-runtime.mjs';
 
@@ -85,6 +86,10 @@ function resumeArgs() {
   return hasArg(argv, 'no-resume') || config.runtime?.resume === false ? ['--no-resume'] : [];
 }
 
+function collectorVideo() {
+  return resolveOutput(config, argv, arg(argv, 'output', config.collector.output));
+}
+
 function collectorCommand() {
   const shards = Math.max(1, PLAN.capturer.shards || 1);
   const common = [
@@ -93,7 +98,7 @@ function collectorCommand() {
     '--capturers', String(PLAN.capturer.parallel),
     '--batch', String(arg(argv, 'batch', config.collector.batch)),
     '--out', resolveOutput(config, argv, arg(argv, 'out', config.collector.out)),
-    '--output', resolveOutput(config, argv, arg(argv, 'output', config.collector.output)),
+    '--output', collectorVideo(),
     '--fps', String(arg(argv, 'fps', config.collector.fps))
   ];
   if (shards > 1) {
@@ -113,7 +118,7 @@ function introCommand() {
 }
 
 function muxCommand() {
-  return [process.execPath, path.join(HERE, 'mux-video.mjs'), ...sharedArgs()];
+  return [process.execPath, path.join(HERE, 'mux-video.mjs'), ...sharedArgs(), '--video', collectorVideo()];
 }
 
 function splitCommand() {
@@ -163,6 +168,7 @@ try {
     if (label === 'COLLECTOR' && STATE) scanSegments(OUT_ROOT, TOTAL_SEGMENTS);
   }
   const final = resolveOutput(config, argv, config.compositor.output);
+  if (!DRY_RUN && !config.collector.keepFrames) cleanupTemp(OUT_ROOT, { frames: true, segments: false, logs: false });
   if (STATE) updateState(OUT_ROOT, {
     status: 'done',
     stage: 'done',

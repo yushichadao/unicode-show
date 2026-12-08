@@ -150,7 +150,7 @@
   "compositor": {
     "intro": "intro.mp4",
     "outro": "outro.mp4",
-    "video": "unicode-full.mp4",
+    "video": "unicode18-new.mp4",
     "bgm": "bgm/UFM.mp3",
     "output": "build/unicode18-new-final.mp4",
     "noAudio": false,

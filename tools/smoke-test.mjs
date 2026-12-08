@@ -201,7 +201,14 @@ check(config.collector.keepFrames === false, 'video config: raw frame retention 
 for (const name of ['video-config.full-keepframes.json', 'video-config.unicode18-new.json']) {
   const clientConfig = JSON.parse(fs.readFileSync(path.join(ROOT, name), 'utf8'));
   check(clientConfig.collector.keepFrames === false, name + ': raw frame retention must default to off');
+  check(path.basename(clientConfig.compositor.video) === path.basename(clientConfig.collector.output),
+    name + ': mux input must follow collector output');
 }
+const renderVideoSource = fs.readFileSync(path.join(ROOT, 'tools', 'render-video.mjs'), 'utf8');
+check(/['"]--video['"]\s*,?\s*collectorVideo\(\)/.test(renderVideoSource),
+  'render-video: mux must use the collector output explicitly');
+check(/if \(!DRY_RUN && !config\.collector\.keepFrames\) cleanupTemp\(OUT_ROOT, \{ frames: true, segments: false, logs: false \}\)/.test(renderVideoSource),
+  'render-video: successful tasks must sweep leftover frame directories without touching dry runs');
 const storageEstimate = estimateStorage(config, ROOT);
 check(storageEstimate.requiredGB > 0 && typeof storageEstimate.warning === 'string',
   'render runtime: storage estimate missing or invalid');

@@ -378,6 +378,7 @@ async function captureClip(name, clip, out) {
     '-show_entries', 'format=duration,size', '-of', 'json', out
   ], { encoding: 'utf8', windowsHide: true });
   console.log(name + ':', out, probe.stdout.trim());
+  removeTree(framesDir);
 }
 
 const clips = buildClips();

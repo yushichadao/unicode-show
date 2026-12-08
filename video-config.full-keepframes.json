@@ -105,7 +105,7 @@
   "compositor": {
     "intro": "intro.mp4",
     "outro": "outro.mp4",
-    "video": "unicode-full.mp4",
+    "video": "unicode-full-keepframes.mp4",
     "bgm": "bgm/UFM.mp3",
     "output": "build/unicode-final-keepframes.mp4",
     "noAudio": false,
