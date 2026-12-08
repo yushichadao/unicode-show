@@ -306,7 +306,7 @@ U+1F600-U+1F60F</textarea>
             </select>
           </div>
           <div class="field" data-tier-only="advanced"><label for="collectorOut">OUT DIR</label><input id="collectorOut" type="text" value="build"></div>
-          <div class="field wide" data-tier-only="advanced"><label for="collectorVideo">MAIN VIDEO</label><input id="collectorVideo" type="text" value="unicode-full.mp4"></div>
+          <div class="field wide" data-tier-only="advanced"><label for="collectorVideo">MAIN VIDEO / SOURCE NAME</label><input id="collectorVideo" type="text" value="unicode-full.mp4"></div>
           <button class="toggle wide" id="keepFrames" type="button" aria-pressed="false" data-tier-only="advanced"><span>KEEP FRAMES / ADVANCED ONLY</span><i></i></button>
           <div class="hint wide" data-tier-only="advanced">FRAME FILES ARE OFF BY DEFAULT. ENABLE ONLY IF YOU NEED THE RAW PNG/JPG SEQUENCE AFTER ENCODING.</div>
           <div class="btn-row wide" style="margin-top:12px" data-tier-only="advanced">
@@ -349,7 +349,7 @@ THANKS | THANKS FOR WATCHING</textarea>
         <div class="card-body grid">
           <div class="field"><label for="introInput">INTRO VIDEO</label><input id="introInput" type="text" value="intro.mp4"></div>
           <div class="field"><label for="outroInput">OUTRO VIDEO</label><input id="outroInput" type="text" value="outro.mp4"></div>
-          <div class="field"><label for="videoInput">MAIN VIDEO</label><input id="videoInput" type="text" value="unicode-full.mp4"></div>
+          <div class="field"><label for="videoInput">MAIN VIDEO / AUTO</label><input id="videoInput" type="text" value="unicode-full.mp4" readonly title="AUTOMATICALLY FOLLOWS COLLECTOR MAIN VIDEO SOURCE NAME"></div>
           <div class="field"><label for="bgmInput">BGM</label><input id="bgmInput" type="text" value="bgm/UFM.mp3"></div>
           <div class="field wide"><label for="finalOutput">FINAL OUTPUT</label><input id="finalOutput" type="text" value="build/unicode-final.mp4"></div>
           <button class="toggle" id="splitOutput" type="button" aria-pressed="true"><span>SPLIT OUTPUT</span><i></i></button>
@@ -587,8 +587,25 @@ THANKS | THANKS FOR WATCHING</textarea>
   function isOn(id){ return $(id).getAttribute('aria-pressed') === 'true'; }
   function setOn(id, value){ $(id).setAttribute('aria-pressed', value ? 'true' : 'false'); }
 
+  function mainVideoName(){
+    return val('collectorVideo') || 'unicode-full.mp4';
+  }
+  function mainVideoPath(){
+    var value = mainVideoName();
+    return /^[A-Za-z]:[\\/]|^[\\/]/.test(value) ? value : joinOut(value);
+  }
+  function syncMainVideoName(){
+    var value = mainVideoName();
+    if ($('videoInput').value !== value) $('videoInput').value = value;
+    var cliPath = mainVideoPath();
+    Array.prototype.forEach.call($('cliFields').querySelectorAll('[data-cli-name="output"], [data-cli-name="video"]'), function(input){
+      if (input.value !== cliPath) input.value = cliPath;
+    });
+    return value;
+  }
   function collectConfig(){
     var ranges = currentRanges();
+    var mainVideo = syncMainVideoName();
     var selection = { mode:mode };
     if (mode === 'blocks') selection.blocks = Array.from(selectedBlocks).sort();
     if (mode === 'ranges') selection.ranges = $('ranges').value.split(/\r?\n/).map(function(x){ return x.trim(); }).filter(function(x){ return x && x[0] !== '#'; });
@@ -629,7 +646,7 @@ THANKS | THANKS FOR WATCHING</textarea>
         crf:num('crf',18),
         preset:val('preset') || 'veryfast',
         out:val('collectorOut') || 'build',
-        output:val('collectorVideo') || 'unicode-full.mp4',
+        output:mainVideo,
         keepFrames:document.body.getAttribute('data-tier') === 'advanced' && isOn('keepFrames')
       },
       introOutro:{
@@ -641,7 +658,7 @@ THANKS | THANKS FOR WATCHING</textarea>
       compositor:{
         intro:val('introInput') || 'intro.mp4',
         outro:val('outroInput') || 'outro.mp4',
-        video:val('videoInput') || 'unicode-full.mp4',
+        video:mainVideo,
         bgm:val('bgmInput') || 'bgm/UFM.mp3',
         output:val('finalOutput') || 'build/unicode-final.mp4',
         noAudio:isOn('noAudio'),
@@ -737,8 +754,9 @@ THANKS | THANKS FOR WATCHING</textarea>
     $('needMb').value = c.needMb == null ? 0 : c.needMb;
     $('crf').value = c.crf == null ? 18 : c.crf;
     $('preset').value = c.preset || 'veryfast';
+    var mainVideo = c.output || mx.video || 'unicode-full.mp4';
     $('collectorOut').value = c.out || 'build';
-    $('collectorVideo').value = c.output || 'unicode-full.mp4';
+    $('collectorVideo').value = mainVideo;
     setOn('keepFrames', !!c.keepFrames);
     $('introFrames').value = io.introFrames == null ? 150 : io.introFrames;
     $('outroFrames').value = io.outroFrames == null ? 100 : io.outroFrames;
@@ -746,7 +764,7 @@ THANKS | THANKS FOR WATCHING</textarea>
     $('outroSlides').value = slidesToText(io.outroSlides);
     $('introInput').value = mx.intro || 'intro.mp4';
     $('outroInput').value = mx.outro || 'outro.mp4';
-    $('videoInput').value = mx.video || 'unicode-full.mp4';
+    $('videoInput').value = mainVideo;
     $('bgmInput').value = mx.bgm || 'bgm/UFM.mp3';
     $('finalOutput').value = mx.output || 'build/unicode-final.mp4';
     setOn('splitOutput', mx.segmentMaxHours !== 0);
@@ -756,6 +774,7 @@ THANKS | THANKS FOR WATCHING</textarea>
     setOn('aac', !!mx.aac);
     setOn('renderIntro', mx.renderIntro !== false);
     setOn('renderMux', mx.renderMux !== false);
+    syncMainVideoName();
     setMode(mode);
     renderBlockList($('blockSearch').value);
   }
@@ -990,10 +1009,10 @@ THANKS | THANKS FOR WATCHING</textarea>
     var map = {
       'out-root':val('outRoot') || 'build',
       out:joinOut('build'),
-      output:joinOut('unicode-full.mp4'),
+      output:mainVideoPath(),
       fps:num('fps',10), batch:num('batch',6000), crf:num('crf',18), preset:val('preset') || 'veryfast',
       shards:num('shards',0), capturers:num('parallel',0), parallel:num('parallel',1), stagger:num('staggerSec',0), 'need-mb':num('needMb',0),
-      intro:joinOut('intro.mp4'), outro:joinOut('outro.mp4'), video:joinOut('unicode-full.mp4'),
+      intro:joinOut('intro.mp4'), outro:joinOut('outro.mp4'), video:mainVideoPath(),
       bgm:val('bgmInput') || 'bgm/UFM.mp3', list:'', 'max-hours':num('segmentMaxHours',9.9),
       'segment-seconds':''
     };
@@ -1145,8 +1164,8 @@ THANKS | THANKS FOR WATCHING</textarea>
     refresh(); renderBlockList($('blockSearch').value);
   });
   ['outRoot','taskName','title','subtitle','tool','version','author','repo','introAlias','outroAlias','script','direction','ranges','fps','batch','shards','parallel','staggerSec','needMb','crf','preset','collectorOut','collectorVideo','introFrames','outroFrames','introSlides','outroSlides','introInput','outroInput','videoInput','bgmInput','finalOutput','segmentMaxHours','segmentOutput'].forEach(function(id){
-    $(id).addEventListener('input', refresh);
-    $(id).addEventListener('change', refresh);
+    $(id).addEventListener('input', function(){ if (id === 'collectorVideo') syncMainVideoName(); refresh(); });
+    $(id).addEventListener('change', function(){ if (id === 'collectorVideo') syncMainVideoName(); refresh(); });
   });
   ['keepFrames','splitOutput','noAudio','aac','renderIntro','renderMux','resumeToggle','gcToggle'].forEach(function(id){
     $(id).addEventListener('click', function(){ setOn(id, !isOn(id)); refresh(); });

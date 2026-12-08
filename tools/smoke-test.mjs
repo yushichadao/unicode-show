@@ -6,6 +6,7 @@ import {
   FIXED_TOOL,
   autoRuntime,
   loadConfig,
+  linkCollectorOutput,
   resolveRanges,
   rangeCount,
   parseRangeSpec,
@@ -204,6 +205,9 @@ for (const name of ['video-config.full-keepframes.json', 'video-config.unicode18
   check(path.basename(clientConfig.compositor.video) === path.basename(clientConfig.collector.output),
     name + ': mux input must follow collector output');
 }
+const linkedLegacy = linkCollectorOutput({ collector: { output: 'auto-main.mp4' }, compositor: { video: 'old.mp4' } });
+check(linkedLegacy.compositor.video === 'auto-main.mp4',
+  'video config: legacy mux input must auto-follow collector output');
 const renderVideoSource = fs.readFileSync(path.join(ROOT, 'tools', 'render-video.mjs'), 'utf8');
 check(/['"]--video['"]\s*,?\s*collectorVideo\(\)/.test(renderVideoSource),
   'render-video: mux must use the collector output explicitly');
@@ -221,6 +225,9 @@ const etaEstimate = estimateEta({
 check(etaEstimate.remainingSec === 600 && /^0:10:00$/.test(etaEstimate.label),
   'render runtime: remaining-time estimate missing or invalid');
 const guiHtml = fs.readFileSync(path.join(ROOT, 'video-config.html'), 'utf8');
+check(/function syncMainVideoName\(\)\{[\s\S]*?data-cli-name="output"[\s\S]*?data-cli-name="video"/.test(guiHtml) &&
+  /setOn\('renderMux', mx\.renderMux !== false\);\s*syncMainVideoName\(\);/.test(guiHtml),
+  'video-config.html: main video name must auto-follow collector source in compositor and CLI');
 check(guiHtml.includes('id="tool"'), 'video-config.html: TOOL field missing');
 check(/id="tool"[^>]*readonly/.test(guiHtml), 'video-config.html: TOOL field must be readonly');
 check(/id="runtime"[^>]*readonly/.test(guiHtml), 'video-config.html: RUNTIME field must be readonly');

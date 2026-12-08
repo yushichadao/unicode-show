@@ -285,10 +285,17 @@ function unicodeData() {
   return dataCache;
 }
 
+export function linkCollectorOutput(config) {
+  const mainVideo = config?.collector?.output;
+  if (mainVideo && config?.compositor) config.compositor.video = mainVideo;
+  return config;
+}
+
 export function loadConfig(file) {
   if (!file || file === 'true') {
     const config = merge(DEFAULT_CONFIG, {});
     config.video.tool = FIXED_TOOL;
+    linkCollectorOutput(config);
     try {
       config.video.runtime = autoRuntime(config);
     } catch {
@@ -309,6 +316,7 @@ export function loadConfig(file) {
   }
   const config = merge(DEFAULT_CONFIG, parsed);
   config.video.tool = FIXED_TOOL;
+  linkCollectorOutput(config);
   try {
     config.video.runtime = autoRuntime(config);
   } catch {
