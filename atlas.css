@@ -83,7 +83,7 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:var(--bg-de
 .block .value{white-space:normal;overflow-wrap:anywhere}
 .props .label{white-space:nowrap}
 .props .value{white-space:normal;overflow-wrap:anywhere;text-wrap:pretty;text-align:right}
-.regions{position:absolute;right:var(--pad);bottom:260px;display:flex;flex-direction:column;align-items:flex-end}
+.regions{position:absolute;right:var(--pad);bottom:316px;display:flex;flex-direction:column;align-items:flex-end}
 .regions:empty{display:none}
 .regions .row{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:10px 6px;max-width:588px}
 .regions .slot{display:flex;flex:none;flex-direction:column;align-items:center;gap:1px;min-width:0}

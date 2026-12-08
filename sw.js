@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var CACHE = 'unicode-show-glyphs-v55';
+  var CACHE = 'unicode-show-glyphs-v56';
   var PREFIX = 'unicode-show-glyphs-';
   var SCOPE = new URL('./', self.location.href).pathname;
 
