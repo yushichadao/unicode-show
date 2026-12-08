@@ -344,6 +344,8 @@ npm start
 
 `data:charts` 会生成约 700 MB 的字形分片，耗时取决于机器；只改页面样式不需要跑它。
 
+视频渲染有强制字体门槛：`PressStart2P.woff2` 与三个 `pdf-*.woff2` 必须存在并在浏览器中成功加载。缺任何一个时，`render-video.mjs`、`supervise-render.mjs`、GUI 和抓帧器都会直接失败，提示先运行 `npm run fonts`（必要时先 `npm run setup`）；不会使用系统字体回退出片。页面预览与视频成片是两套口径：预览可以在没有 PDF 字形层时显示占位，但成片不允许。
+
 ### 干净 clone 自检
 
 用户从仓库自己搭建时，按下面顺序确认每一层都能独立通过：
@@ -568,6 +570,7 @@ npm test
 | 启动时提示缺 Node / Python / Playwright / Python 依赖 | `tools/bootstrap.mjs` 检测到缺口 | 按窗口打印的命令运行 `npm run setup`；随后 `npm run doctor` 复查。`ffmpeg` / `ffprobe` 需按提示自己安装 |
 | 公开站的 `video-config.html` 只显示 LOCAL RUNTIME REQUIRED | 那是静态说明页，不是本机渲染服务 | 运行 `npm run start:gui` 或双击 `一键GUI.bat`，再打开 <http://127.0.0.1:8787/video-config.html> |
 | `npm test` 报 `missing file: pdf-*.woff2` | 这三个字体由 `CodeCharts.pdf` 本地生成，按许可不随仓库分发 | 先跑 `python tools/fetch-data.py` 和 `npm run data:charts`；只改页面时忽略提示即可，当前 smoke test 不会因此失败 |
+| 渲染报 `REQUIRED FONTS MISSING` 或 `REQUIRED FONTS NOT INSTALLED/LOADED` | 视频任务禁止系统字体回退，四个必需字体未全部就位 | 运行 `npm run fonts`，必要时先 `npm run setup`，然后用 `npm run check:env` 复查 |
 | `render:supervise` 报 `ffmpeg not found` 或找不到作者本机路径 | 渲染脚本只认 `FFMPEG` 环境变量或 `PATH` | 设置 `FFMPEG=/path/to/ffmpeg`，或把 `ffmpeg` 放进 `PATH`；不要用写死的绝对路径 |
 | `render:mux` 报 `missing BGM` | `bgm/UFM.mp3` 不随仓库分发 | 先跑 `npm run bgm:fetch`；也可用 `--bgm` 指向自备音频，或用 `--no-audio`；详见 `THIRD_PARTY_NOTICES.md` |
 | 生成字形后页面仍是系统字体 | `CHUNK_VERSION` 与页面 `?v=` 不一致，不可变缓存未更新 | 同步 `tools/export-codecharts.py` 的 `CHUNK_VERSION`、`chart-glyphs-loader.js` 和 `index.html` 里的 `?v=`；当前字形分片为 `182`，数据层为 `171` |
@@ -579,7 +582,7 @@ npm test
 
 - 完整字形分片和 PDF 字体不随仓库分发，必须由使用者本地自行提取。
 - 页面需要通过 HTTP 打开；直接用 `file://` 可能加载不了分片。
-- 没有分片时字形会回退到系统字体，不代表最终 PDF 字形效果。
+- 没有分片时页面预览只显示占位字形；视频渲染会直接失败，不会使用系统字体回退。
 - 全量渲染依赖本机磁盘空间和 ffmpeg 性能。
 - 视频和 BGM 不随仓库分发。
 

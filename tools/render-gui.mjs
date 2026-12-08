@@ -259,6 +259,9 @@ function guardEnvironment(config, checkBinaries = true) {
   if (checkBinaries && !info.playwright) problems.push('PLAYWRIGHT MISSING');
   if (checkBinaries && !info.ffmpeg) problems.push('FFMPEG MISSING');
   if (checkBinaries && !info.ffprobe) problems.push('FFPROBE MISSING');
+  for (const [name, ok] of Object.entries(info.fonts || {})) {
+    if (!ok) problems.push('FONT MISSING: ' + name + ' / RUN npm run fonts');
+  }
   if (problems.length) {
     throw Object.assign(new Error('UNSUPPORTED_ENVIRONMENT: ' + problems.join(' · ')), { status: 409, info, problems });
   }

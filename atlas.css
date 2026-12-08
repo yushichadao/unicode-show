@@ -16,7 +16,7 @@
   --grid:hsl(var(--range-h) 24% 44% / .09);
   --accent:hsl(var(--range-h) 50% 34%);
   --accent-soft:hsl(var(--range-h) 44% 64% / .30);
-  --pixel:"PressStart2P",monospace;
+  --pixel:"PressStart2P";
   --panel:hsl(var(--range-h) 30% 86% / .96);
   --data-size:17px;--aux-size:12px;--label-col:240px;
   --radical-size:44px;--radical-number-size:44px;--radical-inner-gap:10px;--radical-item-gap:20px;
@@ -55,8 +55,6 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:var(--bg-de
 .glyph svg{width:560px;height:560px;display:block}
 .glyph .fallback,.glyph .token{font-family:var(--pixel)}
 .glyph .fallback{font-size:120px;line-height:1.2}
-.glyph .sysglyph{font-family:"Segoe UI Symbol","Segoe UI Historic","Noto Sans CJK SC","Noto Sans","Microsoft YaHei","SimSun",system-ui,sans-serif;font-size:300px;line-height:1;color:var(--fg-soft)}
-.glyph .sysglyph.wide{font-size:260px}
 .glyph .token{font-size:56px;line-height:1.2;letter-spacing:.06em}
 .glyph .undefined-stack{position:absolute;inset:0;display:block}
 .glyph .undefined-mark{position:absolute;left:50%;top:50%;width:280px;height:280px;transform:translate(-50%,-50%);display:flex;align-items:center;justify-content:center}
@@ -64,7 +62,7 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:var(--bg-de
 .glyph .undefined-token{position:absolute;left:50%;top:calc(50% + 168px);transform:translateX(-50%);font:26px/1.2 var(--pixel);white-space:nowrap;letter-spacing:0;color:var(--fg)}
 .glyph-source{position:absolute;left:50%;top:34px;transform:translateX(-50%);display:flex;gap:12px;font:var(--data-size)/1.4 var(--pixel);letter-spacing:.04em;color:var(--fg-soft);white-space:nowrap}
 .glyph-source span:last-child{color:var(--muted)}
-.glyph-radicals{position:absolute;left:0;right:0;bottom:18px;display:flex;flex-wrap:nowrap;justify-content:center;align-items:center;gap:var(--radical-item-gap);white-space:nowrap;font:var(--radical-number-size)/1 "PDFUnihanInfo",monospace;color:var(--fg-soft)}
+.glyph-radicals{position:absolute;left:0;right:0;bottom:18px;display:flex;flex-wrap:nowrap;justify-content:center;align-items:center;gap:var(--radical-item-gap);white-space:nowrap;font:var(--radical-number-size)/1 "PDFUnihanInfo";color:var(--fg-soft)}
 .glyph-radicals .radical-item{display:grid;grid-template-columns:var(--radical-size) max-content;flex:none;align-items:center;justify-items:center;column-gap:var(--radical-inner-gap)}
 .glyph-radicals b,.glyph-radicals .radical-svg{display:flex;width:var(--radical-size);height:var(--radical-size);align-items:center;justify-content:center;justify-self:center}
 .glyph-radicals b{font-family:"PDFCJKRadicals";font-size:var(--radical-size);font-weight:400;line-height:1;text-align:center}
@@ -101,7 +99,6 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:var(--bg-de
 .jmap .jvalue{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--fg-soft)}
 .jmap .jcode{color:var(--muted);margin-right:4px}
 .jmap .jname{color:var(--fg-soft);margin-left:1px}
-.jmap .pdfchar{font-family:serif;vertical-align:baseline;color:var(--fg)}
 .jmap .jref .pdfchar{line-height:0}
 .jmap .jchartglyph{display:inline-block;overflow:visible;color:var(--fg)}
 .jmap .pdfchar.combining{margin-left:-1em}

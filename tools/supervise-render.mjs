@@ -37,7 +37,12 @@ const STATE = ensureState(OUT_ROOT, config, argv, {
   totalSegments: segmentsFromRanges(ranges, Number(arg(argv, 'batch', config.collector.batch))).length
 });
 
-const PLAN = buildRenderPlan(config, preflight());
+const ENV_INFO = preflight();
+const MISSING_FONTS = Object.entries(ENV_INFO.fonts || {}).filter(([, ok]) => !ok).map(([name]) => name);
+if (MISSING_FONTS.length) {
+  throw new Error('REQUIRED FONTS MISSING: ' + MISSING_FONTS.join(', ') + ' / RUN npm run fonts THEN npm run setup');
+}
+const PLAN = buildRenderPlan(config, ENV_INFO);
 const BATCH = Number(arg(argv, 'batch', config.collector.batch));
 const SHARDS = Math.max(1, Number(arg(argv, 'shards', PLAN.capturer.shards)) || 1);
 const capturerArg = arg(argv, 'capturers', null);

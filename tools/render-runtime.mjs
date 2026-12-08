@@ -303,6 +303,8 @@ export function preflight() {
   const chromium = chromiumCandidates.filter(Boolean).map((bin) => ({ bin, exists: fs.existsSync(bin) }));
   const dataFiles = ['index.html', 'unicode-data.js', 'radical-data.js', 'chart-notes.js', 'chart-glyphs-loader.js'];
   const data = Object.fromEntries(dataFiles.map((name) => [name, fs.existsSync(path.join(ROOT, name))]));
+  const fontFiles = ['PressStart2P.woff2', 'pdf-unihaninfo.woff2', 'pdf-cjkradicals.woff2', 'pdf-sealradicals.woff2'];
+  const fonts = Object.fromEntries(fontFiles.map((name) => [name, fs.existsSync(path.join(ROOT, name))]));
   const bgm = fs.existsSync(path.join(ROOT, 'bgm', 'UFM.mp3'));
   return {
     node: process.version,
@@ -316,8 +318,10 @@ export function preflight() {
     playwright,
     chromium,
     data,
+    fonts,
     bgm,
-    ready: !!(ffmpeg && ffprobe && playwright && data['index.html'] && data['unicode-data.js'])
+    ready: !!(ffmpeg && ffprobe && playwright && data['index.html'] && data['unicode-data.js'] &&
+      fontFiles.every((name) => fonts[name]))
   };
 }
 

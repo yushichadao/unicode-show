@@ -41,6 +41,7 @@
   const maxFixedTags = 18;
   const INVALID_FONTS = new Set(['UnihanInfo', 'Arial', 'Arial,Bold', 'ArialNarrow', 'MyriadPro-Bold', 'MyriadPro-It', 'MyriadPro-Regular', 'MyriadPro-Light', 'SegoeUILightForUTC']);
   const RADICAL_FONTS = new Set(['CJKRadicals', 'CMEXShuowenSeal']);
+  const REQUIRED_FONTS = ['PressStart2P', 'PDFUnihanInfo', 'PDFCJKRadicals', 'PDFSealRadicals'];
   const PDF_PLACEHOLDER = {
     reserved: { p: 'M945 727Q1003 670 1003 335Q1003 210 992 84Q975 -111 938 -147Q879 -205 527 -205Q428 -205 318 -197Q171 -187 115 -168Q59 -149 38 -98Q-2 0 -2 297Q-2 669 60 733Q96 770 264 787Q364 797 486 797Q606 797 725 785Q905 767 945 727ZM280 -117L83 81Q96 -43 128 -75Q156 -103 280 -117ZM584 -129L75 381Q74 342 74 299Q74 224 77 164L365 -125Q443 -130 523 -130Q555 -130 584 -129ZM843 -99L106 637Q95 609 86 532Q82 495 79 453L661 -127Q790 -120 843 -99ZM917 117L321 714L300 712Q187 702 143 679L884 -61Q905 -12 917 117ZM691 711L922 480Q915 584 900 624Q882 669 835 686Q797 700 691 711ZM926 399L607 718Q548 721 489 721Q441 721 393 719L923 189Q927 261 927 330Q927 366 926 399Z', u: 1000 },
     noncharacter: { p: 'M945 727Q1003 670 1003 335Q1003 210 992 84Q975 -111 938 -147Q879 -205 527 -205Q428 -205 318 -197Q171 -187 115 -168Q59 -149 38 -98Q-2 0 -2 297Q-2 669 60 733Q96 770 264 787Q364 797 486 797Q606 797 725 785Q905 767 945 727Z', u: 1000 }
@@ -496,13 +497,6 @@
     }).join('') + '</div>';
   }
 
-  function systemGlyphMarkup(cp) {
-    if (cp > 0x10FFFF) return '';
-    const ch = String.fromCodePoint(cp);
-    const width = /[\u1100-\u11FF\u2E80-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF]|[\uD840-\uD8BF][\uDC00-\uDFFF]/.test(ch) ? 'wide' : '';
-    return '<div class="sysglyph ' + width + '">' + escapeHtml(ch) + '</div>';
-  }
-
   function glyphMarkup(cp, name, category, glyph) {
     const noncharacter = isNoncharacter(cp) || /not a character/i.test(name);
     const reserved = category === 'Cn' || category === 'Co' || category === 'Cs' || /reserve|private use/i.test(name);
@@ -510,8 +504,8 @@
     if (/reserve|private use/i.test(name)) return undefinedMarkup('reserved');
     if (!glyph && reserved) return undefinedMarkup('reserved');
     if (glyph) return chartSvg(glyph, 420);
-    if (!hasChartLayer()) return systemGlyphMarkup(cp);
-    return '';
+    // No system-font glyph fallback: without PDF data the frame uses the PDF placeholder path.
+    return undefinedMarkup('reserved');
   }
 
   function rangeHue(block) {
@@ -638,12 +632,6 @@
 
   const NOTE_CODE_RE = /[0-9A-F]{4,6}/g;
 
-  function noteGlyphSpan(pua, ratio, dy, combining) {
-    const style = 'font-size:' + (ratio || 1).toFixed(4) + 'em' +
-      (dy ? ';vertical-align:' + dy.toFixed(4) + 'em' : '');
-    return '<span class="pdfchar' + (combining ? ' combining' : '') + '" style="' + style + '">' + String.fromCodePoint(pua) + '</span>';
-  }
-
   function noteCodePoints(segments) {
     const list = typeof segments === 'string' ? [['t', segments]] : (segments || []);
     const out = [];
@@ -687,8 +675,7 @@
   function noteGlyphFromSegment(seg, cp, combining) {
     const resolved = Number.isFinite(cp) ? cp : notePuaCp().get(seg[1]);
     const glyph = Number.isFinite(resolved) ? chartGlyph(resolved, '') : null;
-    if (glyph) return noteChartGlyph(glyph);
-    return noteGlyphSpan(seg[1], seg[2], seg[3] || combining);
+    return noteChartGlyph(glyph || PDF_PLACEHOLDER.reserved);
   }
 
   function noteSegmentsMarkup(segments) {
@@ -730,7 +717,7 @@
       const cp = ch.codePointAt(0);
       if (cp === 0x00A0) { out += ' '; continue; }
       if (cp < 128 || NOTE_PIXEL_UNICODE.has(cp)) { out += escapeHtml(ch); continue; }
-      out += '<span class="pdfchar">' + escapeHtml(ch) + '</span>';
+      out += noteChartGlyph(chartGlyph(cp, '') || PDF_PLACEHOLDER.reserved);
     }
     return out;
   }
@@ -858,7 +845,7 @@
       line('VERSION:', '-') +
       line('ALIAS:', '-') +
       line('DECOMPOSITION:', '-') +
-      line('FONT:', outOfRange ? '-' : isPlaceholderCp(cp, row) ? 'SpecialsUC6' : glyph ? glyph.f : hasChartLayer() ? 'PDF CHART REFERENCE' : 'SYSTEM FONT / NO PDF LAYER');
+      line('FONT:', outOfRange ? '-' : isPlaceholderCp(cp, row) ? 'SpecialsUC6' : glyph ? glyph.f : hasChartLayer() ? 'PDF CHART REFERENCE' : 'PDF DATA UNAVAILABLE');
     const stats = libraryStats();
     const plane = cp >> 16;
     const planeBlocks = stats.planeBlocks.get(plane);
@@ -928,7 +915,7 @@
       line('VERSION:', age ? readable('UNICODE ' + age) : '-') +
       line('ALIAS:', dash(strings[row[12]] || strings[row[9]] || '')) +
       line('DECOMPOSITION:', dash(strings[row[10]] || '')) +
-      line('FONT:', placeholder ? 'SpecialsUC6' : glyph ? glyph.f : hasChartLayer() ? 'PDF CHART REFERENCE' : 'SYSTEM FONT / NO PDF LAYER');
+      line('FONT:', placeholder ? 'SpecialsUC6' : glyph ? glyph.f : hasChartLayer() ? 'PDF CHART REFERENCE' : 'PDF DATA UNAVAILABLE');
 
     const span = blockSpan[row[3]] || { first: cp, last: cp };
     const stats = libraryStats();
@@ -1546,6 +1533,32 @@
     });
   }
 
+  async function loadRequiredFonts() {
+    window.__FONT_READY = false;
+    window.__FONT_ERROR = '';
+    window.__REQUIRED_FONTS = REQUIRED_FONTS.slice();
+    if (!document.fonts || !document.fonts.load || !document.fonts.check) {
+      window.__FONT_ERROR = 'FONT API MISSING / SYSTEM FONT USAGE BLOCKED';
+      return false;
+    }
+    const missing = [];
+    for (const family of REQUIRED_FONTS) {
+      const spec = '16px "' + family + '"';
+      try {
+        const faces = await document.fonts.load(spec);
+        if (!faces.length || !document.fonts.check(spec)) missing.push(family);
+      } catch (_) {
+        missing.push(family);
+      }
+    }
+    if (missing.length) {
+      window.__FONT_ERROR = 'MISSING FONTS: ' + missing.join(', ') + ' / RUN npm run fonts';
+      return false;
+    }
+    window.__FONT_READY = true;
+    return true;
+  }
+
   async function start() {
     // Parse URL query params for initial code point
     let initialCp = null;
@@ -1591,17 +1604,15 @@
     drawGuides();
     setLoading('LOADING NEXT 1000 GLYPHS...', 0.82);
     try { await prefetchAhead(1000); } catch (_) {}
-    if (document.fonts && document.fonts.load) {
-      try {
-        await Promise.all(['16px PDFUnihanInfo', '16px PDFCJKRadicals', '16px PDFSealRadicals']
-          .map((spec) => document.fonts.load(spec)));
-      } catch (_) { /* fall back to system fonts */ }
-    }
     if (document.fonts && document.fonts.ready) {
       try { await document.fonts.ready; } catch (_) {}
-      drawGuides();
     }
-    await finishLoading(loaded ? 'READY' : 'READY / SYSTEM FONT FALLBACK');
+    if (!(await loadRequiredFonts())) {
+      setLoading('FONT ERROR / SYSTEM FONT USAGE BLOCKED', 1);
+      return;
+    }
+    drawGuides();
+    await finishLoading(loaded ? 'READY' : 'READY / PDF CHART REFERENCE');
     addEventListener('resize', () => { fitCanvas(); drawGuides(); });
   }
 

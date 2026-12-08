@@ -50,7 +50,13 @@ if (!DRY_RUN) {
     process.exit(2);
   }
 }
-const PLAN = buildRenderPlan(config, preflight());
+const ENV_INFO = preflight();
+const MISSING_FONTS = Object.entries(ENV_INFO.fonts || {}).filter(([, ok]) => !ok).map(([name]) => name);
+if (MISSING_FONTS.length) {
+  console.error('REQUIRED FONTS MISSING: ' + MISSING_FONTS.join(', ') + ' / RUN npm run fonts THEN npm run setup');
+  process.exit(2);
+}
+const PLAN = buildRenderPlan(config, ENV_INFO);
 process.env.UNICODE_CAPTURERS = String(PLAN.capturer.parallel);
 process.env.UNICODE_ENCODER_CONCURRENT = String(PLAN.merger.concurrent);
 const STATE = DRY_RUN ? null : initState(OUT_ROOT, config, argv, {

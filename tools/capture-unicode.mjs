@@ -143,6 +143,20 @@ async function openPage(browser) {
     null,
     { timeout: 300000 }
   );
+  await page.waitForFunction(
+    () => window.__FONT_READY === true || !!window.__FONT_ERROR,
+    null,
+    { timeout: 300000 }
+  );
+  const fonts = await page.evaluate(() => ({
+    ready: window.__FONT_READY === true,
+    error: window.__FONT_ERROR || '',
+    required: window.__REQUIRED_FONTS || []
+  }));
+  if (!fonts.ready) {
+    throw new Error('REQUIRED FONTS NOT INSTALLED/LOADED: ' + (fonts.error || 'unknown') +
+      ' / RUN npm run fonts THEN npm run setup');
+  }
   await page.evaluate(() => document.fonts.ready);
   return page;
 }
@@ -215,7 +229,8 @@ function ensureGlyphShardsExpr(cp) {
     'for(const n of want){if(window.chartShardReady&&window.loadChartShard&&!window.chartShardReady(n)){',
     'const ok=await window.loadChartShard(n);if(ok)loaded=true;}}',
     'if(loaded){document.getElementById("prev").click();document.getElementById("next").click();}',
-    'return loaded;',
+    'const bad=document.querySelectorAll("#canvas .sysglyph,#canvas .glyph-radicals b,#canvas .jmap .pdfchar").length;',
+    'return {loaded:loaded,bad:bad};',
     '})()'
   ].join('');
 }
@@ -242,6 +257,9 @@ async function ensureGlyphShards(page, cp) {
       document.getElementById('prev').click();
       document.getElementById('next').click();
     }
+    const bad = document.querySelectorAll('#canvas .sysglyph,#canvas .glyph-radicals b,#canvas .jmap .pdfchar').length;
+    if (bad) throw new Error('SYSTEM FONT FALLBACK DETECTED: ' + bad + ' node(s)');
+    return loaded;
   }, cp);
 }
 
@@ -331,7 +349,17 @@ async function captureFrames(page, start, count, frameDir, onProgress, resumeInd
       const results = await Promise.all(jobs);
       for (let k = 0; k < kinds.length; k++) {
         if (kinds[k] === 'next') { cursor++; continue; }
-        if (kinds[k] === 'shards') continue;
+        if (kinds[k] === 'shards') {
+          const result = results[k];
+          if (result.exceptionDetails) {
+            throw new Error('SHARD/FONT CHECK FAILED: ' +
+              (result.exceptionDetails.exception?.description || result.exceptionDetails.text || 'unknown'));
+          }
+          if (result.result?.value?.bad) {
+            throw new Error('SYSTEM FONT FALLBACK DETECTED: ' + result.result.value.bad + ' node(s)');
+          }
+          continue;
+        }
         if (kinds[k] !== 'shot') continue;
         const shot = results[k];
         const i = base + kinds.slice(0, k).filter((x) => x === 'shot').length;

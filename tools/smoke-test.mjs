@@ -130,6 +130,11 @@ check(/function percent\(value\)\s*\{\s*return value\.toFixed\(4\) \+ '%';/.test
   'atlas.js: progress percent must keep four decimals');
 check(!/PDFChartNotes|pdf-chart-notes\.woff2/.test(atlasCss), 'atlas.css: note glyph font must not be referenced');
 check(!/PDFChartNotes|pdf-chart-notes\.woff2/.test(atlasJs), 'atlas.js: note glyph font must not be loaded');
+check(!/systemGlyphMarkup|SYSTEM FONT FALLBACK/.test(atlasJs), 'atlas.js: system font fallback must be disabled');
+check(!/\.sysglyph|system-ui|font-family:serif/.test(atlasCss), 'atlas.css: system font fallback must be removed');
+check(/__FONT_READY/.test(atlasJs), 'atlas.js: required font gate missing');
+check(/REQUIRED FONTS NOT INSTALLED\/LOADED/.test(fs.readFileSync(path.join(ROOT, 'tools', 'capture-unicode.mjs'), 'utf8')),
+  'capture-unicode.mjs: required font gate missing');
 check(/--font/.test(fs.readFileSync(path.join(ROOT, 'tools', 'build-chart-notes.py'), 'utf8')),
   'build-chart-notes.py: note font generation missing');
 

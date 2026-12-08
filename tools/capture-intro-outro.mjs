@@ -332,6 +332,15 @@ async function captureClip(name, clip, out) {
     const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1, reducedMotion: 'reduce' });
     await page.goto(INDEX, { waitUntil: 'load', timeout: 300000 });
     await page.waitForFunction(() => !!(window.UCDATA && window.CHART_GLYPHS && document.getElementById('counter')), null, { timeout: 300000 });
+    await page.waitForFunction(() => window.__FONT_READY === true || !!window.__FONT_ERROR, null, { timeout: 300000 });
+    const fonts = await page.evaluate(() => ({
+      ready: window.__FONT_READY === true,
+      error: window.__FONT_ERROR || ''
+    }));
+    if (!fonts.ready) {
+      throw new Error('REQUIRED FONTS NOT INSTALLED/LOADED: ' + (fonts.error || 'unknown') +
+        ' / RUN npm run fonts THEN npm run setup');
+    }
     await page.evaluate(() => document.fonts.ready);
     await page.evaluate(() => {
       document.getElementById('loading')?.remove();

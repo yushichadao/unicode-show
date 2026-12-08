@@ -158,7 +158,7 @@ function dataReady() {
 }
 
 function glyphsReady() {
-  return ['chart-glyphs-0.js', 'pdf-unihaninfo.woff2', 'pdf-cjkradicals.woff2', 'pdf-sealradicals.woff2']
+  return ['chart-glyphs-0.js', 'PressStart2P.woff2', 'pdf-unihaninfo.woff2', 'pdf-cjkradicals.woff2', 'pdf-sealradicals.woff2']
     .every((name) => fs.existsSync(path.join(ROOT, name)));
 }
 
