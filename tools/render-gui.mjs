@@ -13,7 +13,8 @@ import {
   loadConfigFromArg,
   resolveRanges,
   validateConfig,
-  resolveOutput
+  resolveOutput,
+  applyEnvironment
 } from './video-config.mjs';
 import {
   taskId,
@@ -225,6 +226,47 @@ function stopCurrent(reason = 'interrupted') {
   return true;
 }
 
+const MIN_TOTAL_MB = 4096;
+const MIN_CPUS = 2;
+const ENV_KEYS = ['FFMPEG', 'FFPROBE', 'UNICODE_CHROMIUM_PATH', 'UNICODE_CDP_JPEG', 'UNICODE_CDP_PIPELINE', 'UNICODE_CDP_BATCH'];
+
+function withConfigEnv(config, fn) {
+  const saved = Object.fromEntries(ENV_KEYS.map((key) => [key, process.env[key]]));
+  try {
+    applyEnvironment(config || {});
+    return fn();
+  } finally {
+    for (const key of ENV_KEYS) {
+      if (saved[key] === undefined) delete process.env[key];
+      else process.env[key] = saved[key];
+    }
+  }
+}
+
+function guardEnvironment(config, checkBinaries = true) {
+  const info = withConfigEnv(config || {}, preflight);
+  const problems = [];
+  if ((Number(info.totalMB) || 0) < MIN_TOTAL_MB) problems.push('RAM ' + (Number(info.totalMB) || 0) + ' MB < 4096 MB');
+  if ((Number(info.cpus) || 0) < MIN_CPUS) problems.push('CPU ' + (Number(info.cpus) || 0) + ' < 2 cores');
+  if (checkBinaries && !info.playwright) problems.push('PLAYWRIGHT MISSING');
+  if (checkBinaries && !info.ffmpeg) problems.push('FFMPEG MISSING');
+  if (checkBinaries && !info.ffprobe) problems.push('FFPROBE MISSING');
+  if (problems.length) {
+    throw Object.assign(new Error('UNSUPPORTED_ENVIRONMENT: ' + problems.join(' · ')), { status: 409, info, problems });
+  }
+  return info;
+}
+
+function cliConfigFor(body, outRoot) {
+  if (body.config) return body.config;
+  const name = body.args?.config;
+  if (name && name !== 'true') {
+    const file = path.isAbsolute(String(name)) ? String(name) : path.resolve(ROOT, String(name));
+    if (fs.existsSync(file)) return loadConfig(file);
+  }
+  return { paths: { outputRoot: outRoot } };
+}
+
 function assertSingleTask(outRoot, id, gcOnSwitch = true) {
   if (current && isAlive(current.pid)) {
     if (current.taskId === id && current.outRoot === outRoot) {
@@ -306,6 +348,7 @@ async function startTask(body) {
   const config = loadConfig(configFile);
   const ranges = resolveRanges(config);
   validateConfig(config, ranges);
+  const envInfo = guardEnvironment(config);
   const id = taskId(config, ['--out-root', outRoot]);
   assertSingleTask(outRoot, id, raw.runtime.gcOnSwitch);
   return launchProcess({
@@ -313,7 +356,7 @@ async function startTask(body) {
     args: [process.execPath, path.join(ROOT, 'tools', 'render-video.mjs'), '--config', configFile, '--out-root', outRoot],
     id,
     taskName: raw.runtime.taskName,
-    config: { ...config, plan: buildRenderPlan(config, preflight()) },
+    config: { ...config, plan: buildRenderPlan(config, envInfo) },
     configFile,
     stage: 'starting',
     logName: 'render.log',
@@ -327,6 +370,9 @@ function startCli(body) {
   const args = buildCliCommand(body);
   const id = cliTaskId(outRoot, args);
   const gcOnSwitch = body.gcOnSwitch !== false;
+  const cliConfig = cliConfigFor(body, outRoot);
+  const dryRun = body.args?.['dry-run'] === true || body.args?.['dry-run'] === 'true';
+  guardEnvironment(cliConfig, !dryRun);
   assertSingleTask(outRoot, id, gcOnSwitch);
   const config = {
     paths: { outputRoot: outRoot },

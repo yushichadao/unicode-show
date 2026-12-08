@@ -212,6 +212,8 @@ check(guiHtml.includes('id="cliCommand"') && guiHtml.includes('id="cliPreviewBtn
   'video-config.html: CLI parity panel missing');
 check(guiHtml.includes('QUICK HELP') && guiHtml.includes('README.md / ZH'),
   'video-config.html: English help card / original DOCS button missing');
+check(guiHtml.includes('id="tierRow"') && guiHtml.includes('data-tier-only="advanced"') &&
+  guiHtml.includes('UNSUPPORTED ENVIRONMENT'), 'video-config.html: basic/advanced tiers or hardware guard missing');
 const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
 check(readme.includes('## Quick start (English)') && readme.includes('### GUI / CLI reference (English)'),
   'README.md: English onboarding docs missing');
@@ -221,7 +223,9 @@ check(packageJson.scripts.gui === 'node tools/render-gui.mjs' && packageJson.scr
 const guiServerJs = fs.readFileSync(path.join(ROOT, 'tools/render-gui.mjs'), 'utf8');
 check(/\/api\/render\/state/.test(guiServerJs) && /\/api\/render\/discard/.test(guiServerJs) &&
   /\/api\/cli\/options/.test(guiServerJs) && /\/api\/cli\/run/.test(guiServerJs) &&
-  /TASK_ALREADY_RUNNING/.test(guiServerJs), 'render-gui.mjs: single-task and CLI APIs missing');
+  /TASK_ALREADY_RUNNING/.test(guiServerJs) && /UNSUPPORTED_ENVIRONMENT/.test(guiServerJs) &&
+  /MIN_TOTAL_MB/.test(guiServerJs) && /guardEnvironment/.test(guiServerJs),
+  'render-gui.mjs: single-task, CLI or hardware guard APIs missing');
 const runtimeJs = fs.readFileSync(path.join(ROOT, 'tools/render-runtime.mjs'), 'utf8');
 check(/acquireTaskLock/.test(runtimeJs) && /buildRenderPlan/.test(runtimeJs) && /killProcessTree/.test(runtimeJs),
   'render-runtime.mjs: lock/plan/process helpers missing');

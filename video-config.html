@@ -58,6 +58,9 @@ button{cursor:pointer}
 .brand strong{font:18px/1.5 var(--pixel);letter-spacing:.12em;white-space:nowrap}
 .brand span{color:var(--muted);font:16px/1.5 var(--pixel);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .top-actions{display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end}
+.top-actions .segmented button{height:42px}
+body[data-tier="basic"] [data-tier-only="advanced"]{display:none!important}
+body[data-tier="advanced"] [data-tier-only="basic"]{display:none!important}
 .btn{
   height:42px;padding:0 14px;
   border:1px solid var(--line);background:transparent;color:var(--fg-soft);
@@ -172,6 +175,10 @@ footer{margin-top:auto;padding-top:20px;border-top:1px solid var(--line-strong);
   <div class="topbar-inner">
     <div class="brand"><strong>VIDEO CONFIG</strong><span>RANGE / TOOL / RENDER</span></div>
     <div class="top-actions">
+      <div class="segmented" id="tierRow" role="group" aria-label="SETTING LEVEL">
+        <button type="button" data-tier="basic" aria-pressed="true">BASIC</button>
+        <button type="button" data-tier="advanced" aria-pressed="false">ADVANCED</button>
+      </div>
       <button class="btn" id="importBtn" type="button">IMPORT</button>
       <button class="btn" id="copyBtn" type="button">COPY JSON</button>
       <button class="btn primary" id="downloadBtn" type="button">DOWNLOAD JSON</button>
@@ -286,31 +293,31 @@ U+1F600-U+1F60F</textarea>
         <div class="card-body grid three">
           <div class="field"><label for="fps">FPS</label><input id="fps" type="number" min="1" max="60" value="10"></div>
           <div class="field"><label for="batch">BATCH FRAMES</label><input id="batch" type="number" min="1" value="6000"></div>
-          <div class="field"><label for="shards">SHARDS</label><input id="shards" type="number" min="1" max="16" value="1"></div>
-          <div class="field"><label for="parallel">PARALLEL</label><input id="parallel" type="number" min="1" max="16" value="1"></div>
-          <div class="field"><label for="staggerSec">STAGGER SEC</label><input id="staggerSec" type="number" min="0" max="3600" value="0"></div>
-          <div class="field"><label for="needMb">MEMORY NEED MB</label><input id="needMb" type="number" min="-1" value="0"></div>
-          <div class="hint wide">SHARDS = TOTAL WORKERS · PARALLEL = MAX RUNNING · NEED MB: 0 = AUTO, -1 = NO WAIT, &gt;0 = EXPLICIT</div>
-          <div class="field"><label for="crf">CRF</label><input id="crf" type="number" min="0" max="51" value="18"></div>
-          <div class="field">
+          <div class="field" data-tier-only="advanced"><label for="shards">SHARDS</label><input id="shards" type="number" min="1" max="16" value="1"></div>
+          <div class="field" data-tier-only="advanced"><label for="parallel">PARALLEL</label><input id="parallel" type="number" min="1" max="16" value="1"></div>
+          <div class="field" data-tier-only="advanced"><label for="staggerSec">STAGGER SEC</label><input id="staggerSec" type="number" min="0" max="3600" value="0"></div>
+          <div class="field" data-tier-only="advanced"><label for="needMb">MEMORY NEED MB</label><input id="needMb" type="number" min="-1" value="0"></div>
+          <div class="hint wide" data-tier-only="advanced">SHARDS = TOTAL WORKERS · PARALLEL = MAX RUNNING · NEED MB: 0 = AUTO, -1 = NO WAIT, &gt;0 = EXPLICIT</div>
+          <div class="field" data-tier-only="advanced"><label for="crf">CRF</label><input id="crf" type="number" min="0" max="51" value="18"></div>
+          <div class="field" data-tier-only="advanced">
             <label for="preset">PRESET</label>
             <select id="preset">
               <option>ultrafast</option><option selected>veryfast</option><option>faster</option><option>fast</option><option>medium</option><option>slow</option>
             </select>
           </div>
-          <div class="field"><label for="collectorOut">OUT DIR</label><input id="collectorOut" type="text" value="build"></div>
-          <div class="field wide"><label for="collectorVideo">MAIN VIDEO</label><input id="collectorVideo" type="text" value="unicode-full.mp4"></div>
-          <button class="toggle wide" id="keepFrames" type="button" aria-pressed="false"><span>KEEP FRAMES</span><i></i></button>
-          <div class="btn-row wide" style="margin-top:12px">
+          <div class="field" data-tier-only="advanced"><label for="collectorOut">OUT DIR</label><input id="collectorOut" type="text" value="build"></div>
+          <div class="field wide" data-tier-only="advanced"><label for="collectorVideo">MAIN VIDEO</label><input id="collectorVideo" type="text" value="unicode-full.mp4"></div>
+          <button class="toggle wide" id="keepFrames" type="button" aria-pressed="false" data-tier-only="advanced"><span>KEEP FRAMES</span><i></i></button>
+          <div class="btn-row wide" style="margin-top:12px" data-tier-only="advanced">
             <button class="btn soft" id="presetRecommended" type="button">RECOMMENDED</button>
             <button class="btn quiet" id="presetSerial" type="button">SERIAL LOW MEMORY</button>
             <button class="btn quiet" id="presetParallel" type="button">HIGH MEMORY</button>
           </div>
-          <div class="hint wide">DEFAULT RECOMMENDED: SHARDS 1 · PARALLEL 1 · BATCH 6000 · NEED MB 0 AUTO · SPLIT 9.9H</div>
+          <div class="hint wide" data-tier-only="advanced">DEFAULT RECOMMENDED: SHARDS 1 · PARALLEL 1 · BATCH 6000 · NEED MB 0 AUTO · SPLIT 9.9H</div>
         </div>
       </section>
 
-      <section class="card">
+      <section class="card" data-tier-only="advanced">
         <div class="card-head"><h2>04 / INTRO + OUTRO</h2><span>SLIDES</span></div>
         <div class="card-body grid">
           <div class="field"><label for="introFrames">INTRO FRAMES</label><input id="introFrames" type="number" min="0" value="150"></div>
@@ -336,7 +343,7 @@ THANKS | THANKS FOR WATCHING</textarea>
         </div>
       </section>
 
-      <section class="card">
+      <section class="card" data-tier-only="advanced">
         <div class="card-head"><h2>05 / COMPOSITOR</h2><span>MUX</span></div>
         <div class="card-body grid">
           <div class="field"><label for="introInput">INTRO VIDEO</label><input id="introInput" type="text" value="intro.mp4"></div>
@@ -381,7 +388,7 @@ THANKS | THANKS FOR WATCHING</textarea>
         </div>
       </section>
 
-      <section class="card">
+      <section class="card" data-tier-only="advanced">
         <div class="card-head"><h2>07 / CLI PARITY</h2><span id="cliCommandLabel">NO COMMAND</span></div>
         <div class="card-body grid">
           <div class="field"><label for="cliCommand">CLI COMMAND</label><select id="cliCommand"></select></div>
@@ -397,7 +404,7 @@ THANKS | THANKS FOR WATCHING</textarea>
         </div>
       </section>
 
-      <section class="card">
+      <section class="card" data-tier-only="advanced">
         <div class="card-head"><h2>08 / RAW JSON</h2><span>DIRECT EDIT</span></div>
         <div class="card-body">
           <div class="btn-row" style="margin-bottom:10px">
@@ -848,7 +855,7 @@ THANKS | THANKS FOR WATCHING</textarea>
       pollState();
     } catch (e) { setRenderStatus('CLEAN FAILED: ' + e.message, 'bad'); }
   }
-  async function autoTune(){
+  async function autoTune(silent){
     try {
       var cfg = collectConfig();
       var data = await renderApi('/api/render/plan', { config:cfg, outRoot:cfg.paths.outputRoot });
@@ -861,19 +868,58 @@ THANKS | THANKS FOR WATCHING</textarea>
       });
       if (typeof r.aac === 'boolean') setOn('aac', r.aac);
       refresh();
-      setRenderStatus('AUTO TUNE APPLIED', 'good');
-    } catch (e) { setRenderStatus('AUTO TUNE FAILED: ' + e.message, 'bad'); }
+      if (!silent) setRenderStatus('AUTO TUNE APPLIED', 'good');
+      return r;
+    } catch (e) {
+      if (!silent) setRenderStatus('AUTO TUNE FAILED: ' + e.message, 'bad');
+      return null;
+    }
   }
   async function showPreflight(){
     try {
       var response = await fetch('/api/preflight');
       var data = await response.json();
-      setRenderStatus('NODE ' + data.node + ' / ' + data.platform + ' / CPU ' + data.cpus + ' / ffmpeg ' +
-        (data.ffmpeg ? 'OK' : 'MISSING') + ' / ffprobe ' + (data.ffprobe ? 'OK' : 'MISSING') +
-        ' / playwright ' + (data.playwright ? 'OK' : 'MISSING'), data.ready ? 'good' : 'bad');
+      applyEnvironmentGuard(data);
     } catch (e) { setRenderStatus('PREFLIGHT FAILED: ' + e.message, 'bad'); }
   }
 
+  function setTier(tier){
+    document.body.setAttribute('data-tier', tier);
+    Array.prototype.forEach.call($('tierRow').querySelectorAll('button'), function(btn){
+      btn.setAttribute('aria-pressed', btn.getAttribute('data-tier') === tier ? 'true' : 'false');
+    });
+  }
+  function applyEnvironmentGuard(info){
+    var problems = [];
+    if ((Number(info.totalMB) || 0) < 4096) problems.push('RAM ' + (Number(info.totalMB) || 0) + ' MB < 4096 MB');
+    if ((Number(info.cpus) || 0) < 2) problems.push('CPU ' + (Number(info.cpus) || 0) + ' < 2 cores');
+    if (!info.playwright) problems.push('PLAYWRIGHT MISSING');
+    if (!info.ffmpeg) problems.push('FFMPEG MISSING');
+    if (!info.ffprobe) problems.push('FFPROBE MISSING');
+    var supported = problems.length === 0;
+    ['startBtn','resumeBtn','cliRunBtn'].forEach(function(id){ $(id).disabled = !supported; });
+    if (supported) {
+      setRenderStatus('ENVIRONMENT OK / ' + info.cpus + ' CORES / ' + info.totalMB + ' MB RAM', 'good');
+    } else {
+      setRenderStatus('UNSUPPORTED ENVIRONMENT: ' + problems.join(' · ') + ' / CONFIG ONLY', 'bad');
+    }
+    return supported;
+  }
+  async function loadEnvironment(){
+    try {
+      var response = await fetch('/api/preflight');
+      var data = await response.json();
+      applyEnvironmentGuard(data);
+    } catch (e) { setRenderStatus('ENVIRONMENT CHECK FAILED: ' + e.message, 'bad'); }
+  }
+  async function applyDefaultsOnce(){
+    try {
+      if (window.sessionStorage && sessionStorage.getItem('unicode.video.defaults.v1')) return;
+      await autoTune(true);
+      if (window.sessionStorage) sessionStorage.setItem('unicode.video.defaults.v1','1');
+      setStatus('DEFAULT PARAMETERS APPLIED FROM THIS COMPUTER', 'good');
+    } catch (e) { /* defaults remain usable */ }
+  }
   function cliDefaults(name){
     var map = {
       'out-root':val('outRoot') || 'build',
@@ -1000,8 +1046,12 @@ THANKS | THANKS FOR WATCHING</textarea>
   $('discardBtn').addEventListener('click', discardTask);
   $('cleanBtn').addEventListener('click', cleanTemp);
   $('refreshBtn').addEventListener('click', pollState);
-  $('autoTuneBtn').addEventListener('click', autoTune);
+  $('autoTuneBtn').addEventListener('click', function(){ autoTune(false); });
   $('preflightBtn').addEventListener('click', showPreflight);
+  $('tierRow').addEventListener('click', function(e){
+    var btn = e.target.closest('button[data-tier]');
+    if (btn) setTier(btn.getAttribute('data-tier'));
+  });
   $('cliCommand').addEventListener('change', renderCliFields);
   $('cliPreviewBtn').addEventListener('click', previewCli);
   $('cliCopyBtn').addEventListener('click', copyCliText);
@@ -1092,9 +1142,12 @@ THANKS | THANKS FOR WATCHING</textarea>
   fitStage();
 
   setMode('all');
+  setTier('basic');
   renderBlockList('');
   if (/^https?:$/.test(window.location.protocol)) {
     pollState();
+    loadEnvironment();
+    applyDefaultsOnce();
     loadCliCatalog();
     stateTimer = window.setInterval(pollState, 2000);
   }

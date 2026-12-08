@@ -49,6 +49,8 @@ npm run render:gui
 
 In the GUI: set `SAVE LOCATION`, click `APPLY PATHS TO ALL OUTPUTS`, choose the code-point range, adjust parameters or click `AUTO TUNE`, then click `CHECK ENVIRONMENT` and `START TASK`. Progress, logs and the final output path are shown in `06 / RENDER CONTROL`. Use `STOP` + `RESUME INTERRUPTED` to continue later, or `DISCARD TASK` to throw the interrupted task away. Only one task can run at a time. `07 / CLI PARITY` exposes every CLI option and can preview or run the exact command.
 
+The interface has two levels. `BASIC` shows only safe, essential settings and the progress controls; `ADVANCED` reveals collector internals, intro/outro, compositor, CLI parity and raw JSON. On first open the page fills default parameters from the current computer (`AUTO TUNE` can be run again at any time). To protect the machine, starting a real task is refused when physical RAM is below 4096 MB, CPU count is below 2, or Playwright / ffmpeg / ffprobe are unavailable. Such a machine can still generate a config, but `START TASK` and `RUN CLI` stay disabled.
+
 Minimal checks:
 
 ```bash
