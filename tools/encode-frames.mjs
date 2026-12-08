@@ -14,7 +14,9 @@ const FPS = 10;
 const framesRoot = path.join(OUT, 'frames');
 const segDir = path.join(OUT, 'segments');
 const FFMPEG = process.env.FFMPEG || 'ffmpeg';
-const FFPROBE = process.env.FFPROBE || (FFMPEG === 'ffmpeg' ? 'ffprobe' : path.join(path.dirname(FFMPEG), 'ffprobe.exe'));
+const FFPROBE = process.env.FFPROBE || (FFMPEG === 'ffmpeg'
+  ? 'ffprobe'
+  : path.join(path.dirname(FFMPEG), 'ffprobe' + (process.platform === 'win32' ? '.exe' : '')));
 const verified = new Set();
 
 function acquireDirLock(dir) {

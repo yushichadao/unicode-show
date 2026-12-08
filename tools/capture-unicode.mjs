@@ -9,7 +9,7 @@
 //   node tools/capture-unicode.mjs probe
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
 import { spawn, spawnSync } from 'node:child_process';
 import {
@@ -28,7 +28,7 @@ import { ensureState, updateState } from './render-runtime.mjs';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
 const TOTAL = 0x110000; // U+0000 .. U+10FFFF
-const INDEX = path.join(ROOT, 'index.html').replace(/\\/g, '/');
+const INDEX = pathToFileURL(path.join(ROOT, 'index.html')).href;
 let OUT_ROOT = ROOT;
 let FFMPEG = 'ffmpeg';
 let FFPROBE = 'ffprobe';
@@ -137,7 +137,7 @@ async function openPage(browser) {
     deviceScaleFactor: 1,
     reducedMotion: 'reduce'
   });
-  await page.goto('file:///' + INDEX, { waitUntil: 'load', timeout: 300000 });
+  await page.goto(INDEX, { waitUntil: 'load', timeout: 300000 });
   await page.waitForFunction(
     () => !!(window.UCDATA && window.CHART_GLYPHS && document.getElementById('counter')),
     null,

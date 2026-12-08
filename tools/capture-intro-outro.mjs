@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
   arg,
   FIXED_TOOL,
@@ -27,7 +27,7 @@ import {
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
-const INDEX = path.join(ROOT, 'index.html').replace(/\\/g, '/');
+const INDEX = pathToFileURL(path.join(ROOT, 'index.html')).href;
 const argv = process.argv.slice(2);
 const config = loadConfigFromArg(argv);
 applyEnvironment(config);
@@ -330,7 +330,7 @@ async function captureClip(name, clip, out) {
   const browser = await chromium.launch(launchOptions);
   try {
     const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1, reducedMotion: 'reduce' });
-    await page.goto('file:///' + INDEX, { waitUntil: 'load', timeout: 300000 });
+    await page.goto(INDEX, { waitUntil: 'load', timeout: 300000 });
     await page.waitForFunction(() => !!(window.UCDATA && window.CHART_GLYPHS && document.getElementById('counter')), null, { timeout: 300000 });
     await page.evaluate(() => document.fonts.ready);
     await page.evaluate(() => {

@@ -53,6 +53,8 @@ In the GUI: set `SAVE LOCATION`, click `APPLY PATHS TO ALL OUTPUTS`, choose the 
 
 The interface has two levels. `BASIC` shows only safe, essential settings and the progress controls; `ADVANCED` reveals collector internals, intro/outro, compositor, CLI parity and raw JSON. On first open the page fills default parameters from the current computer (`AUTO TUNE` can be run again at any time). To protect the machine, starting a real task is refused when physical RAM is below 4096 MB, CPU count is below 2, or Playwright / ffmpeg / ffprobe are unavailable. Such a machine can still generate a config, but `START TASK` and `RUN CLI` stay disabled.
 
+macOS note: the GUI itself needs only Node 20+ and a localhost browser. Before starting a real render, install `ffmpeg` / `ffprobe` (for example `brew install ffmpeg`) and Playwright's Chromium (`npx playwright install chromium`). Data-generation scripts use `tools/run-python.mjs`, which finds `python3`, `python` or `py -3` automatically, so macOS does not need a legacy `python` command. The scripts use Node path APIs and explicit macOS branches, but this workspace has no macOS machine, so macOS is supported by design and not machine-verified here.
+
 Minimal checks:
 
 ```bash
@@ -182,7 +184,7 @@ npm run data:charts
 
 GUI 可以自由写配置：选择全码位、非私用区、Unicode 区块或自定义码位范围；填写标题、副标题、作者、仓库、片头/片尾别名等原片文案；调整 FPS、分段大小、分片数、片头片尾帧数、BGM 与输出路径。高级区域可以直接编辑 JSON，也可以导入已有配置。点击“下载 video-config.json”，把文件放在项目根目录。默认选择是全码位；“BLOCKS”需要自己勾选区块，不会偷偷只生成 128 帧。
 
-渲染控制必须走 Node 自带的控制界面：`npm run render:gui`，然后打开 <http://127.0.0.1:8787/video-config.html>。它不需要 Python，也不需要额外依赖，Windows / Linux / macOS 都能用。界面里的 `06 / RENDER CONTROL` 可以：
+渲染控制必须走 Node 自带的控制界面：`npm run render:gui`，然后打开 <http://127.0.0.1:8787/video-config.html>。它不需要 Python，也不需要额外依赖，Windows / Linux / macOS 都能用。macOS 上实际渲染前还需要安装 `ffmpeg` / `ffprobe`（例如 `brew install ffmpeg`）和 Playwright 的 Chromium（`npx playwright install chromium`）；数据脚本由 `tools/run-python.mjs` 自动选择 `python3`、`python` 或 `py -3`。脚本已按 macOS 处理路径与可执行后缀，但当前工作区没有 Mac 实机，因此 macOS 属于设计支持、未做实机验证。界面里的 `06 / RENDER CONTROL` 可以：
 
 - 填写 `SAVE LOCATION` 后点 `APPLY PATHS TO ALL OUTPUTS`，所有中间文件和成片都会落到你指定的目录；可填绝对路径（`D:\unicode-render`、`/data/unicode-render`），也可填相对路径。
 - `CHECK ENVIRONMENT` 检查 Node、ffmpeg、ffprobe、Playwright、浏览器和数据文件；`AUTO TUNE` 按 CPU / 内存生成推荐参数。
