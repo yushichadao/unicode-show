@@ -293,11 +293,11 @@ U+1F600-U+1F60F</textarea>
         <div class="card-body grid three">
           <div class="field"><label for="fps">FPS</label><input id="fps" type="number" min="1" max="60" value="10"></div>
           <div class="field"><label for="batch">BATCH FRAMES</label><input id="batch" type="number" min="1" value="6000"></div>
-          <div class="field" data-tier-only="advanced"><label for="shards">SHARDS</label><input id="shards" type="number" min="1" max="16" value="1"></div>
-          <div class="field" data-tier-only="advanced"><label for="parallel">PARALLEL</label><input id="parallel" type="number" min="1" max="16" value="1"></div>
+          <div class="field" data-tier-only="advanced"><label for="shards">PARTITIONS / 0=AUTO</label><input id="shards" type="number" min="0" max="64" value="0"></div>
+          <div class="field" data-tier-only="advanced"><label for="parallel">CAPTURERS / 0=AUTO</label><input id="parallel" type="number" min="0" max="16" value="0"></div>
           <div class="field" data-tier-only="advanced"><label for="staggerSec">STAGGER SEC</label><input id="staggerSec" type="number" min="0" max="3600" value="0"></div>
           <div class="field" data-tier-only="advanced"><label for="needMb">MEMORY NEED MB</label><input id="needMb" type="number" min="-1" value="0"></div>
-          <div class="hint wide" data-tier-only="advanced">SHARDS = TOTAL WORKERS · PARALLEL = MAX RUNNING · NEED MB: 0 = AUTO, -1 = NO WAIT, &gt;0 = EXPLICIT</div>
+          <div class="hint wide" data-tier-only="advanced">CAPTURERS = PARALLEL BROWSER WORKERS · PARTITIONS = WORK QUEUES · 0 = AUTO FROM CPU/RAM/DISK · COMPOSITOR IS ALWAYS 1 AND SERIAL · NEED MB: 0 = AUTO, -1 = NO WAIT</div>
           <div class="field" data-tier-only="advanced"><label for="crf">CRF</label><input id="crf" type="number" min="0" max="51" value="18"></div>
           <div class="field" data-tier-only="advanced">
             <label for="preset">PRESET</label>
@@ -314,7 +314,7 @@ U+1F600-U+1F60F</textarea>
             <button class="btn quiet" id="presetSerial" type="button">SERIAL LOW MEMORY</button>
             <button class="btn quiet" id="presetParallel" type="button">HIGH MEMORY</button>
           </div>
-          <div class="hint wide" data-tier-only="advanced">DEFAULT RECOMMENDED: SHARDS 1 · PARALLEL 1 · BATCH 6000 · NEED MB 0 AUTO · SPLIT 9.9H</div>
+          <div class="hint wide" data-tier-only="advanced">RECOMMENDED: CAPTURERS AUTO · PARTITIONS AUTO · BATCH 6000 · COMPOSITOR 1 SERIAL · SPLIT 9.9H</div>
         </div>
       </section>
 
@@ -392,6 +392,10 @@ THANKS | THANKS FOR WATCHING</textarea>
           <div class="summary wide" id="timeSummary">
             <div class="summary-row"><span>ELAPSED</span><b id="renderElapsed">-</b></div>
             <div class="summary-row"><span>ETA REMAINING</span><b id="renderEta">-</b></div>
+          </div>
+          <div class="summary wide" id="concurrencySummary">
+            <div class="summary-row"><span>CAPTURERS</span><b id="concurrencyCapturers">AUTO DETECTING</b></div>
+            <div class="summary-row"><span>COMPOSITOR</span><b id="concurrencyCompositor">1 / SERIAL</b></div>
           </div>
           <div class="wide status" id="renderState" role="status">OPEN VIA npm run render:gui TO ENABLE RENDER CONTROL</div>
           <pre class="log wide" id="renderLog">LOG TAIL APPEARS HERE.</pre>
@@ -617,8 +621,9 @@ THANKS | THANKS FOR WATCHING</textarea>
       collector:{
         fps:num('fps',10),
         batch:num('batch',6000),
-        shards:num('shards',1),
-        parallel:num('parallel',1),
+        shards:num('shards',0),
+        capturers:document.body.getAttribute('data-tier') === 'advanced' ? num('parallel',0) : 0,
+        parallel:document.body.getAttribute('data-tier') === 'advanced' && num('parallel',0) > 0 ? num('parallel',0) : 1,
         staggerSec:num('staggerSec',0),
         needMb:num('needMb',0),
         crf:num('crf',18),
@@ -726,8 +731,8 @@ THANKS | THANKS FOR WATCHING</textarea>
     $('ranges').value = Array.isArray(sel.ranges) ? sel.ranges.join('\n') : '';
     $('fps').value = c.fps == null ? 10 : c.fps;
     $('batch').value = c.batch == null ? 6000 : c.batch;
-    $('shards').value = c.shards == null ? 1 : c.shards;
-    $('parallel').value = c.parallel == null ? 1 : c.parallel;
+    $('shards').value = c.shards == null ? 0 : c.shards;
+    $('parallel').value = c.capturers != null ? c.capturers : (c.parallel > 1 ? c.parallel : 0);
     $('staggerSec').value = c.staggerSec == null ? 0 : c.staggerSec;
     $('needMb').value = c.needMb == null ? 0 : c.needMb;
     $('crf').value = c.crf == null ? 18 : c.crf;
@@ -835,6 +840,12 @@ THANKS | THANKS FOR WATCHING</textarea>
     $('renderElapsed').textContent = secondsText(eta.elapsedSec);
     $('renderEta').textContent = eta.label || '-';
   }
+  function applyConcurrency(info){
+    if (!info) return;
+    var count = info.capturers || info.parallel;
+    $('concurrencyCapturers').textContent = count ? count + (info.auto ? ' / AUTO' : ' / MANUAL') : 'AUTO DETECTING';
+    $('concurrencyCompositor').textContent = '1 / SERIAL';
+  }
   async function loadStorageEstimate(){
     try {
       var cfg = collectConfig();
@@ -864,6 +875,9 @@ THANKS | THANKS FOR WATCHING</textarea>
         $('renderBadge').textContent = status.toUpperCase();
         setRenderStatus(s.message || (data.running ? 'TASK RUNNING' : 'NO ACTIVE TASK'), status === 'error' ? 'bad' : 'good');
         applyEta(data.eta);
+        if (data.running || status === 'running') {
+          applyConcurrency({ capturers:s.capturers || s.running || data.currentPid, parallel:s.running, auto:false });
+        }
         if (data.storage) applyStorage(data.storage);
         $('renderLog').textContent = data.log || '(no log yet)';
       })
@@ -912,7 +926,8 @@ THANKS | THANKS FOR WATCHING</textarea>
       var data = await renderApi('/api/render/plan', { config:cfg, outRoot:cfg.paths.outputRoot });
       var r = data.recommended || {};
       setParam('fps', r.fps); setParam('batch', r.batch); setParam('shards', r.shards);
-      setParam('parallel', r.parallel); setParam('staggerSec', r.staggerSec);
+      setParam('parallel', r.capturers || r.parallel); setParam('staggerSec', r.staggerSec);
+      applyConcurrency({ capturers:r.capturers || r.parallel, auto:true });
       setParam('needMb', r.needMb); setParam('crf', r.crf); setParam('preset', r.preset);
       importedEnvironment = Object.assign({}, importedEnvironment, {
         threads:r.threads, cdpBatch:r.cdpBatch, jpeg:r.jpeg, cdpPipeline:r.cdpPipeline
@@ -978,7 +993,7 @@ THANKS | THANKS FOR WATCHING</textarea>
       out:joinOut('build'),
       output:joinOut('unicode-full.mp4'),
       fps:num('fps',10), batch:num('batch',6000), crf:num('crf',18), preset:val('preset') || 'veryfast',
-      shards:num('shards',1), parallel:num('parallel',1), stagger:num('staggerSec',0), 'need-mb':num('needMb',0),
+      shards:num('shards',0), capturers:num('parallel',0), parallel:num('parallel',1), stagger:num('staggerSec',0), 'need-mb':num('needMb',0),
       intro:joinOut('intro.mp4'), outro:joinOut('outro.mp4'), video:joinOut('unicode-full.mp4'),
       bgm:val('bgmInput') || 'bgm/UFM.mp3', list:'', 'max-hours':num('segmentMaxHours',9.9),
       'segment-seconds':''
@@ -1139,7 +1154,7 @@ THANKS | THANKS FOR WATCHING</textarea>
   });
   function setParam(id, value){ $(id).value = value; }
   $('presetRecommended').addEventListener('click', function(){
-    setParam('fps',10); setParam('batch',6000); setParam('shards',1); setParam('parallel',1);
+    setParam('fps',10); setParam('batch',6000); setParam('shards',0); setParam('parallel',0);
     setParam('staggerSec',0); setParam('needMb',0); setParam('crf',18); $('preset').value = 'veryfast';
     setOn('splitOutput', true); setParam('segmentMaxHours',9.9);
     refresh(); setStatus('RECOMMENDED DEFAULTS APPLIED', 'good');

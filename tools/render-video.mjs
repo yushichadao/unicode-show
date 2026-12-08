@@ -50,6 +50,7 @@ if (!DRY_RUN) {
   }
 }
 const PLAN = buildRenderPlan(config, preflight());
+process.env.UNICODE_CAPTURERS = String(PLAN.capturer.parallel);
 const STATE = DRY_RUN ? null : initState(OUT_ROOT, config, argv, {
   stage: 'start',
   totalSegments: TOTAL_SEGMENTS,
@@ -85,19 +86,20 @@ function resumeArgs() {
 }
 
 function collectorCommand() {
-  const shards = Math.max(1, Number(config.collector.shards) || 1);
+  const shards = Math.max(1, PLAN.capturer.shards || 1);
   const common = [
     ...sharedArgs(),
     ...resumeArgs(),
+    '--capturers', String(PLAN.capturer.parallel),
     '--batch', String(arg(argv, 'batch', config.collector.batch)),
     '--out', resolveOutput(config, argv, arg(argv, 'out', config.collector.out)),
     '--output', resolveOutput(config, argv, arg(argv, 'output', config.collector.output)),
     '--fps', String(arg(argv, 'fps', config.collector.fps))
   ];
   if (shards > 1) {
-    const parallel = Math.max(1, Math.min(shards, Number(config.collector.parallel) || 1));
-    const stagger = Math.max(0, Number(config.collector.staggerSec) || 0);
-    const needMb = Number(config.collector.needMb ?? 0);
+    const parallel = Math.max(1, Math.min(shards, PLAN.capturer.parallel));
+    const stagger = Math.max(0, PLAN.capturer.staggerSec);
+    const needMb = Number(PLAN.capturer.needMb);
     const needArg = needMb < 0 ? '0' : needMb === 0 ? 'auto' : String(needMb);
     return [process.execPath, path.join(HERE, 'supervise-render.mjs'), ...common,
       '--shards', String(shards), '--parallel', String(parallel),

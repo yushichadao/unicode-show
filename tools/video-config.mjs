@@ -62,6 +62,7 @@ export const DEFAULT_CONFIG = {
     batch: 6000,
     shards: 1,
     parallel: 1,
+    capturers: 0,
     staggerSec: 0,
     needMb: 0,
     crf: 18,
@@ -254,6 +255,8 @@ export function applyEnvironment(config) {
   else if (process.env.UNICODE_CDP_PIPELINE === '1') delete process.env.UNICODE_CDP_PIPELINE;
   const batch = Number(env.cdpBatch ?? 16);
   if (Number.isFinite(batch) && batch > 0) process.env.UNICODE_CDP_BATCH = String(Math.floor(batch));
+  const capturers = Number(config?.collector?.capturers || 0);
+  if (Number.isFinite(capturers) && capturers > 0) process.env.UNICODE_CAPTURERS = String(Math.floor(capturers));
   return process.env;
 }
 
@@ -450,8 +453,9 @@ export function validateConfig(config, ranges = resolveRanges(config)) {
   };
   checkNumber(c.fps, 'collector.fps', 1, 60);
   checkNumber(c.batch, 'collector.batch', 1, MAX_CODE_POINT + 1);
-  checkNumber(c.shards, 'collector.shards', 1, 64);
+  checkNumber(c.shards, 'collector.shards', 0, 64);
   checkNumber(c.parallel, 'collector.parallel', 1, 64);
+  checkNumber(c.capturers ?? 0, 'collector.capturers', 0, 16);
   checkNumber(c.staggerSec, 'collector.staggerSec', 0, 3600);
   checkNumber(c.needMb, 'collector.needMb', -1, 1048576);
   checkNumber(c.crf, 'collector.crf', 0, 51);

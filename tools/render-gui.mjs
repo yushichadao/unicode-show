@@ -75,7 +75,7 @@ const CLI_COMMANDS = {
     script: 'tools/render-video.mjs',
     label: 'FULL PIPELINE',
     options: [V('config'), V('out-root'), V('out'), V('output'), V('fps', 'number'), V('batch', 'number'),
-      F('dry-run'), F('skip-collector'), F('skip-intro'), F('skip-mux'), F('skip-split'), F('no-resume'), F('resume')]
+      V('capturers', 'number'), F('dry-run'), F('skip-collector'), F('skip-intro'), F('skip-mux'), F('skip-split'), F('no-resume'), F('resume')]
   },
   'capture-unicode': {
     script: 'tools/capture-unicode.mjs',
@@ -83,14 +83,14 @@ const CLI_COMMANDS = {
     subcommands: ['sample', 'segment', 'all', 'concat', 'probe', 'watch'],
     options: [V('config'), V('out-root'), V('out'), V('output'), V('fps', 'number'), V('crf', 'number'),
       V('preset'), V('batch', 'number'), V('max', 'number'), V('shards', 'number'), V('shard', 'number'),
-      V('start', 'number'), V('count', 'number'), V('interval', 'number'), F('no-concat'), F('capture-only'),
+      V('capturers', 'number'), V('start', 'number'), V('count', 'number'), V('interval', 'number'), F('no-concat'), F('capture-only'),
       F('keep-frames'), F('no-resume')]
   },
   'supervise-render': {
     script: 'tools/supervise-render.mjs',
     label: 'SHARD SUPERVISOR',
     options: [V('config'), V('out-root'), V('out'), V('output'), V('fps', 'number'), V('batch', 'number'),
-      V('shards', 'number'), V('parallel', 'number'), V('stagger', 'number'), V('need-mb'), V('target', 'number')]
+      V('shards', 'number'), V('capturers', 'number'), V('parallel', 'number'), V('stagger', 'number'), V('need-mb'), V('target', 'number')]
   },
   'capture-intro-outro': {
     script: 'tools/capture-intro-outro.mjs',
@@ -234,7 +234,7 @@ function stopCurrent(reason = 'interrupted') {
 
 const MIN_TOTAL_MB = 4096;
 const MIN_CPUS = 2;
-const ENV_KEYS = ['FFMPEG', 'FFPROBE', 'UNICODE_CHROMIUM_PATH', 'UNICODE_CDP_JPEG', 'UNICODE_CDP_PIPELINE', 'UNICODE_CDP_BATCH'];
+const ENV_KEYS = ['FFMPEG', 'FFPROBE', 'UNICODE_CHROMIUM_PATH', 'UNICODE_CDP_JPEG', 'UNICODE_CDP_PIPELINE', 'UNICODE_CDP_BATCH', 'UNICODE_CAPTURERS'];
 
 function withConfigEnv(config, fn) {
   const saved = Object.fromEntries(ENV_KEYS.map((key) => [key, process.env[key]]));
@@ -357,6 +357,8 @@ async function startTask(body) {
   const ranges = resolveRanges(config);
   validateConfig(config, ranges);
   const envInfo = guardEnvironment(config);
+  const plan = buildRenderPlan(config, envInfo);
+  process.env.UNICODE_CAPTURERS = String(plan.capturer.parallel);
   const id = taskId(config, ['--out-root', outRoot]);
   assertSingleTask(outRoot, id, raw.runtime.gcOnSwitch);
   return launchProcess({
@@ -364,7 +366,7 @@ async function startTask(body) {
     args: [process.execPath, path.join(ROOT, 'tools', 'render-video.mjs'), '--config', configFile, '--out-root', outRoot],
     id,
     taskName: raw.runtime.taskName,
-    config: { ...config, plan: buildRenderPlan(config, envInfo) },
+    config: { ...config, plan },
     configFile,
     stage: 'starting',
     logName: 'render.log',
@@ -466,8 +468,9 @@ const server = http.createServer(async (req, res) => {
       const body = await jsonBody(req);
       const outRoot = resolveOutRoot(body.outRoot || body.config?.paths?.outputRoot || ROOT);
       const config = body.config && Object.keys(body.config).length ? body.config : loadConfig(configPathFor(outRoot));
-      const patch = autoTune(preflight());
-      sendJson(res, 200, { plan: buildRenderPlan(config, preflight()), recommended: patch });
+      const info = preflight();
+      const patch = autoTune(info, { config, outRoot });
+      sendJson(res, 200, { plan: buildRenderPlan(config, info), recommended: patch });
       return;
     }
     if (req.method === 'POST' && pathname === '/api/render/start') {

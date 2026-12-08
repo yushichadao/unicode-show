@@ -19,7 +19,7 @@ import {
   rangeCount,
   formatRanges
 } from './video-config.mjs';
-import { ensureState, updateState, scanSegments, tailFile } from './render-runtime.mjs';
+import { ensureState, updateState, scanSegments, tailFile, buildRenderPlan, preflight } from './render-runtime.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
@@ -37,9 +37,12 @@ const STATE = ensureState(OUT_ROOT, config, argv, {
   totalSegments: segmentsFromRanges(ranges, Number(arg(argv, 'batch', config.collector.batch))).length
 });
 
+const PLAN = buildRenderPlan(config, preflight());
 const BATCH = Number(arg(argv, 'batch', config.collector.batch));
-const SHARDS = Math.max(1, Number(arg(argv, 'shards', config.collector.shards)) || 1);
-const PARALLEL = Math.max(1, Math.min(SHARDS, Number(arg(argv, 'parallel', config.collector.parallel)) || 1));
+const SHARDS = Math.max(1, Number(arg(argv, 'shards', PLAN.capturer.shards)) || 1);
+const capturerArg = arg(argv, 'capturers', null);
+const PARALLEL = Math.max(1, Math.min(SHARDS,
+  capturerArg !== null ? Number(capturerArg) || 1 : Number(arg(argv, 'parallel', PLAN.capturer.parallel)) || 1));
 const STAGGER = Math.max(0, Number(arg(argv, 'stagger', config.collector.staggerSec)) || 0) * 1000;
 const FPS = Number(arg(argv, 'fps', config.collector.fps));
 const SEG_TOTAL = segmentsFromRanges(ranges, BATCH).length;
@@ -91,7 +94,7 @@ function launchShard(shard) {
 }
 
 async function main() {
-  console.log('supervisor start | shards=' + SHARDS + ' parallel=' + PARALLEL + ' batch=' + BATCH +
+  console.log('supervisor start | capturers=' + PARALLEL + ' shards=' + SHARDS + ' parallel=' + PARALLEL + ' batch=' + BATCH +
     ' segments=' + SEG_TOTAL + ' fps=' + FPS + ' frames=' + rangeCount(ranges) +
     ' selection=' + formatRanges(ranges) + ' stagger=' + (STAGGER / 1000) + 's' +
     ' need-mb=' + NEED_MB + ' total-mb=' + TOTAL_MB);
@@ -153,6 +156,8 @@ async function main() {
       totalSegments: TARGET,
       alive,
       running: running.size,
+      capturers: PARALLEL,
+      compositors: 1,
       freeMB: freeMB(),
       message: 'segments ' + done + '/' + TARGET
     });

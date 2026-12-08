@@ -11,7 +11,7 @@ import {
   parseRangeSpec,
   mergeRanges
 } from './video-config.mjs';
-import { estimateStorage, estimateEta } from './render-runtime.mjs';
+import { estimateStorage, estimateEta, buildRenderPlan } from './render-runtime.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
@@ -187,8 +187,14 @@ try {
   fs.rmSync(runtimeTemp, { recursive: true, force: true });
 }
 check(config.video.author === 'Yushichadao' && config.video.repo === 'GITHUB.COM/Yushichadao/UNICODE-SHOW', 'video config: original copy defaults missing');
-check(config.collector.parallel === 1 && config.collector.staggerSec === 0 && config.collector.needMb === 0,
-  'video config: collector parallel defaults missing');
+check(config.collector.parallel === 1 && config.collector.capturers === 0 &&
+  config.collector.staggerSec === 0 && config.collector.needMb === 0,
+  'video config: collector capturer defaults missing');
+const renderPlan = buildRenderPlan(config, { cpus: 8, totalMB: 16384, freeMB: 8192, bgm: true });
+check(renderPlan.capturer.parallel >= 1 && renderPlan.capturer.parallel <= 4 &&
+  renderPlan.capturer.auto === true && renderPlan.merger.concurrent === 1 &&
+  renderPlan.merger.modeLabel === 'SERIAL',
+  'render runtime: capturers must auto-size while compositor stays serial');
 check(config.paths.outputRoot === '' && config.environment.threads === 2 && config.runtime.resume === true,
   'video config: cross-platform path/environment/runtime defaults missing');
 check(config.collector.keepFrames === false, 'video config: raw frame retention must default to off');
@@ -219,8 +225,11 @@ check(/\.hero code\{[^}]*background:var\(--accent-soft\)/.test(guiHtml),
 check(/input\[readonly\]\{color:var\(--fg\)/.test(guiHtml),
   'video-config.html: readonly inputs need readable text color');
 check(guiHtml.includes('id="author"') && guiHtml.includes('id="repo"'), 'video-config.html: original copy fields missing');
-check(guiHtml.includes('id="parallel"') && guiHtml.includes('id="needMb"') && guiHtml.includes('id="noSplit"') &&
-  guiHtml.includes('id="presetRecommended"'), 'video-config.html: parallel/split controls missing');
+check(guiHtml.includes('id="parallel"') && guiHtml.includes('CAPTURERS / 0=AUTO') &&
+  guiHtml.includes('id="needMb"') && guiHtml.includes('id="noSplit"') &&
+  guiHtml.includes('id="presetRecommended"'), 'video-config.html: capturer/split controls missing');
+check(guiHtml.includes('id="concurrencyCapturers"') && guiHtml.includes('id="concurrencyCompositor"') &&
+  guiHtml.includes('1 / SERIAL'), 'video-config.html: serial compositor summary missing');
 check(guiHtml.includes('id="outRoot"') && guiHtml.includes('id="startBtn"') &&
   guiHtml.includes('id="discardBtn"') && guiHtml.includes('id="renderFill"'),
   'video-config.html: render control panel missing');
@@ -259,7 +268,8 @@ const runtimeJs = fs.readFileSync(path.join(ROOT, 'tools/render-runtime.mjs'), '
 check(/acquireTaskLock/.test(runtimeJs) && /buildRenderPlan/.test(runtimeJs) && /killProcessTree/.test(runtimeJs),
   'render-runtime.mjs: lock/plan/process helpers missing');
 const renderJs = fs.readFileSync(path.join(ROOT, 'tools/render-video.mjs'), 'utf8');
-check(/'--parallel'/.test(renderJs) && /'--need-mb'/.test(renderJs), 'render-video.mjs: parallel options not forwarded');
+check(/'--capturers'/.test(renderJs) && /'--parallel'/.test(renderJs) && /'--need-mb'/.test(renderJs),
+  'render-video.mjs: capturer options not forwarded');
 check(/acquireTaskLock/.test(renderJs) && /buildRenderPlan/.test(renderJs) && /RENDER_INTERRUPTED/.test(renderJs) &&
   /no-resume/.test(renderJs), 'render-video.mjs: single-task lock/plan/interrupt support missing');
 const captureJs = fs.readFileSync(path.join(ROOT, 'tools/capture-unicode.mjs'), 'utf8');
@@ -271,6 +281,8 @@ check(/autoRuntime/.test(introJs), 'capture-intro-outro.mjs: runtime must be der
 check(/\['REPO', repo\]/.test(introJs), 'capture-intro-outro.mjs: original REPO copy missing');
 const supervisorJs = fs.readFileSync(path.join(ROOT, 'tools/supervise-render.mjs'), 'utf8');
 check(/DEFAULT_NEED_MB/.test(supervisorJs) && /need-mb/.test(supervisorJs), 'supervise-render.mjs: adaptive memory threshold missing');
+check(/arg\(argv, 'capturers'/.test(supervisorJs) && /buildRenderPlan/.test(supervisorJs) &&
+  /compositors: 1/.test(supervisorJs), 'supervise-render.mjs: auto capturer/serial compositor support missing');
 const splitJs = fs.readFileSync(path.join(ROOT, 'tools/split-video.mjs'), 'utf8');
 check(/video_track_timescale=1000/.test(splitJs), 'split-video.mjs: BILIBILI_SAFE timescale missing');
 check(/'-c:a', 'aac'/.test(splitJs) && /'-b:a', '128k'/.test(splitJs), 'split-video.mjs: BILIBILI_SAFE audio settings missing');

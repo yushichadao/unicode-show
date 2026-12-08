@@ -32,6 +32,7 @@ export function taskId(config, argv = []) {
     batch: config.collector?.batch,
     shards: config.collector?.shards,
     parallel: config.collector?.parallel,
+    capturers: config.collector?.capturers,
     staggerSec: config.collector?.staggerSec,
     crf: config.collector?.crf,
     preset: config.collector?.preset,
@@ -416,43 +417,72 @@ export function estimateEta(state, nowMs = Date.now()) {
   };
 }
 
-export function autoTune(info = preflight()) {
-  const cpus = Math.max(1, Number(info.cpus) || 2);
-  const memGB = Math.max(1, Math.round((Number(info.totalMB) || 4096) / 1024));
-  const lowMem = memGB < 8;
-  const shards = !lowMem && cpus >= 8 ? 3 : 1;
-  const parallel = shards > 1 ? Math.min(2, Math.max(1, cpus - 1)) : 1;
+function clampInt(value, min, max) {
+  const n = Math.floor(Number(value));
+  if (!Number.isFinite(n)) return min;
+  return Math.min(max, Math.max(min, n));
+}
+
+export function autoTune(info = preflight(), options = {}) {
+  const cpus = clampInt(info.cpus, 1, 64);
+  const totalMB = Math.max(1024, Number(info.totalMB) || 4096);
+  const freeMB = Number(info.freeMB) > 0 ? Number(info.freeMB) : Math.round(totalMB * 0.5);
+  const cpuBudget = Math.max(1, cpus - 2);
+  const usableGB = Math.max(0, freeMB / 1024 - 4);
+  const config = options.config || null;
+  const outRoot = options.outRoot || (config ? outputRootOf(config) : ROOT);
+  let storage = null;
+  if (config) {
+    try { storage = estimateStorage(config, outRoot); } catch { /* storage is advisory */ }
+  }
+  const lowDisk = !!storage?.warning || (storage && storage.freeGB < 30);
+  const capturerByCpu = clampInt(Math.floor(cpuBudget / 3), 1, 4);
+  const capturerByMemory = clampInt(Math.floor(usableGB / 1.5), 1, 4);
+  const capturers = lowDisk ? 1 : Math.min(capturerByCpu, capturerByMemory);
+  const shards = Math.max(1, capturers * 2);
   return {
     fps: 10,
-    batch: lowMem ? 1000 : 6000,
+    batch: lowDisk || freeMB < 6144 ? 1000 : 6000,
     shards,
-    parallel,
-    staggerSec: shards > 1 ? 60 : 0,
+    parallel: capturers,
+    capturers,
+    staggerSec: capturers > 1 ? 45 : 0,
     needMb: 0,
-    crf: lowMem ? 23 : 18,
+    crf: freeMB < 6144 ? 23 : 18,
     preset: 'veryfast',
-    threads: 2,
+    threads: clampInt(Math.floor(cpuBudget / 2), 1, 4),
     cdpBatch: 16,
     jpeg: false,
     cdpPipeline: false,
-    aac: !info.bgm
+    aac: !info.bgm,
+    storage
   };
 }
 
 export function buildRenderPlan(config, info = preflight()) {
-  const tuned = autoTune(info);
+  const tuned = autoTune(info, { config, outRoot: outputRootOf(config) });
   const c = config.collector || {};
   const e = config.environment || {};
   const mx = config.compositor || {};
-  const shards = Math.max(1, Number(c.shards) || tuned.shards);
-  const parallel = Math.max(1, Math.min(shards, Number(c.parallel) || tuned.parallel));
+  const explicitCapturers = clampInt(c.capturers, 0, 16);
+  const explicitParallel = clampInt(c.parallel, 0, 16);
+  const capturers = explicitCapturers > 0
+    ? explicitCapturers
+    : explicitParallel > 1
+      ? explicitParallel
+      : tuned.capturers;
+  const shards = clampInt(c.shards, 1, 64) > 1
+    ? clampInt(c.shards, 1, 64)
+    : Math.max(tuned.shards, capturers, capturers * 2);
   return {
     capturer: {
       mode: e.cdpPipeline ? 'cdp-pipeline' : 'frame-screenshot',
       shards,
-      parallel,
+      parallel: Math.min(shards, capturers),
+      capturers: Math.min(shards, capturers),
+      auto: explicitCapturers === 0 && explicitParallel <= 1,
       batch: Math.max(1, Number(c.batch) || tuned.batch),
-      staggerSec: Math.max(0, Number(c.staggerSec) || 0),
+      staggerSec: Number(c.staggerSec) > 0 ? Number(c.staggerSec) : tuned.staggerSec,
       needMb: Number(c.needMb ?? tuned.needMb),
       jpeg: !!e.jpeg,
       cdpBatch: Math.max(1, Number(e.cdpBatch) || tuned.cdpBatch),
@@ -463,7 +493,8 @@ export function buildRenderPlan(config, info = preflight()) {
       threads: Math.max(1, Number(e.threads) || tuned.threads),
       crf: Number(c.crf ?? tuned.crf),
       preset: String(c.preset || tuned.preset),
-      concurrent: 1
+      concurrent: 1,
+      modeLabel: 'SERIAL'
     },
     concat: {
       mode: 'stream-copy',
