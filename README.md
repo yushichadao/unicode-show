@@ -31,7 +31,7 @@ npm run setup
 npm run doctor
 ```
 
-`setup` runs `npm ci`, installs Playwright Chromium, creates `.venv` and installs `requirements.txt`. `ffmpeg` / `ffprobe` need a system package manager and cannot be installed portably; `doctor` prints the exact command for Windows, macOS or Linux when they are missing.
+`setup` prints what every step does, then runs `npm ci`, installs Playwright Chromium, creates `.venv`, installs `requirements.txt`, and attempts to install `ffmpeg` / `ffprobe` with winget (Windows), Homebrew (macOS) or apt (Linux). It verifies the resulting binaries and records their resolved paths in the render environment. `doctor` is read-only and prints the exact install command if repair is still needed.
 
 Start the local viewer and render GUI:
 
@@ -46,18 +46,18 @@ Use `npm run start:viewer` or `npm run start:gui` if you only need one of them. 
 Client-ready configs are included:
 
 ```bash
-# Full Unicode atlas with intro/outro, frame files kept, split into 4 parts
+# Full Unicode atlas with intro/outro, split into 4 parts; raw frame files are NOT kept
 node tools/render-video.mjs --config video-config.full-keepframes.json
 
 # Unicode 18.0 newly assigned characters (13,007 code points in 51 ranges), one video
 node tools/render-video.mjs --config video-config.unicode18-new.json
 ```
 
-Both configs use `environment.ffmpeg: "ffmpeg"` and `environment.ffprobe: "ffprobe"`, so install them on `PATH` or edit those two fields to absolute binary paths before a real render. The full config keeps frames and uses `segmentMaxHours: 9.9`, which produces four parts at 10 FPS; the new-character config disables splitting. Keeping 1,114,112 PNG frames can require well over 100 GB; if disk space is tight, set `environment.jpeg: true` in the config to store JPEG frames instead.
+Both configs resolve `ffmpeg` and `ffprobe` automatically from `PATH`, package-manager install locations or explicit absolute paths. `collector.keepFrames` is now `false`: raw frame files are deleted after each segment is encoded. To keep them, open `ADVANCED` in the GUI and enable `KEEP FRAMES / ADVANCED ONLY`, or set `collector.keepFrames: true` in the JSON. The full config uses `segmentMaxHours: 9.9`, which produces four parts at 10 FPS; the new-character config disables splitting. Keeping 1,114,112 PNG frames can require well over 100 GB; set `environment.jpeg: true` to store JPEG frames instead.
 
-In the GUI: set `SAVE LOCATION`, click `APPLY PATHS TO ALL OUTPUTS`, choose the code-point range, adjust parameters or click `AUTO TUNE`, then click `CHECK ENVIRONMENT` and `START TASK`. Progress, logs and the final output path are shown in `06 / RENDER CONTROL`. Use `STOP` + `RESUME INTERRUPTED` to continue later, or `DISCARD TASK` to throw the interrupted task away. Only one task can run at a time. `07 / CLI PARITY` exposes every CLI option and can preview or run the exact command.
+In the GUI: set `SAVE LOCATION`, click `APPLY PATHS TO ALL OUTPUTS`, choose the code-point range, adjust parameters or click `AUTO TUNE`, then click `CHECK ENVIRONMENT` and `START TASK`. `06 / RENDER CONTROL` now shows free disk space, projected peak usage, elapsed time and estimated remaining time alongside progress and logs. A low-space warning appears when free space falls below the projected peak plus safety margin. Use `STOP` + `RESUME INTERRUPTED` to continue later, or `DISCARD TASK` to throw the interrupted task away. Only one task can run at a time. `07 / CLI PARITY` exposes every CLI option and can preview or run the exact command.
 
-The interface has two levels. `BASIC` shows only safe, essential settings and the progress controls; `ADVANCED` reveals collector internals, intro/outro, compositor, CLI parity and raw JSON. On first open the page fills default parameters from the current computer (`AUTO TUNE` can be run again at any time). To protect the machine, starting a real task is refused when physical RAM is below 4096 MB, CPU count is below 2, or Playwright / ffmpeg / ffprobe are unavailable. Such a machine can still generate a config, but `START TASK` and `RUN CLI` stay disabled.
+The interface has two levels. `BASIC` shows only safe, essential settings and the progress controls; `ADVANCED` reveals collector internals, intro/outro, compositor, CLI parity and raw JSON. Raw frame retention is hidden in `BASIC` and stays off unless `KEEP FRAMES / ADVANCED ONLY` is enabled in `ADVANCED`. On first open the page fills default parameters from the current computer (`AUTO TUNE` can be run again at any time). To protect the machine, starting a real task is refused when physical RAM is below 4096 MB, CPU count is below 2, or Playwright / ffmpeg / ffprobe are unavailable. Such a machine can still generate a config, but `START TASK` and `RUN CLI` stay disabled.
 
 macOS note: the GUI itself needs only Node 20+ and a localhost browser. Before starting a real render, install `ffmpeg` / `ffprobe` (for example `brew install ffmpeg`) and Playwright's Chromium (`npx playwright install chromium`). Data-generation scripts are launched through `tools/bootstrap.mjs` (or `tools/run-python.mjs` directly), which finds `python3`, `python` or `py -3` automatically, so macOS does not need a legacy `python` command. The scripts use Node path APIs and explicit macOS branches, but this workspace has no macOS machine, so macOS is supported by design and not machine-verified here.
 
@@ -75,12 +75,12 @@ State files live in the save location: `.render-state.json` (progress), `.render
 
 四个 Windows 一键脚本，分别对应四件事；它们都是 `tools/bootstrap.mjs` 的薄封装：
 
-1. `一键安装环境.bat`：安装 Node 依赖、Playwright Chromium、Python 依赖；对应 `npm run setup`。
+1. `一键安装环境.bat`：逐项说明并安装 Node 依赖、Playwright Chromium、Python 依赖与 ffmpeg/ffprobe；对应 `npm run setup`。
 2. `一键完整字形.bat`：下载 `CodeCharts.pdf` 和通用 BGM，生成完整 PDF 字形层；对应 `npm run fonts`。
 3. `一键启动.bat`：只启动本地看板 <http://127.0.0.1:8000/>；对应 `npm run start:viewer`。
 4. `一键GUI.bat`：只启动渲染 GUI <http://127.0.0.1:8787/video-config.html>；对应 `npm run start:gui`。
 
-缺组件时不要反复双击。窗口会打印 `npm run doctor` 的结果和对应安装命令：`ffmpeg`/`ffprobe` 必须自己装，Node/Python/Playwright/Python 依赖可由 `一键安装环境.bat` 自动准备。命令行用户仍可用 `npm start` 一次启动看板和 GUI。
+缺组件时先运行一次 `一键安装环境.bat`。窗口会逐项打印它在做什么、会下载什么，并自动准备 Node/Python/Playwright/Python 依赖与 ffmpeg/ffprobe；若仍失败，再按 `npm run doctor` 给出的命令手动修复。命令行用户仍可用 `npm start` 一次启动看板和 GUI。
 
 命令行等价入口（Windows / Linux / macOS 通用）：
 

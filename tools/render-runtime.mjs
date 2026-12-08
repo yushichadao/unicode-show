@@ -12,6 +12,9 @@ import {
   arg,
   resolveOutput,
   outputRootOf,
+  resolveBinary,
+  resolveRanges,
+  rangeCount,
   MAX_CODE_POINT
 } from './video-config.mjs';
 
@@ -272,18 +275,12 @@ function commandVersion(bin, args = ['-version']) {
 }
 
 export function preflight() {
-  const candidates = [process.env.FFMPEG, 'ffmpeg'].filter(Boolean);
-  let ffmpeg = null;
-  for (const bin of candidates) {
-    const version = commandVersion(bin);
-    if (version) { ffmpeg = { bin, version }; break; }
-  }
-  const probeCandidates = [process.env.FFPROBE, ffmpeg && ffmpeg.bin !== 'ffmpeg' ? path.join(path.dirname(ffmpeg.bin), 'ffprobe' + (process.platform === 'win32' ? '.exe' : '')) : null, 'ffprobe'].filter(Boolean);
-  let ffprobe = null;
-  for (const bin of probeCandidates) {
-    const version = commandVersion(bin);
-    if (version) { ffprobe = { bin, version }; break; }
-  }
+  const ffmpegBin = resolveBinary(process.env.FFMPEG || 'ffmpeg', 'ffmpeg');
+  const ffprobeBin = resolveBinary(process.env.FFPROBE || 'ffprobe', 'ffprobe');
+  const ffmpegVersion = commandVersion(ffmpegBin);
+  const ffprobeVersion = commandVersion(ffprobeBin);
+  const ffmpeg = ffmpegBin && ffmpegVersion ? { bin: ffmpegBin, version: ffmpegVersion } : null;
+  const ffprobe = ffprobeBin && ffprobeVersion ? { bin: ffprobeBin, version: ffprobeVersion } : null;
   let playwright = false;
   try {
     createRequire(path.join(ROOT, 'package.json'))('playwright');
@@ -320,6 +317,102 @@ export function preflight() {
     data,
     bgm,
     ready: !!(ffmpeg && ffprobe && playwright && data['index.html'] && data['unicode-data.js'])
+  };
+}
+
+function diskSpaceFor(dir) {
+  let target = path.resolve(dir || ROOT);
+  while (!fs.existsSync(target)) {
+    const parent = path.dirname(target);
+    if (parent === target) break;
+    target = parent;
+  }
+  try {
+    const stat = fs.statfsSync(target);
+    const blockSize = Number(stat.bsize || stat.frsize || 4096);
+    return {
+      path: target,
+      freeBytes: Math.max(0, Number(stat.bavail ?? stat.bfree ?? 0) * blockSize),
+      totalBytes: Math.max(0, Number(stat.blocks || 0) * blockSize)
+    };
+  } catch {
+    return { path: target, freeBytes: 0, totalBytes: 0 };
+  }
+}
+
+export function estimateStorage(config, outRoot = ROOT) {
+  const c = config?.collector || {};
+  const io = config?.introOutro || {};
+  const mx = config?.compositor || {};
+  const ranges = resolveRanges(config || {});
+  const selectedFrames = rangeCount(ranges);
+  const extraFrames = mx.renderIntro === false ? 0 : (Number(io.introFrames) || 0) + (Number(io.outroFrames) || 0);
+  const frames = selectedFrames + extraFrames;
+  const fps = Math.max(1, Number(c.fps) || 10);
+  const durationSec = frames / fps;
+  const keepFrames = !!c.keepFrames;
+  const jpeg = !!config?.environment?.jpeg;
+  const frameBytesEach = jpeg ? 350000 : 1100000;
+  const batch = Math.max(1, Number(c.batch) || 6000);
+  const peakFrames = keepFrames ? frames : Math.min(frames, batch * 2);
+  const frameBytes = peakFrames * frameBytesEach;
+  const crf = Number(c.crf || 18);
+  const mbps = crf <= 18 ? 8 : crf <= 23 ? 5 : 3;
+  const videoBytes = durationSec * mbps * 1000000 / 8;
+  const segmentBytes = videoBytes * 1.15;
+  const splitBytes = Number(mx.segmentMaxHours) > 0 ? videoBytes : 0;
+  const safetyBytes = 2 * 1024 * 1024 * 1024;
+  const requiredBytes = frameBytes + segmentBytes + videoBytes + splitBytes + safetyBytes;
+  const disk = diskSpaceFor(outRoot);
+  const freeGB = disk.freeBytes / 1073741824;
+  const requiredGB = requiredBytes / 1073741824;
+  const warning = freeGB < requiredGB * 1.2
+    ? 'LOW DISK SPACE: free space is below the projected peak plus safety margin'
+    : '';
+  return {
+    outRoot: path.resolve(outRoot),
+    inspectedPath: disk.path,
+    frames,
+    keepFrames,
+    jpeg,
+    freeGB: Math.round(freeGB * 10) / 10,
+    totalGB: Math.round(disk.totalBytes / 1073741824 * 10) / 10,
+    frameGB: Math.round(frameBytes / 1073741824 * 10) / 10,
+    videoGB: Math.round((segmentBytes + videoBytes + splitBytes) / 1073741824 * 10) / 10,
+    requiredGB: Math.round(requiredGB * 10) / 10,
+    warning
+  };
+}
+
+function clockLabel(seconds) {
+  if (!Number.isFinite(seconds) || seconds < 0) return '';
+  const total = Math.round(seconds);
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  return h + ':' + String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+}
+
+export function estimateEta(state, nowMs = Date.now()) {
+  if (!state || state.status !== 'running') return { elapsedSec: 0, remainingSec: null, label: '-' };
+  const started = Date.parse(state.startedAt || '');
+  const elapsedSec = Number.isFinite(started) ? Math.max(0, (nowMs - started) / 1000) : 0;
+  let remainingSec = null;
+  const doneFrames = Number(state.framesDone) || 0;
+  const totalFrames = Number(state.framesTotal) || 0;
+  if (elapsedSec > 0 && doneFrames > 0 && totalFrames > doneFrames) {
+    remainingSec = elapsedSec / doneFrames * (totalFrames - doneFrames);
+  } else {
+    const doneSegments = Number(state.doneSegments) || 0;
+    const totalSegments = Number(state.totalSegments) || 0;
+    if (elapsedSec > 0 && doneSegments > 0 && totalSegments > doneSegments) {
+      remainingSec = elapsedSec / doneSegments * (totalSegments - doneSegments);
+    }
+  }
+  return {
+    elapsedSec: Math.round(elapsedSec),
+    remainingSec: remainingSec == null ? null : Math.round(remainingSec),
+    label: remainingSec == null ? 'CALCULATING' : clockLabel(remainingSec)
   };
 }
 

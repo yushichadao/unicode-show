@@ -4,8 +4,12 @@ setlocal
 cd /d "%~dp0"
 
 echo UNICODE SHOW / INSTALL ENVIRONMENT
-echo This installs npm dependencies, Playwright Chromium and Python requirements.
-echo ffmpeg / ffprobe need a system package manager; this script prints the exact command if they are missing.
+echo This prepares the local toolchain only. It does not render a video or generate glyphs.
+echo Step 1: npm dependencies (Playwright library)
+echo Step 2: Playwright Chromium (headless browser for frame capture)
+echo Step 3: Python venv + requirements.txt (PDF glyph dependencies)
+echo Step 4: ffmpeg / ffprobe (video encoding and verification)
+echo Each step prints what it does and verifies the result before setup finishes.
 echo.
 node tools/bootstrap.mjs setup
 if errorlevel 1 (

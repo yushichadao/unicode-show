@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn, spawnSync } from 'node:child_process';
+import { resolveBinary, clearBinaryCache } from './video-config.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
@@ -103,13 +104,42 @@ function pythonForScripts() {
   return venvPython() || findPython();
 }
 
-function commandAvailable(commandName) {
-  const result = capture(commandName, ['--version']);
-  return !result.error && result.status === 0;
+function binaryVersion(bin) {
+  if (!bin) return '';
+  const result = capture(bin, ['-version']);
+  if (result.error || result.status !== 0) return '';
+  return String(result.stdout || result.stderr || '').split(/\r?\n/)[0] || 'ok';
+}
+
+function ffmpegInfo() {
+  const ffmpeg = resolveBinary(process.env.FFMPEG || 'ffmpeg', 'ffmpeg');
+  const ffprobe = resolveBinary(process.env.FFPROBE || 'ffprobe', 'ffprobe');
+  const ffmpegVersion = binaryVersion(ffmpeg);
+  const ffprobeVersion = binaryVersion(ffprobe);
+  return {
+    ffmpeg,
+    ffprobe,
+    ffmpegVersion,
+    ffprobeVersion,
+    ready: !!(ffmpeg && ffprobe && ffmpegVersion && ffprobeVersion)
+  };
 }
 
 function ffmpegReady() {
-  return commandAvailable('ffmpeg') && commandAvailable('ffprobe');
+  return ffmpegInfo().ready;
+}
+
+function refreshWindowsPath() {
+  if (process.platform !== 'win32') return;
+  const script = [
+    "$paths = @([Environment]::GetEnvironmentVariable('Path','Machine'), [Environment]::GetEnvironmentVariable('Path','User'));",
+    "foreach ($p in $paths) { if ($p) { $p -split ';' } }"
+  ].join(' ');
+  const result = capture('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script]);
+  if (result.error || result.status !== 0) return;
+  const entries = String(result.stdout || '').split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  const current = String(process.env.PATH || '').split(path.delimiter).filter(Boolean);
+  process.env.PATH = Array.from(new Set([...current, ...entries])).join(path.delimiter);
 }
 
 async function playwrightReady() {
@@ -157,16 +187,23 @@ function line(label, ok, detail) {
 
 async function report() {
   const pw = await playwrightReady();
+  const ff = ffmpegInfo();
   console.log('ENVIRONMENT REPORT');
   line('Node.js 20+', nodeMajor() >= 20, process.version);
   line('npm', npmAvailable(), 'npm is required for setup');
   line('Python 3.10+', !!findPython() || !!venvPython(), pythonVersionText() || pythonInstallHint());
   line('Python glyph deps', pythonDepsReady(), 'node tools/bootstrap.mjs setup');
-  line('ffmpeg / ffprobe', ffmpegReady(), ffmpegInstallHint());
+  line('ffmpeg / ffprobe', ff.ready, ff.ready
+    ? path.basename(ff.ffmpeg) + ' + ' + path.basename(ff.ffprobe) + ' / ' + ff.ffmpegVersion
+    : ffmpegInstallHint());
+  if (ff.ready) {
+    console.log('  ffmpeg:      ' + ff.ffmpeg);
+    console.log('  ffprobe:     ' + ff.ffprobe);
+  }
   line('Playwright Chromium', pw, 'npx playwright install chromium');
   line('Viewer data', dataReady(), 'npm run start:viewer will build the minimal data');
   line('Full PDF glyphs', glyphsReady(), 'npm run fonts');
-  if (!ffmpegReady()) console.log('MANUAL ACTION REQUIRED: install ffmpeg/ffprobe, then re-run npm run doctor.');
+  if (!ff.ready) console.log('MANUAL ACTION REQUIRED: run npm run setup, then re-run npm run doctor.');
 }
 
 async function ensureNodeModules() {
@@ -202,6 +239,42 @@ async function ensurePythonDeps() {
   const prefix = python ? python.prefix : [];
   const result = run(commandName, [...prefix, '-m', 'pip', 'install', '-r', 'requirements.txt']);
   return result.dryRun || result.status === 0;
+}
+
+async function ensureFfmpeg() {
+  console.log('STEP 4/4: FFMPEG / FFPROBE');
+  console.log('  Purpose: ffmpeg encodes captured frames into videos; ffprobe verifies the results.');
+  let info = ffmpegInfo();
+  if (info.ready) {
+    console.log('  Already ready: ' + info.ffmpeg + ' / ' + info.ffprobe);
+    return true;
+  }
+  console.log('  Not found on PATH or in common install locations. Attempting a local package-manager install.');
+  console.log('  Install command: ' + ffmpegInstallHint());
+  if (dryRun) return true;
+  let result = { status: 1 };
+  if (process.platform === 'win32') {
+    result = run('winget', ['install', '--id', 'Gyan.FFmpeg', '-e',
+      '--accept-source-agreements', '--accept-package-agreements', '--disable-interactivity']);
+    if (result.status !== 0) result = run('choco', ['install', 'ffmpeg', '-y']);
+  } else if (process.platform === 'darwin') {
+    result = run('brew', ['install', 'ffmpeg']);
+  } else {
+    result = run('sudo', ['apt-get', 'update']);
+    if (result.status === 0) result = run('sudo', ['apt-get', 'install', '-y', 'ffmpeg']);
+    if (result.status !== 0) result = run('apt-get', ['install', '-y', 'ffmpeg']);
+  }
+  refreshWindowsPath();
+  clearBinaryCache();
+  info = ffmpegInfo();
+  if (info.ready) {
+    process.env.FFMPEG = info.ffmpeg;
+    process.env.FFPROBE = info.ffprobe;
+    console.log('  Installed and verified: ' + info.ffmpegVersion + ' / ' + info.ffprobeVersion);
+    return true;
+  }
+  console.error('  FFMPEG INSTALL INCOMPLETE. Re-open the terminal or set FFMPEG / FFPROBE explicitly.');
+  return false;
 }
 
 async function runPythonScript(script, args = []) {
@@ -334,23 +407,31 @@ async function startAll() {
 
 async function setup() {
   console.log('SETUP / REPAIR');
+  console.log('WHAT THIS DOES: prepares the local tools needed by the viewer and the render GUI.');
+  console.log('It does not render a video, generate glyphs from PDF, or upload anything.');
   if (nodeMajor() < 20) {
     console.error('NODE 20+ REQUIRED. Download: https://nodejs.org/');
     return 1;
   }
+  console.log('STEP 1/4: NODE DEPENDENCIES');
+  console.log('  Purpose: installs the Playwright library from package.json into node_modules.');
   if (!(await ensureNodeModules())) return 1;
+  console.log('STEP 2/4: PLAYWRIGHT CHROMIUM');
+  console.log('  Purpose: downloads the headless browser used to capture one frame per code point.');
   if (!(await ensurePlaywright())) console.warn('WARN: Playwright Chromium download failed. Run: npx playwright install chromium');
+  console.log('STEP 3/4: PYTHON VENV + GLYPH DEPENDENCIES');
+  console.log('  Purpose: creates .venv and installs fitz / fontTools / brotli from requirements.txt.');
   if (!(await ensurePythonDeps())) return 1;
-  if (!ffmpegReady()) console.warn('MANUAL ACTION REQUIRED: ' + ffmpegInstallHint());
-  console.log('SETUP DONE. Run npm run doctor to review remaining manual steps.');
+  if (!(await ensureFfmpeg())) return 1;
+  console.log('SETUP DONE. Run npm run doctor to review the final environment.');
   await report();
   return 0;
 }
 
 function help() {
   console.log('USAGE');
-  console.log('  node tools/bootstrap.mjs doctor              environment report');
-  console.log('  node tools/bootstrap.mjs setup               install npm, Chromium, Python deps');
+  console.log('  node tools/bootstrap.mjs doctor              read-only environment report');
+  console.log('  node tools/bootstrap.mjs setup               install/repair npm, Chromium, Python deps, ffmpeg/ffprobe');
   console.log('  node tools/bootstrap.mjs viewer              start local viewer only');
   console.log('  node tools/bootstrap.mjs gui                 start render GUI only');
   console.log('  node tools/bootstrap.mjs all                 start viewer + render GUI');

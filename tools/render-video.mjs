@@ -53,6 +53,7 @@ const PLAN = buildRenderPlan(config, preflight());
 const STATE = DRY_RUN ? null : initState(OUT_ROOT, config, argv, {
   stage: 'start',
   totalSegments: TOTAL_SEGMENTS,
+  framesTotal: rangeCount(ranges),
   logPath: LOG_PATH,
   config: CONFIG_FILE ? path.resolve(ROOT, String(CONFIG_FILE)) : '',
   plan: PLAN,

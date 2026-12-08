@@ -109,15 +109,15 @@ function existingFrames(dir, count) {
   return done;
 }
 
-function reportProgress(name, done, total, sec, cp) {
+function reportProgress(name, done, total, sec, cp, offset = 0, overallTotal = 0) {
   console.log('  ' + pad(done, 5) + '/' + total + '  ' + (done / sec).toFixed(2) + ' fps  cp #' + cp +
     '  eta ' + ((total - done) / (done / sec) / 60).toFixed(1) + ' min');
   updateState(OUT_ROOT, {
     stage: 'collector',
     status: 'running',
     currentSegment: name,
-    framesDone: done,
-    framesTotal: total,
+    framesDone: offset + done,
+    framesTotal: overallTotal || total,
     currentCodePoint: cp,
     message: name + ' ' + done + '/' + total
   });
@@ -494,6 +494,8 @@ async function main() {
     const shard = Math.min(shards - 1, Math.max(0, Number(opt.shard) || 0));
     const segTotal = segments.length;
     let produced = 0;
+    let completedFrames = 0;
+    const overallFrames = segments.reduce((sum, seg, index) => index % shards === shard ? sum + seg.count : sum, 0) || rangeCount(ranges);
     const segDir = path.join(outRoot, 'segments');
     fs.mkdirSync(segDir, { recursive: true });
     console.log('shard ' + (shard + 1) + '/' + shards + ' | segments ' + segTotal + ' | batch ' + batch +
@@ -505,19 +507,20 @@ async function main() {
         const { start, count } = segments[index];
         const name = segName(start, count);
         const video = path.join(segDir, name);
-        if (fs.existsSync(video) && fs.statSync(video).size > 0) { console.log('skip', name); continue; }
+        if (fs.existsSync(video) && fs.statSync(video).size > 0) { console.log('skip', name); completedFrames += count; continue; }
         const frames = path.join(outRoot, 'frames', name.replace(/\.mp4$/, ''));
         const resumeFrom = resume ? existingFrames(frames, count) : 0;
         if (opt['capture-only'] === true || opt['capture-only'] === 'true') {
-          if (resumeFrom >= count) { console.log('frames already ready:', name); continue; }
+          if (resumeFrom >= count) { console.log('frames already ready:', name); completedFrames += count; continue; }
         }
         if (!resumeFrom) removeTree(frames);
         console.log('segment', name, 'start', resumeFrom ? 'resume from ' + resumeFrom : '');
         // Capture this segment while the previous one is still being encoded.
         await captureFrames(page, start, count, frames, (done, total, sec, cp) => {
-          reportProgress(name, done, total, sec, cp);
+          reportProgress(name, done, total, sec, cp, completedFrames, overallFrames);
         }, resumeFrom);
         produced++;
+        completedFrames += count;
         if (opt['capture-only'] === true || opt['capture-only'] === 'true') {
           console.log('frames ready:', name);
           continue;

@@ -44,7 +44,7 @@
     "preset": "veryfast",
     "out": "build",
     "output": "unicode-full-keepframes.mp4",
-    "keepFrames": true
+    "keepFrames": false
   },
   "introOutro": {
     "introFrames": 150,

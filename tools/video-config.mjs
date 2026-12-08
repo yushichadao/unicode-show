@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 export const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -146,6 +147,93 @@ export function outputRootOf(config, argv = []) {
   return path.isAbsolute(target) ? target : path.resolve(ROOT, target);
 }
 
+const binaryCache = new Map();
+
+function binaryWorks(bin) {
+  if (!bin) return false;
+  const result = spawnSync(bin, ['-version'], {
+    encoding: 'utf8',
+    windowsHide: true,
+    timeout: 10000,
+    maxBuffer: 1024 * 1024
+  });
+  return !result.error && result.status === 0;
+}
+
+function windowsPathEntries() {
+  const script = [
+    "$paths = @([Environment]::GetEnvironmentVariable('Path','Machine'), [Environment]::GetEnvironmentVariable('Path','User'));",
+    "foreach ($p in $paths) { if ($p) { $p -split ';' } }"
+  ].join(' ');
+  const result = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], {
+    encoding: 'utf8',
+    windowsHide: true,
+    timeout: 10000
+  });
+  if (result.error || result.status !== 0) return [];
+  return String(result.stdout || '').split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+}
+
+function windowsWingetCandidates(name, exe) {
+  const root = path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'Microsoft', 'WinGet', 'Packages');
+  if (!fs.existsSync(root)) return [];
+  const script = "Get-ChildItem -LiteralPath '" + root.replace(/'/g, "''") + "' -Recurse -Filter '" + exe + "' -ErrorAction SilentlyContinue | Select-Object -First 8 -ExpandProperty FullName";
+  const result = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], {
+    encoding: 'utf8',
+    windowsHide: true,
+    timeout: 15000
+  });
+  if (result.error || result.status !== 0) return [];
+  return String(result.stdout || '').split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+}
+
+function binaryCandidates(name) {
+  const exe = process.platform === 'win32' ? name + '.exe' : name;
+  const candidates = [process.env[name.toUpperCase()], name];
+  if (process.platform === 'win32') {
+    candidates.push(...windowsPathEntries());
+    const roots = [
+      path.join(process.env.ProgramFiles || 'C:\\Program Files', 'ffmpeg', 'bin'),
+      path.join(process.env.ProgramFiles || 'C:\\Program Files', 'ffmpeg-full_build', 'bin'),
+      'C:\\ffmpeg\\bin',
+      'C:\\Tools\\ffmpeg\\bin',
+      path.join(process.env.ProgramData || 'C:\\ProgramData', 'chocolatey', 'bin'),
+      path.join(os.homedir(), 'scoop', 'shims')
+    ];
+    for (const root of roots) candidates.push(path.join(root, exe));
+    candidates.push(...windowsWingetCandidates(name, exe));
+  } else if (process.platform === 'darwin') {
+    candidates.push('/opt/homebrew/bin/' + name, '/usr/local/bin/' + name);
+  } else {
+    candidates.push('/usr/bin/' + name, '/usr/local/bin/' + name, '/snap/bin/' + name);
+  }
+  return candidates.filter(Boolean);
+}
+
+export function resolveBinary(value, name) {
+  const key = name + '\0' + String(value || '');
+  if (binaryCache.has(key)) return binaryCache.get(key);
+  const raw = String(value || '').trim();
+  let found = '';
+  if (raw && (path.isAbsolute(raw) || raw.includes('/') || raw.includes('\\'))) {
+    const target = path.isAbsolute(raw) ? path.normalize(raw) : path.resolve(ROOT, raw);
+    if (fs.existsSync(target)) found = target;
+  } else {
+    if (raw && binaryWorks(raw)) found = raw;
+    if (!found) {
+      for (const candidate of binaryCandidates(name)) {
+        if (binaryWorks(candidate)) { found = candidate; break; }
+      }
+    }
+  }
+  binaryCache.set(key, found);
+  return found;
+}
+
+export function clearBinaryCache() {
+  binaryCache.clear();
+}
+
 export function resolveOutput(config, argv, value) {
   const name = normalizeUserPath(value);
   if (!name) return '';
@@ -155,8 +243,10 @@ export function resolveOutput(config, argv, value) {
 
 export function applyEnvironment(config) {
   const env = config?.environment || {};
-  if (env.ffmpeg) process.env.FFMPEG = resolveOutput(config, [], env.ffmpeg);
-  if (env.ffprobe) process.env.FFPROBE = resolveOutput(config, [], env.ffprobe);
+  const ffmpeg = resolveBinary(env.ffmpeg || process.env.FFMPEG || 'ffmpeg', 'ffmpeg');
+  const ffprobe = resolveBinary(env.ffprobe || process.env.FFPROBE || 'ffprobe', 'ffprobe');
+  if (ffmpeg) process.env.FFMPEG = ffmpeg;
+  if (ffprobe) process.env.FFPROBE = ffprobe;
   if (env.chromiumPath) process.env.UNICODE_CHROMIUM_PATH = resolveOutput(config, [], env.chromiumPath);
   if (env.jpeg) process.env.UNICODE_CDP_JPEG = '1';
   else if (process.env.UNICODE_CDP_JPEG === '1') delete process.env.UNICODE_CDP_JPEG;

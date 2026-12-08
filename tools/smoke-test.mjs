@@ -11,6 +11,7 @@ import {
   parseRangeSpec,
   mergeRanges
 } from './video-config.mjs';
+import { estimateStorage, estimateEta } from './render-runtime.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
@@ -190,6 +191,22 @@ check(config.collector.parallel === 1 && config.collector.staggerSec === 0 && co
   'video config: collector parallel defaults missing');
 check(config.paths.outputRoot === '' && config.environment.threads === 2 && config.runtime.resume === true,
   'video config: cross-platform path/environment/runtime defaults missing');
+check(config.collector.keepFrames === false, 'video config: raw frame retention must default to off');
+for (const name of ['video-config.full-keepframes.json', 'video-config.unicode18-new.json']) {
+  const clientConfig = JSON.parse(fs.readFileSync(path.join(ROOT, name), 'utf8'));
+  check(clientConfig.collector.keepFrames === false, name + ': raw frame retention must default to off');
+}
+const storageEstimate = estimateStorage(config, ROOT);
+check(storageEstimate.requiredGB > 0 && typeof storageEstimate.warning === 'string',
+  'render runtime: storage estimate missing or invalid');
+const etaEstimate = estimateEta({
+  status: 'running',
+  startedAt: new Date(Date.now() - 60000).toISOString(),
+  framesDone: 10,
+  framesTotal: 110
+});
+check(etaEstimate.remainingSec === 600 && /^0:10:00$/.test(etaEstimate.label),
+  'render runtime: remaining-time estimate missing or invalid');
 const guiHtml = fs.readFileSync(path.join(ROOT, 'video-config.html'), 'utf8');
 check(guiHtml.includes('id="tool"'), 'video-config.html: TOOL field missing');
 check(/id="tool"[^>]*readonly/.test(guiHtml), 'video-config.html: TOOL field must be readonly');
@@ -214,15 +231,27 @@ check(guiHtml.includes('QUICK HELP') && guiHtml.includes('README.md / ZH'),
   'video-config.html: English help card / original DOCS button missing');
 check(guiHtml.includes('id="tierRow"') && guiHtml.includes('data-tier-only="advanced"') &&
   guiHtml.includes('UNSUPPORTED ENVIRONMENT'), 'video-config.html: basic/advanced tiers or hardware guard missing');
+check(guiHtml.includes('id="spaceFree"') && guiHtml.includes('id="spaceNeeded"') &&
+  guiHtml.includes('/api/storage/estimate'), 'video-config.html: free-space warning panel missing');
+check(guiHtml.includes('id="renderElapsed"') && guiHtml.includes('id="renderEta"'),
+  'video-config.html: remaining-time prediction panel missing');
+check(/id="keepFrames"[^>]*data-tier-only="advanced"/.test(guiHtml) &&
+  /keepFrames:document\.body\.getAttribute\('data-tier'\) === 'advanced'/.test(guiHtml),
+  'video-config.html: frame retention must be advanced-only and off in basic');
 const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
 check(readme.includes('## Quick start (English)') && readme.includes('### GUI / CLI reference (English)'),
   'README.md: English onboarding docs missing');
 const packageJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 check(packageJson.scripts.gui === 'node tools/render-gui.mjs' && packageJson.scripts['check:env'],
   'package.json: GUI entry points missing');
+const bootstrapJs = fs.readFileSync(path.join(ROOT, 'tools/bootstrap.mjs'), 'utf8');
+check(bootstrapJs.includes('WHAT THIS DOES') && bootstrapJs.includes('STEP 1/4') &&
+  bootstrapJs.includes('STEP 4/4') && bootstrapJs.includes('Gyan.FFmpeg'),
+  'bootstrap.mjs: setup must explain steps and repair ffmpeg/ffprobe');
 const guiServerJs = fs.readFileSync(path.join(ROOT, 'tools/render-gui.mjs'), 'utf8');
 check(/\/api\/render\/state/.test(guiServerJs) && /\/api\/render\/discard/.test(guiServerJs) &&
   /\/api\/cli\/options/.test(guiServerJs) && /\/api\/cli\/run/.test(guiServerJs) &&
+  /\/api\/storage\/estimate/.test(guiServerJs) && /estimateEta/.test(guiServerJs) &&
   /TASK_ALREADY_RUNNING/.test(guiServerJs) && /UNSUPPORTED_ENVIRONMENT/.test(guiServerJs) &&
   /MIN_TOTAL_MB/.test(guiServerJs) && /guardEnvironment/.test(guiServerJs),
   'render-gui.mjs: single-task, CLI or hardware guard APIs missing');

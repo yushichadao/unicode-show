@@ -97,7 +97,7 @@
     "preset": "veryfast",
     "out": "build",
     "output": "unicode18-new.mp4",
-    "keepFrames": true
+    "keepFrames": false
   },
   "introOutro": {
     "introFrames": 150,

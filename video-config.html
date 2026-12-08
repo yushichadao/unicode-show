@@ -307,7 +307,8 @@ U+1F600-U+1F60F</textarea>
           </div>
           <div class="field" data-tier-only="advanced"><label for="collectorOut">OUT DIR</label><input id="collectorOut" type="text" value="build"></div>
           <div class="field wide" data-tier-only="advanced"><label for="collectorVideo">MAIN VIDEO</label><input id="collectorVideo" type="text" value="unicode-full.mp4"></div>
-          <button class="toggle wide" id="keepFrames" type="button" aria-pressed="false" data-tier-only="advanced"><span>KEEP FRAMES</span><i></i></button>
+          <button class="toggle wide" id="keepFrames" type="button" aria-pressed="false" data-tier-only="advanced"><span>KEEP FRAMES / ADVANCED ONLY</span><i></i></button>
+          <div class="hint wide" data-tier-only="advanced">FRAME FILES ARE OFF BY DEFAULT. ENABLE ONLY IF YOU NEED THE RAW PNG/JPG SEQUENCE AFTER ENCODING.</div>
           <div class="btn-row wide" style="margin-top:12px" data-tier-only="advanced">
             <button class="btn soft" id="presetRecommended" type="button">RECOMMENDED</button>
             <button class="btn quiet" id="presetSerial" type="button">SERIAL LOW MEMORY</button>
@@ -370,6 +371,11 @@ THANKS | THANKS FOR WATCHING</textarea>
             <input id="outRoot" type="text" value="build">
             <div class="hint">WINDOWS: D:\\UNICODE-RENDER · macOS: /Users/NAME/unicode-render · LINUX: /data/unicode-render · RELATIVE: build</div>
           </div>
+          <div class="summary wide" id="spaceSummary">
+            <div class="summary-row"><span>FREE SPACE</span><b id="spaceFree">CHECKING</b></div>
+            <div class="summary-row"><span>PROJECTED PEAK</span><b id="spaceNeeded">-</b></div>
+            <div class="summary-row"><span>SPACE STATUS</span><b id="spaceStatus">-</b></div>
+          </div>
           <button class="btn soft wide" id="applyPathsBtn" type="button">APPLY PATHS TO ALL OUTPUTS</button>
           <div class="field"><label for="taskName">TASK NAME</label><input id="taskName" type="text" value="unicode-atlas"></div>
           <button class="btn quiet" id="autoTuneBtn" type="button">AUTO TUNE</button>
@@ -383,6 +389,10 @@ THANKS | THANKS FOR WATCHING</textarea>
           <button class="btn quiet" id="cleanBtn" type="button">CLEAN TEMP</button>
           <button class="btn quiet" id="refreshBtn" type="button">REFRESH STATE</button>
           <div class="wide progressbar"><i id="renderFill"></i><span id="renderLabel">NO TASK</span></div>
+          <div class="summary wide" id="timeSummary">
+            <div class="summary-row"><span>ELAPSED</span><b id="renderElapsed">-</b></div>
+            <div class="summary-row"><span>ETA REMAINING</span><b id="renderEta">-</b></div>
+          </div>
           <div class="wide status" id="renderState" role="status">OPEN VIA npm run render:gui TO ENABLE RENDER CONTROL</div>
           <pre class="log wide" id="renderLog">LOG TAIL APPEARS HERE.</pre>
         </div>
@@ -470,6 +480,7 @@ THANKS | THANKS FOR WATCHING</textarea>
   var MAX = 0x10FFFF;
   var importedEnvironment = {};
   var stateTimer = null;
+  var storageTimer = null;
   var cliCatalog = {};
   var cliPreviewText = '';
 
@@ -614,7 +625,7 @@ THANKS | THANKS FOR WATCHING</textarea>
         preset:val('preset') || 'veryfast',
         out:val('collectorOut') || 'build',
         output:val('collectorVideo') || 'unicode-full.mp4',
-        keepFrames:isOn('keepFrames')
+        keepFrames:document.body.getAttribute('data-tier') === 'advanced' && isOn('keepFrames')
       },
       introOutro:{
         introFrames:num('introFrames',150),
@@ -655,6 +666,7 @@ THANKS | THANKS FOR WATCHING</textarea>
     $('sumLast').textContent = ranges.length ? hex(ranges[ranges.length-1].end) : '-';
     $('jsonEditor').value = JSON.stringify(collectConfig(), null, 2);
     setStatus('');
+    scheduleStorageEstimate();
   }
 
   function renderBlockList(filter){
@@ -800,6 +812,43 @@ THANKS | THANKS FOR WATCHING</textarea>
     if (!response.ok) throw new Error(data.error || ('HTTP ' + response.status));
     return data;
   }
+  function gbText(value){
+    return typeof value === 'number' && Number.isFinite(value) ? value.toFixed(1) + ' GB' : '-';
+  }
+  function secondsText(value){
+    if (!Number.isFinite(value) || value < 0) return '-';
+    var total = Math.round(value);
+    var h = Math.floor(total / 3600);
+    var m = Math.floor((total % 3600) / 60);
+    var s = total % 60;
+    return h + ':' + String(m).padStart(2,'0') + ':' + String(s).padStart(2,'0');
+  }
+  function applyStorage(data){
+    if (!data) return;
+    $('spaceFree').textContent = gbText(data.freeGB) + ' / ' + gbText(data.totalGB);
+    $('spaceNeeded').textContent = gbText(data.requiredGB) + ' PEAK (FRAMES ' + gbText(data.frameGB) + ' / VIDEO ' + gbText(data.videoGB) + ')';
+    $('spaceStatus').textContent = data.warning || (data.keepFrames ? 'FRAME RETENTION ON / CHECK SPACE CAREFULLY' : 'FRAME FILES NOT RETAINED');
+    $('spaceStatus').className = data.warning ? 'bad' : '';
+  }
+  function applyEta(eta){
+    if (!eta) return;
+    $('renderElapsed').textContent = secondsText(eta.elapsedSec);
+    $('renderEta').textContent = eta.label || '-';
+  }
+  async function loadStorageEstimate(){
+    try {
+      var cfg = collectConfig();
+      var data = await renderApi('/api/storage/estimate', { config:cfg, outRoot:cfg.paths.outputRoot });
+      applyStorage(data);
+    } catch (e) {
+      $('spaceStatus').textContent = 'SPACE ESTIMATE UNAVAILABLE: ' + e.message;
+      $('spaceStatus').className = 'bad';
+    }
+  }
+  function scheduleStorageEstimate(){
+    if (storageTimer) window.clearTimeout(storageTimer);
+    storageTimer = window.setTimeout(loadStorageEstimate, 350);
+  }
   function pollState(){
     var root = val('outRoot') || 'build';
     fetch('/api/render/state?outRoot=' + encodeURIComponent(root))
@@ -814,6 +863,8 @@ THANKS | THANKS FOR WATCHING</textarea>
         $('renderLabel').textContent = status.toUpperCase() + '  ' + done + ' / ' + total;
         $('renderBadge').textContent = status.toUpperCase();
         setRenderStatus(s.message || (data.running ? 'TASK RUNNING' : 'NO ACTIVE TASK'), status === 'error' ? 'bad' : 'good');
+        applyEta(data.eta);
+        if (data.storage) applyStorage(data.storage);
         $('renderLog').textContent = data.log || '(no log yet)';
       })
       .catch(function(e){
@@ -888,6 +939,7 @@ THANKS | THANKS FOR WATCHING</textarea>
     Array.prototype.forEach.call($('tierRow').querySelectorAll('button'), function(btn){
       btn.setAttribute('aria-pressed', btn.getAttribute('data-tier') === tier ? 'true' : 'false');
     });
+    refresh();
   }
   function applyEnvironmentGuard(info){
     var problems = [];
@@ -1181,9 +1233,11 @@ THANKS | THANKS FOR WATCHING</textarea>
     renderBlockList('');
     pollState();
     loadEnvironment();
+    loadStorageEstimate();
     applyDefaultsOnce();
     loadCliCatalog();
     stateTimer = window.setInterval(pollState, 2000);
+    storageTimer = window.setInterval(loadStorageEstimate, 5000);
   }
 
   if (!isLocalGuiOrigin()) {

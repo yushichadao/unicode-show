@@ -27,6 +27,8 @@ import {
   preflight,
   autoTune,
   buildRenderPlan,
+  estimateStorage,
+  estimateEta,
   tailFile,
   isAlive,
   killProcessTree
@@ -200,11 +202,15 @@ function stateResponse(outRoot) {
   const state = readState(outRoot) || { status: 'idle', taskId: '', outRoot };
   const lock = JSON.parse((() => { try { return fs.readFileSync(taskLockPath(outRoot), 'utf8'); } catch { return '{}'; } })());
   const alive = !!current && current.outRoot === outRoot && isAlive(current.pid);
+  const configFile = configPathFor(outRoot);
+  const config = fs.existsSync(configFile) ? loadConfig(configFile) : null;
   return {
     state,
     running: alive,
     currentPid: alive ? current.pid : null,
     lockPid: lock?.pid || null,
+    eta: estimateEta(state),
+    storage: config ? estimateStorage(config, outRoot) : null,
     log: tailFile(state.logPath || path.join(outRoot, 'render.log'), 120)
   };
 }
@@ -245,6 +251,8 @@ function withConfigEnv(config, fn) {
 
 function guardEnvironment(config, checkBinaries = true) {
   const info = withConfigEnv(config || {}, preflight);
+  if (info.ffmpeg?.bin) process.env.FFMPEG = info.ffmpeg.bin;
+  if (info.ffprobe?.bin) process.env.FFPROBE = info.ffprobe.bin;
   const problems = [];
   if ((Number(info.totalMB) || 0) < MIN_TOTAL_MB) problems.push('RAM ' + (Number(info.totalMB) || 0) + ' MB < 4096 MB');
   if ((Number(info.cpus) || 0) < MIN_CPUS) problems.push('CPU ' + (Number(info.cpus) || 0) + ' < 2 cores');
@@ -432,6 +440,15 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === 'GET' && pathname === '/api/cli/options') {
       sendJson(res, 200, CLI_COMMANDS);
+      return;
+    }
+    if (req.method === 'POST' && pathname === '/api/storage/estimate') {
+      const body = await jsonBody(req);
+      const outRoot = resolveOutRoot(body.outRoot || body.config?.paths?.outputRoot || ROOT);
+      const config = body.config && Object.keys(body.config).length
+        ? body.config
+        : (fs.existsSync(configPathFor(outRoot)) ? loadConfig(configPathFor(outRoot)) : { paths: { outputRoot: outRoot } });
+      sendJson(res, 200, estimateStorage(config, outRoot));
       return;
     }
     if (req.method === 'POST' && pathname === '/api/cli/preview') {
