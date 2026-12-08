@@ -15,5 +15,5 @@ if errorlevel 1 (
   exit /b 1
 )
 echo.
-echo Full glyph data is ready. Run "一键启动.bat" to open the viewer and GUI.
+echo Full glyph data is ready. Run "一键启动.bat" for the viewer or "一键GUI.bat" for the render GUI.
 pause

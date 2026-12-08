@@ -61,12 +61,14 @@ State files live in the save location: `.render-state.json` (progress), `.render
 
 ## 不想敲命令
 
-所有平台统一用同一套入口；Windows 的 bat 只是薄封装：
+四个 Windows 一键脚本，分别对应四件事；它们都是 `tools/bootstrap.mjs` 的薄封装：
 
-- 双击 `一键启动.bat`：检查环境、补最小数据，然后同时启动本地看板和渲染 GUI。打开 <http://127.0.0.1:8000/> 与 <http://127.0.0.1:8787/video-config.html>。
-- 双击 `一键GUI.bat`：只启动渲染 GUI。
-- 双击 `一键完整字形.bat`：安装 Python 依赖，下载 `CodeCharts.pdf` 和通用 BGM，生成完整 PDF 字形层；之后再用 `一键启动.bat` 就会自动使用完整字形。
-- 缺组件时不要反复双击。窗口会打印 `npm run doctor` 的结果和对应安装命令：`ffmpeg`/`ffprobe` 必须自己装，Node/Python/Playwright/Python 依赖可由 `npm run setup` 自动准备。
+1. `一键安装环境.bat`：安装 Node 依赖、Playwright Chromium、Python 依赖；对应 `npm run setup`。
+2. `一键完整字形.bat`：下载 `CodeCharts.pdf` 和通用 BGM，生成完整 PDF 字形层；对应 `npm run fonts`。
+3. `一键启动.bat`：只启动本地看板 <http://127.0.0.1:8000/>；对应 `npm run start:viewer`。
+4. `一键GUI.bat`：只启动渲染 GUI <http://127.0.0.1:8787/video-config.html>；对应 `npm run start:gui`。
+
+缺组件时不要反复双击。窗口会打印 `npm run doctor` 的结果和对应安装命令：`ffmpeg`/`ffprobe` 必须自己装，Node/Python/Playwright/Python 依赖可由 `一键安装环境.bat` 自动准备。命令行用户仍可用 `npm start` 一次启动看板和 GUI。
 
 命令行等价入口（Windows / Linux / macOS 通用）：
 
@@ -296,7 +298,8 @@ REFERENCE-ONLY.md             非商用参考展示声明
 BILIBILI-TIMESTAMPS.md        B站置顶跳转表（17 平面 + 完整 430 段）
 THIRD_PARTY_NOTICES.md        第三方来源与许可
 .gitattributes                Windows 批处理换行规则
-一键启动.bat                  Windows 看板 + GUI 启动器
+一键安装环境.bat              Windows 环境安装器
+一键启动.bat                  Windows 本地看板启动器
 一键GUI.bat                   Windows GUI 启动器
 一键完整字形.bat              Windows 完整字形生成器
 tools/bootstrap.mjs           跨平台环境检查 / 安装 / 启动 / 字形入口
