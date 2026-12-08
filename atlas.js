@@ -401,6 +401,13 @@
     return usableGlyphs(cp, block)[0] || null;
   }
 
+  // Radical/component marks must come from the PDF chart. The main glyph path filters
+  // radical fonts out for ordinary code points, so this selector keeps them and prefers them.
+  function radicalChartGlyph(cp) {
+    const items = (chart[String(cp)] || []).filter((item) => item.p && item.p.length && !INVALID_FONTS.has(item.f));
+    return items.find((item) => RADICAL_FONTS.has(item.f)) || items[0] || null;
+  }
+
   function variantSlots(cp, block) {
     const byTag = {};
     usableGlyphs(cp, block).forEach((item) => { if (item.t) byTag[item.t] = item; });
@@ -477,14 +484,14 @@
     const size = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--radical-size')) || 38;
     return '<div class="glyph-radicals">' + items.map((item) => {
       const code = /^[0-9A-F]{4,6}$/.test(item[1]) ? parseInt(item[1], 16) : NaN;
-      const glyph = Number.isFinite(code) ? chartGlyph(code, '') : null;
+      const matched = Number.isFinite(code) && String.fromCodePoint(code) === item[0];
+      const glyph = matched ? chartGlyph(code, '') : null;
       const pathKey = typeof item[2] === 'string' ? item[2] : '';
       const pathGlyph = pathKey ? radicalPaths[pathKey] : null;
-      const mark = glyph && String.fromCodePoint(code) === item[0]
-        ? '<span class="radical-svg">' + chartSvg(glyph, size) + '</span>'
-        : pathGlyph
-          ? '<span class="radical-svg">' + chartSvg(pathGlyph, size) + '</span>'
-          : '<b>' + escapeHtml(item[0]) + '</b>';
+      const fallbackGlyph = !matched && Number.isFinite(code) ? radicalChartGlyph(code) : null;
+      const mark = glyph || pathGlyph || fallbackGlyph
+        ? '<span class="radical-svg">' + chartSvg(glyph || pathGlyph || fallbackGlyph, size) + '</span>'
+        : '<b>' + escapeHtml(item[0]) + '</b>';
       return '<span class="radical-item">' + mark + '<span class="radical-number">' + escapeHtml(item[1]) + '</span></span>';
     }).join('') + '</div>';
   }

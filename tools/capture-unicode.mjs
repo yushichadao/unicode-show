@@ -203,6 +203,48 @@ async function nextFrame(page) {
   await page.evaluate(() => document.getElementById('next').click());
 }
 
+function ensureGlyphShardsExpr(cp) {
+  return [
+    '(async()=>{',
+    'const cp=' + cp + ';',
+    'const want=[cp];',
+    'const items=(window.RADICAL_DATA&&window.RADICAL_DATA[String(cp)])||[];',
+    'for(const item of items){const t=item&&item[1];',
+    'if(typeof t==="string"&&/^[0-9A-F]{4,6}$/.test(t)){const n=parseInt(t,16);if(Number.isFinite(n))want.push(n);}}',
+    'let loaded=false;',
+    'for(const n of want){if(window.chartShardReady&&window.loadChartShard&&!window.chartShardReady(n)){',
+    'const ok=await window.loadChartShard(n);if(ok)loaded=true;}}',
+    'if(loaded){document.getElementById("prev").click();document.getElementById("next").click();}',
+    'return loaded;',
+    '})()'
+  ].join('');
+}
+
+async function ensureGlyphShards(page, cp) {
+  await page.evaluate(async (codePoint) => {
+    const want = [codePoint];
+    const items = (window.RADICAL_DATA && window.RADICAL_DATA[String(codePoint)]) || [];
+    for (const item of items) {
+      const token = item && item[1];
+      if (typeof token === 'string' && /^[0-9A-F]{4,6}$/.test(token)) {
+        const related = parseInt(token, 16);
+        if (Number.isFinite(related)) want.push(related);
+      }
+    }
+    let loaded = false;
+    for (const address of want) {
+      if (window.chartShardReady && window.loadChartShard && !window.chartShardReady(address)) {
+        const ok = await window.loadChartShard(address);
+        if (ok) loaded = true;
+      }
+    }
+    if (loaded) {
+      document.getElementById('prev').click();
+      document.getElementById('next').click();
+    }
+  }, cp);
+}
+
 function displayProgressExpr(index, total) {
   const pct = total > 0 ? (index / total * 100).toFixed(4) : '0.0000';
   const text = pad(index, 6) + ' / ' + pad(total, 6);
@@ -279,12 +321,17 @@ async function captureFrames(page, start, count, frameDir, onProgress, resumeInd
       for (let j = 0; j < thisBatch; j++) {
         const i = base + j;
         if (i > first) { jobs.push(cdp.send('Runtime.evaluate', { expression: nextExpr })); kinds.push('next'); }
+        jobs.push(cdp.send('Runtime.evaluate', {
+          expression: ensureGlyphShardsExpr(start + i + 1),
+          awaitPromise: true
+        })); kinds.push('shards');
         jobs.push(cdp.send('Runtime.evaluate', { expression: displayProgressExpr(displayStart + i + 1, total) })); kinds.push('display');
         jobs.push(cdp.send('Page.captureScreenshot', shotOpts)); kinds.push('shot');
       }
       const results = await Promise.all(jobs);
       for (let k = 0; k < kinds.length; k++) {
         if (kinds[k] === 'next') { cursor++; continue; }
+        if (kinds[k] === 'shards') continue;
         if (kinds[k] !== 'shot') continue;
         const shot = results[k];
         const i = base + kinds.slice(0, k).filter((x) => x === 'shot').length;
@@ -304,6 +351,7 @@ async function captureFrames(page, start, count, frameDir, onProgress, resumeInd
         else await nextFrame(page);
         cursor++;
       }
+      await ensureGlyphShards(page, start + i + 1);
       const expr = displayProgressExpr(displayStart + i + 1, total);
       if (cdp) await cdp.send('Runtime.evaluate', { expression: expr });
       else await page.evaluate(expr);
