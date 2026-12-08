@@ -8,6 +8,12 @@
     "node": ">=20"
   },
   "scripts": {
+    "doctor": "node tools/bootstrap.mjs doctor",
+    "setup": "node tools/bootstrap.mjs setup",
+    "start": "node tools/bootstrap.mjs all",
+    "start:viewer": "node tools/bootstrap.mjs viewer",
+    "start:gui": "node tools/bootstrap.mjs gui",
+    "fonts": "node tools/bootstrap.mjs fonts",
     "serve": "node tools/run-python.mjs tools/serve.py",
     "test": "node tools/smoke-test.mjs",
     "data:fetch": "node tools/run-python.mjs tools/fetch-data.py",

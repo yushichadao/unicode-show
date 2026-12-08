@@ -1,0 +1,390 @@
+#!/usr/bin/env node
+// Cross-project onboarding entry point: environment report, setup, launchers
+// and optional full PDF glyph generation. Node built-ins only.
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { spawn, spawnSync } from 'node:child_process';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(HERE, '..');
+const VENV_DIR = path.join(ROOT, '.venv');
+const VENV_PY = process.platform === 'win32'
+  ? path.join(VENV_DIR, 'Scripts', 'python.exe')
+  : path.join(VENV_DIR, 'bin', 'python');
+
+const argv = process.argv.slice(2);
+const command = argv[0] || 'help';
+const flags = new Set(argv.slice(1));
+const dryRun = flags.has('--dry-run');
+const noOpen = flags.has('--no-open');
+
+function cmdText(commandName, args) {
+  return [commandName, ...args]
+    .map((part) => /\s/.test(String(part)) ? JSON.stringify(String(part)) : String(part))
+    .join(' ');
+}
+
+function run(commandName, args, options = {}) {
+  console.log('$ ' + cmdText(commandName, args));
+  if (dryRun) return { status: 0, error: null, dryRun: true };
+  const result = spawnSync(commandName, args, {
+    cwd: ROOT,
+    stdio: 'inherit',
+    windowsHide: true,
+    ...options
+  });
+  if (result.error) console.error('COMMAND FAILED: ' + result.error.message);
+  return result;
+}
+
+function capture(commandName, args) {
+  return spawnSync(commandName, args, {
+    cwd: ROOT,
+    encoding: 'utf8',
+    windowsHide: true
+  });
+}
+
+function nodeMajor() {
+  const match = /^v(\d+)/.exec(process.version);
+  return match ? Number(match[1]) : 0;
+}
+
+function isPython3(commandName, prefix) {
+  const probe = capture(commandName, [...prefix, '--version']);
+  if (probe.error || probe.status !== 0) return false;
+  return /Python\s+3\./.test(String(probe.stdout || '') + String(probe.stderr || ''));
+}
+
+function findPython() {
+  const candidates = [
+    ['python3', []],
+    ['python', []],
+    ['py', ['-3']]
+  ];
+  for (const [commandName, prefix] of candidates) {
+    if (isPython3(commandName, prefix)) return { command: commandName, prefix };
+  }
+  return null;
+}
+
+function pythonVersionText() {
+  const python = venvPython() || findPython();
+  if (!python) return '';
+  const result = capture(python.command, [...python.prefix, '--version']);
+  return String(result.stdout || result.stderr || '').trim();
+}
+
+function npmCommand() {
+  const cli = path.join(path.dirname(process.execPath), 'node_modules', 'npm', 'bin', 'npm-cli.js');
+  if (fs.existsSync(cli)) return { command: process.execPath, prefix: [cli] };
+  return { command: process.platform === 'win32' ? 'npm.cmd' : 'npm', prefix: [] };
+}
+
+function npxCommand() {
+  const cli = path.join(path.dirname(process.execPath), 'node_modules', 'npm', 'bin', 'npx-cli.js');
+  if (fs.existsSync(cli)) return { command: process.execPath, prefix: [cli] };
+  return { command: process.platform === 'win32' ? 'npx.cmd' : 'npx', prefix: [] };
+}
+
+function npmAvailable() {
+  const npm = npmCommand();
+  if (npm.prefix.length) return true;
+  const result = capture(npm.command, [...npm.prefix, '--version']);
+  return !result.error && result.status === 0;
+}
+
+function venvPython() {
+  return fs.existsSync(VENV_PY) ? { command: VENV_PY, prefix: [] } : null;
+}
+
+function pythonForScripts() {
+  return venvPython() || findPython();
+}
+
+function commandAvailable(commandName) {
+  const result = capture(commandName, ['--version']);
+  return !result.error && result.status === 0;
+}
+
+function ffmpegReady() {
+  return commandAvailable('ffmpeg') && commandAvailable('ffprobe');
+}
+
+async function playwrightReady() {
+  try {
+    const playwright = await import('playwright');
+    const executable = playwright.chromium.executablePath();
+    return !!executable && fs.existsSync(executable);
+  } catch {
+    return false;
+  }
+}
+
+function dataReady() {
+  return ['unicode-data.js', 'radical-data.js', 'chart-index.js']
+    .every((name) => fs.existsSync(path.join(ROOT, name)));
+}
+
+function glyphsReady() {
+  return ['chart-glyphs-0.js', 'pdf-unihaninfo.woff2', 'pdf-cjkradicals.woff2', 'pdf-sealradicals.woff2']
+    .every((name) => fs.existsSync(path.join(ROOT, name)));
+}
+
+function pythonDepsReady() {
+  const python = pythonForScripts();
+  if (!python) return false;
+  const result = capture(python.command, [...python.prefix, '-c', 'import fitz, fontTools, brotli; print("ok")']);
+  return !result.error && result.status === 0;
+}
+
+function pythonInstallHint() {
+  if (process.platform === 'win32') return 'Install Python 3.10+ from https://www.python.org/ and re-open the terminal.';
+  if (process.platform === 'darwin') return 'Install Python 3 with: brew install python@3';
+  return 'Install Python 3.10+ with your package manager, e.g. sudo apt install -y python3 python3-venv.';
+}
+
+function ffmpegInstallHint() {
+  if (process.platform === 'win32') return 'winget install --id Gyan.FFmpeg -e   (or: choco install ffmpeg)';
+  if (process.platform === 'darwin') return 'brew install ffmpeg';
+  return 'sudo apt update && sudo apt install -y ffmpeg   (or: dnf install ffmpeg)';
+}
+
+function line(label, ok, detail) {
+  console.log((ok ? '[OK]      ' : '[MISSING] ') + label + (detail ? ' -- ' + detail : ''));
+}
+
+async function report() {
+  const pw = await playwrightReady();
+  console.log('ENVIRONMENT REPORT');
+  line('Node.js 20+', nodeMajor() >= 20, process.version);
+  line('npm', npmAvailable(), 'npm is required for setup');
+  line('Python 3.10+', !!findPython() || !!venvPython(), pythonVersionText() || pythonInstallHint());
+  line('Python glyph deps', pythonDepsReady(), 'node tools/bootstrap.mjs setup');
+  line('ffmpeg / ffprobe', ffmpegReady(), ffmpegInstallHint());
+  line('Playwright Chromium', pw, 'npx playwright install chromium');
+  line('Viewer data', dataReady(), 'npm run start:viewer will build the minimal data');
+  line('Full PDF glyphs', glyphsReady(), 'npm run fonts');
+  if (!ffmpegReady()) console.log('MANUAL ACTION REQUIRED: install ffmpeg/ffprobe, then re-run npm run doctor.');
+}
+
+async function ensureNodeModules() {
+  if (fs.existsSync(path.join(ROOT, 'node_modules'))) return true;
+  const npm = npmCommand();
+  const result = run(npm.command, [...npm.prefix, 'ci']);
+  return result.dryRun || result.status === 0;
+}
+
+async function ensurePlaywright() {
+  if (await playwrightReady()) return true;
+  const npx = npxCommand();
+  const result = run(npx.command, [...npx.prefix, 'playwright', 'install', 'chromium']);
+  return result.dryRun || result.status === 0;
+}
+
+async function ensurePythonVenv() {
+  if (venvPython() || dryRun) return true;
+  const python = findPython();
+  if (!python) {
+    console.error('PYTHON 3 NOT FOUND. ' + pythonInstallHint());
+    return false;
+  }
+  const result = run(python.command, [...python.prefix, '-m', 'venv', VENV_DIR]);
+  return result.dryRun || fs.existsSync(VENV_PY);
+}
+
+async function ensurePythonDeps() {
+  if (!(await ensurePythonVenv())) return false;
+  const python = pythonForScripts();
+  if (!python && !dryRun) return false;
+  const commandName = python ? python.command : 'python3';
+  const prefix = python ? python.prefix : [];
+  const result = run(commandName, [...prefix, '-m', 'pip', 'install', '-r', 'requirements.txt']);
+  return result.dryRun || result.status === 0;
+}
+
+async function runPythonScript(script, args = []) {
+  const python = pythonForScripts();
+  if (!python && !dryRun) {
+    console.error('PYTHON 3 NOT FOUND. ' + pythonInstallHint());
+    return false;
+  }
+  const commandName = python ? python.command : 'python3';
+  const prefix = python ? python.prefix : [];
+  const result = run(commandName, [...prefix, path.join(ROOT, 'tools', script), ...args]);
+  return result.dryRun || result.status === 0;
+}
+
+async function ensureMinimalData() {
+  if (dataReady()) return true;
+  if (!(await ensurePythonVenv())) return false;
+  if (!(await runPythonScript('fetch-data.py', ['--skip-charts', '--skip-bgm']))) return false;
+  if (!(await runPythonScript('build-unicode-data.py'))) return false;
+  return dryRun || dataReady();
+}
+
+async function ensureFullGlyphs() {
+  if (!(await ensureNodeModules())) return false;
+  if (!(await ensurePythonDeps())) return false;
+  if (!(await runPythonScript('fetch-data.py'))) return false;
+  if (!(await runPythonScript('build-unicode-data.py'))) return false;
+  if (!(await runPythonScript('export-codecharts.py'))) return false;
+  if (!(await runPythonScript('build-chart-notes.py'))) return false;
+  return dryRun || glyphsReady();
+}
+
+function openUrl(url) {
+  if (noOpen || dryRun) return;
+  try {
+    let commandName;
+    let args;
+    if (process.platform === 'win32') {
+      commandName = 'explorer.exe';
+      args = [url];
+    } else if (process.platform === 'darwin') {
+      commandName = 'open';
+      args = [url];
+    } else {
+      commandName = 'xdg-open';
+      args = [url];
+    }
+    const child = spawn(commandName, args, { detached: true, stdio: 'ignore', windowsHide: true });
+    child.on('error', () => {});
+    child.unref();
+  } catch { /* opening the browser is best-effort */ }
+}
+
+function startProcess(commandName, args, label) {
+  if (dryRun) {
+    console.log('[DRY RUN] would start ' + label + ': ' + cmdText(commandName, args));
+    return null;
+  }
+  console.log('START ' + label);
+  const child = spawn(commandName, args, {
+    cwd: ROOT,
+    stdio: 'inherit',
+    windowsHide: true
+  });
+  child.on('error', (error) => console.error(label + ' FAILED: ' + error.message));
+  return child;
+}
+
+function waitForChild(child) {
+  return new Promise((resolve) => {
+    if (!child) { resolve(0); return; }
+    child.once('exit', (code, signal) => {
+      if (signal) console.log('\n' + signal + ' received.');
+      resolve(code == null ? 1 : code);
+    });
+  });
+}
+
+async function startViewer() {
+  if (!(await ensureMinimalData())) return 1;
+  const python = pythonForScripts();
+  if (!python && !dryRun) return 1;
+  const commandName = python ? python.command : 'python3';
+  const prefix = python ? python.prefix : [];
+  const child = startProcess(commandName, [...prefix, path.join(ROOT, 'tools', 'serve.py'), '--port', '8000'], 'VIEWER');
+  console.log('VIEWER READY: http://127.0.0.1:8000/');
+  openUrl('http://127.0.0.1:8000/');
+  return waitForChild(child);
+}
+
+async function startGui() {
+  if (!(await ensureNodeModules())) return 1;
+  if (!(await ensurePlaywright())) console.warn('WARN: Playwright Chromium is not ready. The GUI still opens, but a real render can be refused.');
+  if (!ffmpegReady()) console.warn('WARN: ffmpeg/ffprobe missing. ' + ffmpegInstallHint());
+  const child = startProcess(process.execPath, [path.join(ROOT, 'tools', 'render-gui.mjs')], 'RENDER GUI');
+  console.log('GUI READY: http://127.0.0.1:8787/video-config.html');
+  openUrl('http://127.0.0.1:8787/video-config.html');
+  return waitForChild(child);
+}
+
+async function startAll() {
+  if (!(await ensureNodeModules())) return 1;
+  if (!(await ensureMinimalData())) return 1;
+  if (!(await ensurePlaywright())) console.warn('WARN: Playwright Chromium is not ready. The GUI still opens, but a real render can be refused.');
+  if (!ffmpegReady()) console.warn('WARN: ffmpeg/ffprobe missing. ' + ffmpegInstallHint());
+  const python = pythonForScripts();
+  const pyCommand = python ? python.command : 'python3';
+  const pyPrefix = python ? python.prefix : [];
+  const viewer = startProcess(pyCommand, [...pyPrefix, path.join(ROOT, 'tools', 'serve.py'), '--port', '8000'], 'VIEWER');
+  const gui = startProcess(process.execPath, [path.join(ROOT, 'tools', 'render-gui.mjs')], 'RENDER GUI');
+  console.log('VIEWER READY: http://127.0.0.1:8000/');
+  console.log('GUI READY: http://127.0.0.1:8787/video-config.html');
+  openUrl('http://127.0.0.1:8000/');
+  openUrl('http://127.0.0.1:8787/video-config.html');
+  const children = [viewer, gui].filter(Boolean);
+  let stopping = false;
+  const stop = () => {
+    if (stopping) return;
+    stopping = true;
+    for (const child of children) {
+      try { child.kill('SIGTERM'); } catch { /* already gone */ }
+    }
+  };
+  process.on('SIGINT', stop);
+  process.on('SIGTERM', stop);
+  const code = await Promise.race(children.map(waitForChild));
+  stop();
+  return code == null ? 1 : code;
+}
+
+async function setup() {
+  console.log('SETUP / REPAIR');
+  if (nodeMajor() < 20) {
+    console.error('NODE 20+ REQUIRED. Download: https://nodejs.org/');
+    return 1;
+  }
+  if (!(await ensureNodeModules())) return 1;
+  if (!(await ensurePlaywright())) console.warn('WARN: Playwright Chromium download failed. Run: npx playwright install chromium');
+  if (!(await ensurePythonDeps())) return 1;
+  if (!ffmpegReady()) console.warn('MANUAL ACTION REQUIRED: ' + ffmpegInstallHint());
+  console.log('SETUP DONE. Run npm run doctor to review remaining manual steps.');
+  await report();
+  return 0;
+}
+
+function help() {
+  console.log('USAGE');
+  console.log('  node tools/bootstrap.mjs doctor              environment report');
+  console.log('  node tools/bootstrap.mjs setup               install npm, Chromium, Python deps');
+  console.log('  node tools/bootstrap.mjs viewer              start local viewer only');
+  console.log('  node tools/bootstrap.mjs gui                 start render GUI only');
+  console.log('  node tools/bootstrap.mjs all                 start viewer + render GUI');
+  console.log('  node tools/bootstrap.mjs fonts               fetch PDF + generate full glyphs');
+  console.log('OPTIONS');
+  console.log('  --dry-run                                   print commands without executing');
+  console.log('  --no-open                                   do not open a browser');
+}
+
+async function main() {
+  switch (command) {
+    case 'doctor':
+    case 'check':
+      await report();
+      return 0;
+    case 'setup':
+      return setup();
+    case 'viewer':
+      return startViewer();
+    case 'gui':
+      return startGui();
+    case 'all':
+    case 'start':
+      return startAll();
+    case 'fonts':
+    case 'full-glyphs':
+      return ensureFullGlyphs() ? 0 : 1;
+    default:
+      help();
+      return 0;
+  }
+}
+
+main().then((code) => { process.exitCode = code; }).catch((error) => {
+  console.error('BOOTSTRAP FAILED: ' + (error && error.message ? error.message : String(error)));
+  process.exitCode = 1;
+});

@@ -24,36 +24,30 @@ The interface is intentionally English-only. This section is enough for a new us
 
 Requirements: Node.js 20+, Python 3.10+, ffmpeg/ffprobe on `PATH` (or set `FFMPEG` / `FFPROBE`), Playwright Chromium (or set `UNICODE_CHROMIUM_PATH` to Chrome/Edge), and a local copy of `CodeCharts.pdf` if you need the original PDF glyphs.
 
-```bash
-npm ci
-npx playwright install chromium
-python -m pip install -r requirements.txt
-python tools/fetch-data.py
-npm run data:build
-npm run data:charts
-```
-
-Open the viewer:
+Install everything that can be installed automatically:
 
 ```bash
-python tools/serve.py
-# http://127.0.0.1:8000/
+npm run setup
+npm run doctor
 ```
 
-Open the English render GUI:
+`setup` runs `npm ci`, installs Playwright Chromium, creates `.venv` and installs `requirements.txt`. `ffmpeg` / `ffprobe` need a system package manager and cannot be installed portably; `doctor` prints the exact command for Windows, macOS or Linux when they are missing.
+
+Start the local viewer and render GUI:
 
 ```bash
-npm run render:gui
-# http://127.0.0.1:8787/video-config.html
+npm start
+# viewer: http://127.0.0.1:8000/
+# GUI:    http://127.0.0.1:8787/video-config.html
 ```
 
-The public website's `video-config.html` is a static copy only. It shows a startup notice and cannot start tasks; `file://` and ordinary static servers are also blocked. Use the local render GUI above for every render control.
+Use `npm run start:viewer` or `npm run start:gui` if you only need one of them. The public website's `video-config.html` is a static copy only. It shows a startup notice and cannot start tasks; `file://` and ordinary static servers are also blocked. Use the local render GUI for every render control.
 
 In the GUI: set `SAVE LOCATION`, click `APPLY PATHS TO ALL OUTPUTS`, choose the code-point range, adjust parameters or click `AUTO TUNE`, then click `CHECK ENVIRONMENT` and `START TASK`. Progress, logs and the final output path are shown in `06 / RENDER CONTROL`. Use `STOP` + `RESUME INTERRUPTED` to continue later, or `DISCARD TASK` to throw the interrupted task away. Only one task can run at a time. `07 / CLI PARITY` exposes every CLI option and can preview or run the exact command.
 
 The interface has two levels. `BASIC` shows only safe, essential settings and the progress controls; `ADVANCED` reveals collector internals, intro/outro, compositor, CLI parity and raw JSON. On first open the page fills default parameters from the current computer (`AUTO TUNE` can be run again at any time). To protect the machine, starting a real task is refused when physical RAM is below 4096 MB, CPU count is below 2, or Playwright / ffmpeg / ffprobe are unavailable. Such a machine can still generate a config, but `START TASK` and `RUN CLI` stay disabled.
 
-macOS note: the GUI itself needs only Node 20+ and a localhost browser. Before starting a real render, install `ffmpeg` / `ffprobe` (for example `brew install ffmpeg`) and Playwright's Chromium (`npx playwright install chromium`). Data-generation scripts use `tools/run-python.mjs`, which finds `python3`, `python` or `py -3` automatically, so macOS does not need a legacy `python` command. The scripts use Node path APIs and explicit macOS branches, but this workspace has no macOS machine, so macOS is supported by design and not machine-verified here.
+macOS note: the GUI itself needs only Node 20+ and a localhost browser. Before starting a real render, install `ffmpeg` / `ffprobe` (for example `brew install ffmpeg`) and Playwright's Chromium (`npx playwright install chromium`). Data-generation scripts are launched through `tools/bootstrap.mjs` (or `tools/run-python.mjs` directly), which finds `python3`, `python` or `py -3` automatically, so macOS does not need a legacy `python` command. The scripts use Node path APIs and explicit macOS branches, but this workspace has no macOS machine, so macOS is supported by design and not machine-verified here.
 
 Minimal checks:
 
@@ -67,34 +61,25 @@ State files live in the save location: `.render-state.json` (progress), `.render
 
 ## 不想敲命令
 
-Windows 用户可以按“零基础”方式使用：
+所有平台统一用同一套入口；Windows 的 bat 只是薄封装：
 
-- 双击 `一键启动.bat`：自动准备依赖、打开浏览器、启动本地查看器。默认不下载 PDF、不生成字形分片，几秒到几十秒就能看到页面。
-- 双击 `一键完整字形.bat`：只在想看 PDF 原字形或准备渲染素材时运行一次；它会下载 `CodeCharts.pdf` 和通用 BGM，生成字体和分片，完成后自动打开查看器。之后再用 `一键启动.bat` 就会自动使用完整字形。
-- 如果双击后窗口一闪而过，或提示 `is not recognized as an internal or external command`，改用下面的 PowerShell 手动步骤，不要反复双击。
+- 双击 `一键启动.bat`：检查环境、补最小数据，然后同时启动本地看板和渲染 GUI。打开 <http://127.0.0.1:8000/> 与 <http://127.0.0.1:8787/video-config.html>。
+- 双击 `一键GUI.bat`：只启动渲染 GUI。
+- 双击 `一键完整字形.bat`：安装 Python 依赖，下载 `CodeCharts.pdf` 和通用 BGM，生成完整 PDF 字形层；之后再用 `一键启动.bat` 就会自动使用完整字形。
+- 缺组件时不要反复双击。窗口会打印 `npm run doctor` 的结果和对应安装命令：`ffmpeg`/`ffprobe` 必须自己装，Node/Python/Playwright/Python 依赖可由 `npm run setup` 自动准备。
+
+命令行等价入口（Windows / Linux / macOS 通用）：
+
+```bash
+npm run setup          # 自动安装可自动安装的部分
+npm run doctor         # 只读环境报告，缺什么就给什么命令
+npm start              # 看板 + GUI
+npm run start:viewer   # 只看板
+npm run start:gui      # 只 GUI
+npm run fonts          # 完整 PDF 字形
+```
 
 生成物不进仓库，也不公开分发。需要 Node.js 20+ 和 Python 3.10+；如果电脑没装，脚本会提示安装地址。当前 Release 的 `v1.0.0` 是重新发布版；旧 ZIP 的批处理换行不正确，请重新下载。
-
-PowerShell 手动启动（在解压目录里打开 PowerShell）：
-
-```powershell
-Set-Location 'C:\path\to\unicode-show-1.0.0\unicode-show-1.0.0'
-npm ci
-python tools/serve.py --port 8000
-```
-
-等价于 `一键完整字形.bat` 的完整字形准备：
-
-```powershell
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-npm ci
-.\.venv\Scripts\python.exe tools/fetch-data.py
-npm run data:charts
-python tools\serve.py --port 8000
-```
-
-然后打开 <http://127.0.0.1:8000/>。
 
 ## 如何读文档和界面里的英文
 
@@ -311,8 +296,11 @@ REFERENCE-ONLY.md             非商用参考展示声明
 BILIBILI-TIMESTAMPS.md        B站置顶跳转表（17 平面 + 完整 430 段）
 THIRD_PARTY_NOTICES.md        第三方来源与许可
 .gitattributes                Windows 批处理换行规则
-一键启动.bat                  Windows 零命令启动
-一键完整字形.bat              Windows 可选完整字形生成
+一键启动.bat                  Windows 看板 + GUI 启动器
+一键GUI.bat                   Windows GUI 启动器
+一键完整字形.bat              Windows 完整字形生成器
+tools/bootstrap.mjs           跨平台环境检查 / 安装 / 启动 / 字形入口
+tools/run-python.mjs          跨平台 Python 3 启动器
 tools/serve.py                本地静态服务器
 tools/fetch-data.py           下载 UCD.zip、CodeCharts.pdf 和通用 BGM
 tools/build-unicode-data.py   UCD 文本 -> unicode-data.js
@@ -334,12 +322,9 @@ tools/smoke-test.mjs          数据覆盖与资源完整性检查
 ## 从零开始完整步骤
 
 ```bash
-pip install -r requirements.txt
-npm ci
-python tools/fetch-data.py
-npm run data:build
-npm run data:charts
-npm run serve
+npm run setup
+npm run fonts
+npm start
 ```
 
 `data:charts` 会生成约 700 MB 的字形分片，耗时取决于机器；只改页面样式不需要跑它。
@@ -565,6 +550,8 @@ npm test
 
 | 现象 | 原因 | 处理 |
 | --- | --- | --- |
+| 启动时提示缺 Node / Python / Playwright / Python 依赖 | `tools/bootstrap.mjs` 检测到缺口 | 按窗口打印的命令运行 `npm run setup`；随后 `npm run doctor` 复查。`ffmpeg` / `ffprobe` 需按提示自己安装 |
+| 公开站的 `video-config.html` 只显示 LOCAL RUNTIME REQUIRED | 那是静态说明页，不是本机渲染服务 | 运行 `npm run start:gui` 或双击 `一键GUI.bat`，再打开 <http://127.0.0.1:8787/video-config.html> |
 | `npm test` 报 `missing file: pdf-*.woff2` | 这三个字体由 `CodeCharts.pdf` 本地生成，按许可不随仓库分发 | 先跑 `python tools/fetch-data.py` 和 `npm run data:charts`；只改页面时忽略提示即可，当前 smoke test 不会因此失败 |
 | `render:supervise` 报 `ffmpeg not found` 或找不到作者本机路径 | 渲染脚本只认 `FFMPEG` 环境变量或 `PATH` | 设置 `FFMPEG=/path/to/ffmpeg`，或把 `ffmpeg` 放进 `PATH`；不要用写死的绝对路径 |
 | `render:mux` 报 `missing BGM` | `bgm/UFM.mp3` 不随仓库分发 | 先跑 `npm run bgm:fetch`；也可用 `--bgm` 指向自备音频，或用 `--no-audio`；详见 `THIRD_PARTY_NOTICES.md` |
