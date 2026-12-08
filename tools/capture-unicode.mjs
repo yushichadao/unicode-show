@@ -157,6 +157,8 @@ async function prepareCanvas(page) {
     const guides = document.getElementById('guidesBtn');
     if (!document.body.classList.contains('guides-off')) guides.click();
 
+    document.getElementById('loading')?.remove();
+    if (document.getElementById('loading')) throw new Error('loading overlay still present');
     document.getElementById('ctl').style.display = 'none';
     document.documentElement.style.setProperty('--ctl-h', '0px');
     document.querySelector('.viewport').style.height = '1080px';
@@ -201,12 +203,51 @@ async function nextFrame(page) {
   await page.evaluate(() => document.getElementById('next').click());
 }
 
-async function captureFrames(page, start, count, frameDir, onProgress, resumeIndex = 0) {
+function displayProgressExpr(index, total) {
+  const pct = total > 0 ? (index / total * 100).toFixed(4) : '0.0000';
+  const text = pad(index, 6) + ' / ' + pad(total, 6);
+  const value = total.toLocaleString('en-US');
+  return [
+    '(()=>{',
+    'const l=document.getElementById("progLeft"),r=document.getElementById("progRight"),f=document.getElementById("progFill"),p=document.getElementById("pct");',
+    'if(l)l.textContent=' + JSON.stringify(text) + ';',
+    'if(r)r.textContent=' + JSON.stringify(pct + '%') + ';',
+    'if(f)f.style.width=' + JSON.stringify(pct + '%') + ';',
+    'if(p){const a=p.querySelector(".row .label"),b=p.querySelector(".row .value");',
+    'if(a)a.textContent="VIDEO TOTAL:";if(b)b.textContent=' + JSON.stringify(value) + ';}',
+    '})()'
+  ].join('');
+}
+
+function videoOffsetOf(address, ranges) {
+  let offset = 0;
+  for (const range of ranges) {
+    if (address < range.start) break;
+    if (address > range.end) {
+      offset += range.end - range.start + 1;
+      continue;
+    }
+    return offset + (address - range.start);
+  }
+  return offset;
+}
+
+function displayScope(start, count, ranges) {
+  const selectedTotal = rangeCount(ranges);
+  const inside = ranges.some((range) => start >= range.start && start <= range.end);
+  const base = inside ? videoOffsetOf(start, ranges) : 0;
+  const total = inside && base + count <= selectedTotal ? selectedTotal : count;
+  return { base, total };
+}
+
+async function captureFrames(page, start, count, frameDir, onProgress, resumeIndex = 0, displayBase = 0, displayTotal = TOTAL) {
   fs.mkdirSync(frameDir, { recursive: true });
   const first = Math.max(0, Math.min(count - 1, Number(resumeIndex) || 0));
   const seekTo = start + first;
   let cursor = await cursorOf(page);
   if (cursor !== seekTo) { await seek(page, seekTo); cursor = seekTo; }
+  const displayStart = Math.max(0, Number(displayBase) || 0);
+  const total = Math.max(1, Number(displayTotal) || TOTAL);
   const locator = page.locator('#canvas');
   const clip = { x: 0, y: 0, width: 1920, height: 1080, scale: 1 };
   const nextExpr = "document.getElementById('next').click()";
@@ -234,17 +275,19 @@ async function captureFrames(page, start, count, frameDir, onProgress, resumeInd
     for (let base = first; base < count; base += batchSize) {
       const thisBatch = Math.min(batchSize, count - base);
       const jobs = [];
+      const kinds = [];
       for (let j = 0; j < thisBatch; j++) {
         const i = base + j;
-        if (i > first) jobs.push(cdp.send('Runtime.evaluate', { expression: nextExpr }));
-        jobs.push(cdp.send('Page.captureScreenshot', shotOpts));
+        if (i > first) { jobs.push(cdp.send('Runtime.evaluate', { expression: nextExpr })); kinds.push('next'); }
+        jobs.push(cdp.send('Runtime.evaluate', { expression: displayProgressExpr(displayStart + i + 1, total) })); kinds.push('display');
+        jobs.push(cdp.send('Page.captureScreenshot', shotOpts)); kinds.push('shot');
       }
       const results = await Promise.all(jobs);
-      let r = 0;
-      for (let j = 0; j < thisBatch; j++) {
-        const i = base + j;
-        if (i > first) { r++; cursor++; }
-        const shot = results[r++];
+      for (let k = 0; k < kinds.length; k++) {
+        if (kinds[k] === 'next') { cursor++; continue; }
+        if (kinds[k] !== 'shot') continue;
+        const shot = results[k];
+        const i = base + kinds.slice(0, k).filter((x) => x === 'shot').length;
         const buffer = Buffer.from(shot.data, 'base64');
         fs.writeFileSync(path.join(frameDir, 'frame_' + pad(i + 1, 7) + '.' + ext), buffer);
         const done = i + 1;
@@ -261,6 +304,9 @@ async function captureFrames(page, start, count, frameDir, onProgress, resumeInd
         else await nextFrame(page);
         cursor++;
       }
+      const expr = displayProgressExpr(displayStart + i + 1, total);
+      if (cdp) await cdp.send('Runtime.evaluate', { expression: expr });
+      else await page.evaluate(expr);
       let buffer;
       if (cdp) {
         const shot = await cdp.send('Page.captureScreenshot', shotOpts);
@@ -289,25 +335,30 @@ function encode(framesPattern, out, fps, crf, preset) {
   ]);
 }
 
-function encodeLock() {
-  return path.join(OUT_ROOT, 'encode.lock');
+function encodeLockFiles() {
+  const slots = Math.max(1, Math.min(8, Number(process.env.UNICODE_ENCODER_CONCURRENT) || 1));
+  return Array.from({ length: slots }, (_, index) =>
+    path.join(OUT_ROOT, slots === 1 ? 'encode.lock' : 'encode.lock.' + index));
 }
 
 async function acquireEncodeLock() {
+  const files = encodeLockFiles();
   for (;;) {
-    try {
-      const fd = fs.openSync(encodeLock(), 'wx');
-      return fd;
-    } catch (error) {
-      if (error.code !== 'EEXIST') throw error;
-      await new Promise((resolve) => setTimeout(resolve, 3000));
+    for (const file of files) {
+      try {
+        return { file, fd: fs.openSync(file, 'wx') };
+      } catch (error) {
+        if (error.code !== 'EEXIST') throw error;
+      }
     }
+    await new Promise((resolve) => setTimeout(resolve, 3000));
   }
 }
 
-function releaseEncodeLock(fd) {
-  try { fs.closeSync(fd); } catch { /* ignore */ }
-  try { fs.unlinkSync(encodeLock()); } catch { /* ignore */ }
+function releaseEncodeLock(lock) {
+  if (!lock) return;
+  try { fs.closeSync(lock.fd); } catch { /* ignore */ }
+  try { fs.unlinkSync(lock.file); } catch { /* ignore */ }
 }
 
 function runOnce(framesPattern, out, fps, crf, preset) {
@@ -330,8 +381,8 @@ function runOnce(framesPattern, out, fps, crf, preset) {
 
 async function startEncode(framesPattern, out, fps, crf, preset) {
   fs.mkdirSync(path.dirname(out), { recursive: true });
-  // Only one shard may encode at a time: three concurrent libx264 jobs with
-  // default threading exhausted resources and died with exit code 5.
+  // Encoder parallelism is bounded by numbered lock slots. The default remains
+  // one; higher values are only used with a reduced per-job thread count.
   const lock = await acquireEncodeLock();
   let lastError = null;
   try {
@@ -359,6 +410,17 @@ function probe(out) {
   ], { encoding: 'utf8', windowsHide: true });
   if (res.status !== 0) { console.log('ffprobe unavailable:', res.error?.message || res.stderr); return null; }
   try { return JSON.parse(res.stdout); } catch { return null; }
+}
+
+function validSegmentVideo(file, expected = 0) {
+  if (!fs.existsSync(file) || fs.statSync(file).size <= 0) return false;
+  const res = spawnSync(FFPROBE, [
+    '-v', 'error', '-select_streams', 'v:0',
+    '-show_entries', 'stream=nb_frames', '-of', 'default=nw=1:nk=1', file
+  ], { encoding: 'utf8', windowsHide: true });
+  if (res.status !== 0) return false;
+  const frames = Number((res.stdout || '').trim());
+  return Number.isFinite(frames) && frames > 0 && (!expected || frames === expected);
 }
 
 function segName(start, count) {
@@ -455,7 +517,7 @@ async function main() {
       await captureFrames(page, first.start, count, frames, (done, total, sec, cp) => {
         console.log('  ' + pad(done, 4) + '/' + total + '  ' + (done / sec).toFixed(2) + ' fps  cp #' + cp);
         reportProgress('sample', done, total, sec, cp);
-      });
+      }, 0, 0, count);
     });
     encode(framePattern(frames), video, fps, crf, preset);
     console.log('sample video:', video);
@@ -469,16 +531,17 @@ async function main() {
     if (!Number.isInteger(start) || !Number.isInteger(count) || start < 0 || count < 1 || start + count > TOTAL) {
       throw new Error('invalid --start/--count');
     }
+    const scope = displayScope(start, count, ranges);
     const segDir = path.join(outRoot, 'segments');
     const video = path.join(segDir, segName(start, count));
-    if (fs.existsSync(video) && fs.statSync(video).size > 0) { console.log('exists, skip:', video); return; }
+    if (validSegmentVideo(video, count)) { console.log('exists, skip:', video); return; }
     const frames = path.join(outRoot, 'frames', segName(start, count).replace(/\.mp4$/, ''));
     const resumeFrom = resume ? existingFrames(frames, count) : 0;
     if (!resumeFrom) removeTree(frames);
     await withBrowser(async (page) => {
       await captureFrames(page, start, count, frames, (done, total, sec, cp) => {
         reportProgress(segName(start, count), done, total, sec, cp);
-      }, resumeFrom);
+      }, resumeFrom, scope.base, scope.total);
     });
     encode(framePattern(frames), video, fps, crf, preset);
     if (!keepFrames) removeTree(frames);
@@ -508,12 +571,13 @@ async function main() {
         const name = segName(start, count);
         const video = path.join(segDir, name);
         const frames = path.join(outRoot, 'frames', name.replace(/\.mp4$/, ''));
-        if (fs.existsSync(video) && fs.statSync(video).size > 0) {
+        if (validSegmentVideo(video, count)) {
           if (!keepFrames) removeTree(frames);
           console.log('skip', name);
           completedFrames += count;
           continue;
         }
+        const scope = displayScope(start, count, ranges);
         const resumeFrom = resume ? existingFrames(frames, count) : 0;
         if (opt['capture-only'] === true || opt['capture-only'] === 'true') {
           if (resumeFrom >= count) { console.log('frames already ready:', name); completedFrames += count; continue; }
@@ -523,7 +587,7 @@ async function main() {
         // Capture this segment while the previous one is still being encoded.
         await captureFrames(page, start, count, frames, (done, total, sec, cp) => {
           reportProgress(name, done, total, sec, cp, completedFrames, overallFrames);
-        }, resumeFrom);
+        }, resumeFrom, scope.base, scope.total);
         produced++;
         completedFrames += count;
         if (opt['capture-only'] === true || opt['capture-only'] === 'true') {

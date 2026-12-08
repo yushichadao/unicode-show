@@ -30,10 +30,9 @@ body{
   line-height:1.7;
   -webkit-font-smoothing:none;
 }
-.viewport{width:100vw;height:100vh;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.viewport{width:100vw;height:100vh;display:block;overflow:hidden}
 .stage{
-  width:1920px;height:1080px;flex:none;
-  transform:scale(var(--gui-scale,1));transform-origin:center center;
+  width:100%;height:100vh;
   overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;
   background:var(--bg);
   background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);
@@ -145,10 +144,12 @@ input[readonly]{color:var(--fg);background:var(--bg-deep);border-color:var(--lin
 .block-range{font:14px/1.4 var(--pixel);color:var(--muted);white-space:nowrap}
 .empty{padding:26px;color:var(--muted);font:16px/1.6 var(--pixel);text-align:center}
 .summary{border:1px solid var(--line);background:transparent;padding:16px 18px;display:grid;gap:12px}
-.summary-row{display:grid;grid-template-columns:190px minmax(0,1fr);gap:18px;align-items:baseline}
-.summary-row span{color:var(--muted);font:16px/1.6 var(--pixel)}
-.summary-row b{font:14px/1.6 var(--pixel);text-align:left;color:var(--fg-soft);overflow-wrap:anywhere}
+.summary-row{display:grid;grid-template-columns:minmax(140px,190px) minmax(0,1fr);gap:18px;align-items:baseline}
+.summary-row span{color:var(--muted);font:16px/1.6 var(--pixel);white-space:nowrap}
+.summary-row b{display:block;min-width:0;font:14px/1.6 var(--pixel);text-align:left;color:var(--fg-soft);overflow-wrap:anywhere}
 .summary-row strong{color:var(--accent);font:26px/1.5 var(--pixel);text-align:left}
+.control-actions{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.control-actions .btn,.control-actions .toggle{width:100%;min-height:48px}
 .json-editor{min-height:620px;font:16px/1.7 var(--pixel)}
 .status{font:16px/1.6 var(--pixel);color:var(--muted);min-height:26px;overflow-wrap:anywhere}
 .progressbar{height:26px;border:1px solid var(--line-strong);background:var(--bg-deep);position:relative;overflow:hidden}
@@ -166,6 +167,31 @@ a{color:var(--accent);text-decoration:none;border-bottom:1px solid var(--line-st
 a:hover{color:var(--fg);border-color:var(--fg)}
 .file-input{display:none}
 footer{margin-top:auto;padding-top:20px;border-top:1px solid var(--line-strong);color:var(--muted);font:16px/1.7 var(--pixel);display:flex;justify-content:space-between;gap:22px;flex-wrap:wrap}
+@media(max-width:1200px){
+  .shell,.topbar-inner{width:calc(100% - 48px)}
+  .hero{grid-template-columns:1fr}
+  .layout{grid-template-columns:1fr}
+  .side{position:static;grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:720px){
+  .shell,.topbar-inner{width:calc(100% - 28px)}
+  .topbar-inner{align-items:flex-start;flex-direction:column;padding:14px 0}
+  .brand strong{font-size:15px}
+  .brand span{display:none}
+  .top-actions{justify-content:flex-start;width:100%}
+  .top-actions .btn,.segmented button{height:38px;padding:0 10px;font-size:13px}
+  .hero{padding:30px 0 24px}
+  .hero h1{font-size:26px}
+  .hero p,.hero-note{font-size:14px}
+  .grid,.grid.three,.side{grid-template-columns:1fr}
+  .card-body{padding:14px}
+  .summary-row{grid-template-columns:1fr;gap:4px}
+  .summary-row span{white-space:normal}
+  .control-actions{grid-template-columns:1fr}
+  input,textarea,select,.btn,.toggle{font-size:14px}
+  .toggle{min-height:44px}
+  .log{min-height:110px;max-height:200px;font-size:12px}
+}
 </style>
 </head>
 <body>
@@ -295,9 +321,10 @@ U+1F600-U+1F60F</textarea>
           <div class="field"><label for="batch">BATCH FRAMES</label><input id="batch" type="number" min="1" value="6000"></div>
           <div class="field" data-tier-only="advanced"><label for="shards">PARTITIONS / 0=AUTO</label><input id="shards" type="number" min="0" max="64" value="0"></div>
           <div class="field" data-tier-only="advanced"><label for="parallel">CAPTURERS / 0=AUTO</label><input id="parallel" type="number" min="0" max="16" value="0"></div>
+          <div class="field" data-tier-only="advanced"><label for="encoderConcurrent">ENCODERS / 0=AUTO</label><input id="encoderConcurrent" type="number" min="0" max="8" value="0"></div>
           <div class="field" data-tier-only="advanced"><label for="staggerSec">STAGGER SEC</label><input id="staggerSec" type="number" min="0" max="3600" value="0"></div>
           <div class="field" data-tier-only="advanced"><label for="needMb">MEMORY NEED MB</label><input id="needMb" type="number" min="-1" value="0"></div>
-          <div class="hint wide" data-tier-only="advanced">CAPTURERS = PARALLEL BROWSER WORKERS · PARTITIONS = WORK QUEUES · 0 = AUTO FROM CPU/RAM/DISK · COMPOSITOR IS ALWAYS 1 AND SERIAL · NEED MB: 0 = AUTO, -1 = NO WAIT</div>
+          <div class="hint wide" data-tier-only="advanced">CAPTURERS = PARALLEL BROWSER WORKERS · ENCODERS = PARALLEL ffmpeg JOBS · PARTITIONS = WORK QUEUES · 0 = AUTO FROM CPU/RAM/DISK · NEED MB: 0 = AUTO, -1 = NO WAIT</div>
           <div class="field" data-tier-only="advanced"><label for="crf">CRF</label><input id="crf" type="number" min="0" max="51" value="18"></div>
           <div class="field" data-tier-only="advanced">
             <label for="preset">PRESET</label>
@@ -314,7 +341,7 @@ U+1F600-U+1F60F</textarea>
             <button class="btn quiet" id="presetSerial" type="button">SERIAL LOW MEMORY</button>
             <button class="btn quiet" id="presetParallel" type="button">HIGH MEMORY</button>
           </div>
-          <div class="hint wide" data-tier-only="advanced">RECOMMENDED: CAPTURERS AUTO · PARTITIONS AUTO · BATCH 6000 · COMPOSITOR 1 SERIAL · SPLIT 9.9H</div>
+          <div class="hint wide" data-tier-only="advanced">RECOMMENDED: CAPTURERS AUTO · ENCODERS AUTO · PARTITIONS AUTO · BATCH 6000 · SPLIT 9.9H</div>
         </div>
       </section>
 
@@ -377,17 +404,19 @@ THANKS | THANKS FOR WATCHING</textarea>
             <div class="summary-row"><span>SPACE STATUS</span><b id="spaceStatus">-</b></div>
           </div>
           <button class="btn soft wide" id="applyPathsBtn" type="button">APPLY PATHS TO ALL OUTPUTS</button>
-          <div class="field"><label for="taskName">TASK NAME</label><input id="taskName" type="text" value="unicode-atlas"></div>
-          <button class="btn quiet" id="autoTuneBtn" type="button">AUTO TUNE</button>
-          <button class="btn quiet" id="preflightBtn" type="button">CHECK ENVIRONMENT</button>
-          <button class="toggle" id="resumeToggle" type="button" aria-pressed="true"><span>RESUME ON START</span><i></i></button>
-          <button class="toggle" id="gcToggle" type="button" aria-pressed="true"><span>GC ON TASK SWITCH</span><i></i></button>
-          <button class="btn primary" id="startBtn" type="button">START TASK</button>
-          <button class="btn" id="stopBtn" type="button">STOP</button>
-          <button class="btn" id="resumeBtn" type="button">RESUME INTERRUPTED</button>
-          <button class="btn quiet" id="discardBtn" type="button">DISCARD TASK</button>
-          <button class="btn quiet" id="cleanBtn" type="button">CLEAN TEMP</button>
-          <button class="btn quiet" id="refreshBtn" type="button">REFRESH STATE</button>
+          <div class="field wide"><label for="taskName">TASK NAME</label><input id="taskName" type="text" value="unicode-atlas"></div>
+          <div class="control-actions">
+            <button class="btn quiet" id="autoTuneBtn" type="button">AUTO TUNE</button>
+            <button class="btn quiet" id="preflightBtn" type="button">CHECK ENVIRONMENT</button>
+            <button class="toggle" id="resumeToggle" type="button" aria-pressed="true"><span>RESUME ON START</span><i></i></button>
+            <button class="toggle" id="gcToggle" type="button" aria-pressed="true"><span>GC ON TASK SWITCH</span><i></i></button>
+            <button class="btn primary" id="startBtn" type="button">START TASK</button>
+            <button class="btn" id="stopBtn" type="button">STOP</button>
+            <button class="btn" id="resumeBtn" type="button">RESUME INTERRUPTED</button>
+            <button class="btn quiet" id="discardBtn" type="button">DISCARD TASK</button>
+            <button class="btn quiet" id="cleanBtn" type="button">CLEAN TEMP</button>
+            <button class="btn quiet" id="refreshBtn" type="button">REFRESH STATE</button>
+          </div>
           <div class="wide progressbar"><i id="renderFill"></i><span id="renderLabel">NO TASK</span></div>
           <div class="summary wide" id="timeSummary">
             <div class="summary-row"><span>ELAPSED</span><b id="renderElapsed">-</b></div>
@@ -615,7 +644,9 @@ THANKS | THANKS FOR WATCHING</textarea>
       environment:Object.assign({
         ffmpeg:'', ffprobe:'', chromiumPath:'',
         jpeg:false, cdpPipeline:false, cdpBatch:16, threads:2
-      }, importedEnvironment || {}),
+      }, importedEnvironment || {}, {
+        encoderConcurrent:num('encoderConcurrent',0)
+      }),
       runtime:{
         taskName:val('taskName') || 'unicode-atlas',
         resume:isOn('resumeToggle'),
@@ -750,6 +781,7 @@ THANKS | THANKS FOR WATCHING</textarea>
     $('batch').value = c.batch == null ? 6000 : c.batch;
     $('shards').value = c.shards == null ? 0 : c.shards;
     $('parallel').value = c.capturers != null ? c.capturers : (c.parallel > 1 ? c.parallel : 0);
+    $('encoderConcurrent').value = importedEnvironment.encoderConcurrent || 0;
     $('staggerSec').value = c.staggerSec == null ? 0 : c.staggerSec;
     $('needMb').value = c.needMb == null ? 0 : c.needMb;
     $('crf').value = c.crf == null ? 18 : c.crf;
@@ -862,8 +894,9 @@ THANKS | THANKS FOR WATCHING</textarea>
   function applyConcurrency(info){
     if (!info) return;
     var count = info.capturers || info.parallel;
+    var encoders = Math.max(1, Number(info.encoderConcurrent) || 1);
     $('concurrencyCapturers').textContent = count ? count + (info.auto ? ' / AUTO' : ' / MANUAL') : 'AUTO DETECTING';
-    $('concurrencyCompositor').textContent = '1 / SERIAL';
+    $('concurrencyCompositor').textContent = encoders > 1 ? encoders + ' / PARALLEL' : '1 / SERIAL';
   }
   async function loadStorageEstimate(){
     try {
@@ -895,7 +928,14 @@ THANKS | THANKS FOR WATCHING</textarea>
         setRenderStatus(s.message || (data.running ? 'TASK RUNNING' : 'NO ACTIVE TASK'), status === 'error' ? 'bad' : 'good');
         applyEta(data.eta);
         if (data.running || status === 'running') {
-          applyConcurrency({ capturers:s.capturers || s.running || data.currentPid, parallel:s.running, auto:false });
+          var plan = s.plan || {};
+          var merger = plan.merger || {};
+          applyConcurrency({
+            capturers:s.capturers || s.running || data.currentPid,
+            parallel:s.running,
+            encoderConcurrent:merger.concurrent,
+            auto:false
+          });
         }
         $('renderLog').textContent = data.log || '(no log yet)';
       })
@@ -944,11 +984,13 @@ THANKS | THANKS FOR WATCHING</textarea>
       var data = await renderApi('/api/render/plan', { config:cfg, outRoot:cfg.paths.outputRoot });
       var r = data.recommended || {};
       setParam('fps', r.fps); setParam('batch', r.batch); setParam('shards', r.shards);
-      setParam('parallel', r.capturers || r.parallel); setParam('staggerSec', r.staggerSec);
-      applyConcurrency({ capturers:r.capturers || r.parallel, auto:true });
+      setParam('parallel', r.capturers || r.parallel); setParam('encoderConcurrent', r.encoderConcurrent || 0);
+      setParam('staggerSec', r.staggerSec);
+      applyConcurrency({ capturers:r.capturers || r.parallel, encoderConcurrent:r.encoderConcurrent, auto:true });
       setParam('needMb', r.needMb); setParam('crf', r.crf); setParam('preset', r.preset);
       importedEnvironment = Object.assign({}, importedEnvironment, {
-        threads:r.threads, cdpBatch:r.cdpBatch, jpeg:r.jpeg, cdpPipeline:r.cdpPipeline
+        threads:r.threads, encoderConcurrent:r.encoderConcurrent, cdpBatch:r.cdpBatch,
+        jpeg:r.jpeg, cdpPipeline:r.cdpPipeline
       });
       if (typeof r.aac === 'boolean') setOn('aac', r.aac);
       refresh();
@@ -1163,7 +1205,7 @@ THANKS | THANKS FOR WATCHING</textarea>
     selectedBlocks = new Set(blocks.filter(function(b){ return wanted.indexOf(b.name) >= 0; }).map(function(b){ return b.name; }));
     refresh(); renderBlockList($('blockSearch').value);
   });
-  ['outRoot','taskName','title','subtitle','tool','version','author','repo','introAlias','outroAlias','script','direction','ranges','fps','batch','shards','parallel','staggerSec','needMb','crf','preset','collectorOut','collectorVideo','introFrames','outroFrames','introSlides','outroSlides','introInput','outroInput','videoInput','bgmInput','finalOutput','segmentMaxHours','segmentOutput'].forEach(function(id){
+  ['outRoot','taskName','title','subtitle','tool','version','author','repo','introAlias','outroAlias','script','direction','ranges','fps','batch','shards','parallel','encoderConcurrent','staggerSec','needMb','crf','preset','collectorOut','collectorVideo','introFrames','outroFrames','introSlides','outroSlides','introInput','outroInput','videoInput','bgmInput','finalOutput','segmentMaxHours','segmentOutput'].forEach(function(id){
     $(id).addEventListener('input', function(){ if (id === 'collectorVideo') syncMainVideoName(); refresh(); });
     $(id).addEventListener('change', function(){ if (id === 'collectorVideo') syncMainVideoName(); refresh(); });
   });
@@ -1173,19 +1215,19 @@ THANKS | THANKS FOR WATCHING</textarea>
   function setParam(id, value){ $(id).value = value; }
   $('presetRecommended').addEventListener('click', function(){
     setParam('fps',10); setParam('batch',6000); setParam('shards',0); setParam('parallel',0);
-    setParam('staggerSec',0); setParam('needMb',0); setParam('crf',18); $('preset').value = 'veryfast';
+    setParam('encoderConcurrent',0); setParam('staggerSec',0); setParam('needMb',0); setParam('crf',18); $('preset').value = 'veryfast';
     setOn('splitOutput', true); setParam('segmentMaxHours',9.9);
     refresh(); setStatus('RECOMMENDED DEFAULTS APPLIED', 'good');
   });
   $('presetSerial').addEventListener('click', function(){
     setParam('batch',1000); setParam('shards',1); setParam('parallel',1);
-    setParam('staggerSec',0); setParam('needMb',-1); setParam('crf',23); $('preset').value = 'veryfast';
+    setParam('encoderConcurrent',1); setParam('staggerSec',0); setParam('needMb',-1); setParam('crf',23); $('preset').value = 'veryfast';
     refresh(); setStatus('SERIAL LOW MEMORY APPLIED', 'good');
   });
   $('presetParallel').addEventListener('click', function(){
-    setParam('batch',6000); setParam('shards',3); setParam('parallel',2);
-    setParam('staggerSec',90); setParam('needMb',0); setParam('crf',18); $('preset').value = 'veryfast';
-    refresh(); setStatus('HIGH MEMORY PARALLEL APPLIED', 'good');
+    setParam('batch',6000); setParam('shards',8); setParam('parallel',8);
+    setParam('encoderConcurrent',4); setParam('staggerSec',45); setParam('needMb',0); setParam('crf',18); $('preset').value = 'veryfast';
+    refresh(); setStatus('HIGH MEMORY 8+4 PARALLEL APPLIED', 'good');
   });
   $('noSplit').addEventListener('click', function(){
     setOn('splitOutput', false); setParam('segmentMaxHours',0);
@@ -1218,10 +1260,9 @@ THANKS | THANKS FOR WATCHING</textarea>
   });
 
   function fitStage(){
+    document.documentElement.style.setProperty('--gui-scale', '1');
     var stage = document.getElementById('stage');
-    var scale = Math.max(0.1, Math.min(1, window.innerWidth / 1920, (window.innerHeight - 150) / 1080));
-    document.documentElement.style.setProperty('--gui-scale', String(scale));
-    stage.style.height = Math.ceil(window.innerHeight / scale) + 'px';
+    if (stage) stage.style.height = '100vh';
   }
   window.addEventListener('resize', fitStage);
   fitStage();

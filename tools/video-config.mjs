@@ -36,7 +36,8 @@ export const DEFAULT_CONFIG = {
     jpeg: false,
     cdpPipeline: false,
     cdpBatch: 16,
-    threads: 2
+    threads: 2,
+    encoderConcurrent: 1
   },
   runtime: {
     taskName: 'unicode-atlas',
@@ -257,6 +258,10 @@ export function applyEnvironment(config) {
   if (Number.isFinite(batch) && batch > 0) process.env.UNICODE_CDP_BATCH = String(Math.floor(batch));
   const capturers = Number(config?.collector?.capturers || 0);
   if (Number.isFinite(capturers) && capturers > 0) process.env.UNICODE_CAPTURERS = String(Math.floor(capturers));
+  const encoderConcurrent = Number(env.encoderConcurrent || 0);
+  if (Number.isFinite(encoderConcurrent) && encoderConcurrent > 0) {
+    process.env.UNICODE_ENCODER_CONCURRENT = String(Math.floor(encoderConcurrent));
+  }
   return process.env;
 }
 
@@ -470,6 +475,7 @@ export function validateConfig(config, ranges = resolveRanges(config)) {
   const env = config.environment || {};
   checkNumber(env.cdpBatch, 'environment.cdpBatch', 1, 256);
   checkNumber(env.threads, 'environment.threads', 1, 64);
+  checkNumber(env.encoderConcurrent, 'environment.encoderConcurrent', 0, 8);
   checkNumber(io.introFrames, 'introOutro.introFrames', 0, 100000);
   checkNumber(io.outroFrames, 'introOutro.outroFrames', 0, 100000);
   if (!ranges.length) errors.push('selection resolved to no code points');

@@ -52,6 +52,7 @@ if (!DRY_RUN) {
 }
 const PLAN = buildRenderPlan(config, preflight());
 process.env.UNICODE_CAPTURERS = String(PLAN.capturer.parallel);
+process.env.UNICODE_ENCODER_CONCURRENT = String(PLAN.merger.concurrent);
 const STATE = DRY_RUN ? null : initState(OUT_ROOT, config, argv, {
   stage: 'start',
   totalSegments: TOTAL_SEGMENTS,

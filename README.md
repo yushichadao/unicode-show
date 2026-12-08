@@ -190,7 +190,7 @@ GUI 可以自由写配置：选择全码位、非私用区、Unicode 区块或�
 - `START TASK` 启动任务，进度、日志尾、当前分段和状态每 2 秒刷新；同一时刻只允许一个任务，重复启动会直接拒绝。
 - `STOP` 会中断任务并记为 `interrupted`；下次点 `RESUME INTERRUPTED` 会从已完成的分段和帧继续。`DISCARD TASK` 则清掉该任务的临时帧、分段和锁，重新来过。
 - 切换到不同任务时，默认回收上一个任务的临时数据，保留已导出的成片；在高级 JSON 里把 `runtime.gcOnSwitch` 设为 `false` 可关闭。
-- `AUTO TUNE` 与状态里的 `plan` 会按环境分配四类组件：截帧器（`shards` / `parallel` / `cdpBatch` / JPEG）、合帧器（单并发编码 + `threads` / `crf` / `preset`）、多段合并器（stream-copy + faststart + 帧数校验）、音画合成器（copy / AAC / 无声按 BGM 情况选择）。
+- `AUTO TUNE` 与状态里的 `plan` 会按环境分配四类组件：截帧器（`shards` / `parallel` / `cdpBatch` / JPEG，自动最多 8 个）、合帧器（`environment.encoderConcurrent` 控制并发编码，最多 4 个；每个 ffmpeg 的 `threads` 会相应下调）、多段合并器（stream-copy + faststart + 帧数校验）、音画合成器（copy / AAC / 无声按 BGM 情况选择）。低磁盘空间时截帧与编码仍会退回单并发。
 
 `07 / CLI PARITY` 把命令行参数也镜像到界面：可选择 `render-video`、`capture-unicode`（`sample / segment / all / concat / probe / watch`）、`supervise-render`、`capture-intro-outro`、`mux-video`、`split-video` 和 `encode-frames`，逐项填写参数后可以 `PREVIEW COMMAND`、复制命令或 `RUN CLI`。执行走白名单脚本和数组参数，不经过 shell；同样受“一次一个任务”约束，日志写到输出目录的 `cli-<command>.log`。这样 CLI 有的参数，GUI 也能直接用。
 

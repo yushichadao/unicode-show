@@ -436,9 +436,10 @@ export function autoTune(info = preflight(), options = {}) {
     try { storage = estimateStorage(config, outRoot); } catch { /* storage is advisory */ }
   }
   const lowDisk = !!storage?.warning || (storage && storage.freeGB < 30);
-  const capturerByCpu = clampInt(Math.floor(cpuBudget / 3), 1, 4);
-  const capturerByMemory = clampInt(Math.floor(usableGB / 1.5), 1, 4);
+  const capturerByCpu = clampInt(Math.ceil(cpuBudget / 3), 1, 8);
+  const capturerByMemory = clampInt(Math.floor(usableGB / 1.25), 1, 8);
   const capturers = lowDisk ? 1 : Math.min(capturerByCpu, capturerByMemory);
+  const encoderConcurrent = lowDisk ? 1 : clampInt(Math.floor(cpuBudget / 5), 1, 4);
   const shards = Math.max(1, capturers * 2);
   return {
     fps: 10,
@@ -450,7 +451,8 @@ export function autoTune(info = preflight(), options = {}) {
     needMb: 0,
     crf: freeMB < 6144 ? 23 : 18,
     preset: 'veryfast',
-    threads: clampInt(Math.floor(cpuBudget / 2), 1, 4),
+    threads: clampInt(Math.floor(cpuBudget / Math.max(2, encoderConcurrent * 2)), 1, 4),
+    encoderConcurrent,
     cdpBatch: 16,
     jpeg: false,
     cdpPipeline: false,
@@ -466,6 +468,8 @@ export function buildRenderPlan(config, info = preflight()) {
   const mx = config.compositor || {};
   const explicitCapturers = clampInt(c.capturers, 0, 16);
   const explicitParallel = clampInt(c.parallel, 0, 16);
+  const explicitEncoders = clampInt(e.encoderConcurrent, 0, 8);
+  const encoderConcurrent = explicitEncoders > 0 ? explicitEncoders : tuned.encoderConcurrent;
   const capturers = explicitCapturers > 0
     ? explicitCapturers
     : explicitParallel > 1
@@ -493,8 +497,8 @@ export function buildRenderPlan(config, info = preflight()) {
       threads: Math.max(1, Number(e.threads) || tuned.threads),
       crf: Number(c.crf ?? tuned.crf),
       preset: String(c.preset || tuned.preset),
-      concurrent: 1,
-      modeLabel: 'SERIAL'
+      concurrent: encoderConcurrent,
+      modeLabel: encoderConcurrent > 1 ? encoderConcurrent + ' / PARALLEL' : 'SERIAL'
     },
     concat: {
       mode: 'stream-copy',
