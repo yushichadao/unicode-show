@@ -1,0 +1,163 @@
+{
+  "schemaVersion": 2,
+  "paths": {
+    "outputRoot": ""
+  },
+  "environment": {
+    "ffmpeg": "ffmpeg",
+    "ffprobe": "ffprobe",
+    "chromiumPath": "",
+    "jpeg": false,
+    "cdpPipeline": false,
+    "cdpBatch": 16,
+    "threads": 2
+  },
+  "runtime": {
+    "taskName": "unicode-atlas",
+    "resume": true,
+    "gcOnSwitch": false
+  },
+  "video": {
+    "title": "UNICODE 18.0 NEW CHARACTERS",
+    "subtitle": "13,007 NEWLY ASSIGNED CODE POINTS",
+    "tool": "Yushichadao VIDEO CONFIG",
+    "version": "UNICODE 18.0",
+    "runtime": "AUTO",
+    "author": "Yushichadao",
+    "repo": "GITHUB.COM/Yushichadao/UNICODE-SHOW",
+    "introAlias": "UNICODE 18.0 NEW CHARACTERS",
+    "outroAlias": "END OF NEW CHARACTERS",
+    "script": "LATIN",
+    "direction": "L / ATLAS"
+  },
+  "selection": {
+    "mode": "ranges",
+    "ranges": [
+      "U+0558-U+0558",
+      "U+058B-U+058C",
+      "U+05C8-U+05C9",
+      "U+0B53-U+0B54",
+      "U+1ADE-U+1ADF",
+      "U+1AEC-U+1AF0",
+      "U+208F-U+208F",
+      "U+209D-U+209F",
+      "U+20C2-U+20C4",
+      "U+2E60-U+2E63",
+      "U+A7DD-U+A7DD",
+      "U+A7E2-U+A7E2",
+      "U+AB6C-U+AB6D",
+      "U+107BB-U+107BF",
+      "U+10EC9-U+10ECF",
+      "U+10ED9-U+10EEE",
+      "U+10EF0-U+10EF9",
+      "U+11B0A-U+11B0A",
+      "U+11DF0-U+11DF1",
+      "U+1246F-U+1246F",
+      "U+12475-U+1247F",
+      "U+12550-U+12686",
+      "U+18CD6-U+18CDA",
+      "U+18D1F-U+18D20",
+      "U+18E00-U+19191",
+      "U+191A0-U+191D2",
+      "U+1B123-U+1B128",
+      "U+1B168-U+1B168",
+      "U+1CED2-U+1CED4",
+      "U+1CEDD-U+1CEDF",
+      "U+1CEF1-U+1CEFD",
+      "U+1D127-U+1D128",
+      "U+1D1EB-U+1D1FF",
+      "U+1D250-U+1D281",
+      "U+1D6A6-U+1D6A6",
+      "U+1DB00-U+1DB1C",
+      "U+1DF1F-U+1DF24",
+      "U+1DF2B-U+1DF81",
+      "U+1DF90-U+1DF96",
+      "U+1DFCD-U+1DFFF",
+      "U+1F1AE-U+1F1AE",
+      "U+1F6D9-U+1F6D9",
+      "U+1F7DA-U+1F7DB",
+      "U+1F7F1-U+1F7FF",
+      "U+1FA8B-U+1FA8D",
+      "U+1FACC-U+1FACC",
+      "U+1FADD-U+1FADD",
+      "U+1FAEB-U+1FAEB",
+      "U+1FAF9-U+1FAFA",
+      "U+2B81E-U+2B81E",
+      "U+3D000-U+3FC3F"
+    ]
+  },
+  "collector": {
+    "fps": 10,
+    "batch": 6000,
+    "shards": 1,
+    "parallel": 1,
+    "staggerSec": 0,
+    "needMb": 0,
+    "crf": 18,
+    "preset": "veryfast",
+    "out": "build",
+    "output": "unicode18-new.mp4",
+    "keepFrames": true
+  },
+  "introOutro": {
+    "introFrames": 150,
+    "outroFrames": 100,
+    "introSlides": [
+      [
+        "INTRO",
+        "UNICODE 18.0 NEW CHARACTERS"
+      ],
+      [
+        "COUNT",
+        "13,007 NEWLY ASSIGNED CODE POINTS"
+      ],
+      [
+        "RANGES",
+        "51 DISJOINT CODE POINT RANGES"
+      ],
+      [
+        "SOURCE",
+        "UCD 18.0 DERIVED AGE"
+      ],
+      [
+        "START",
+        "ENTERING THE NEW CHARACTERS NOW"
+      ]
+    ],
+    "outroSlides": [
+      [
+        "END",
+        "THE LAST UNICODE 18.0 NEW CHARACTER"
+      ],
+      [
+        "COMPLETE",
+        "13,007 NEW CODE POINTS SHOWN"
+      ],
+      [
+        "CREDITS",
+        "AUTHOR: Yushichadao / UNICODE 18.0"
+      ],
+      [
+        "REPO",
+        "SOURCE CODE: GITHUB.COM/Yushichadao/UNICODE-SHOW"
+      ],
+      [
+        "THANKS",
+        "THANKS FOR WATCHING"
+      ]
+    ]
+  },
+  "compositor": {
+    "intro": "intro.mp4",
+    "outro": "outro.mp4",
+    "video": "unicode-full.mp4",
+    "bgm": "bgm/UFM.mp3",
+    "output": "build/unicode18-new-final.mp4",
+    "noAudio": false,
+    "aac": false,
+    "renderIntro": true,
+    "renderMux": true,
+    "segmentMaxHours": 0,
+    "segmentOutput": ""
+  }
+}

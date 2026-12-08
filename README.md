@@ -43,6 +43,18 @@ npm start
 
 Use `npm run start:viewer` or `npm run start:gui` if you only need one of them. The public website's `video-config.html` is a static copy only. It shows a startup notice and cannot start tasks; `file://` and ordinary static servers are also blocked. Use the local render GUI for every render control.
 
+Client-ready configs are included:
+
+```bash
+# Full Unicode atlas with intro/outro, frame files kept, split into 4 parts
+node tools/render-video.mjs --config video-config.full-keepframes.json
+
+# Unicode 18.0 newly assigned characters (13,007 code points in 51 ranges), one video
+node tools/render-video.mjs --config video-config.unicode18-new.json
+```
+
+Both configs use `environment.ffmpeg: "ffmpeg"` and `environment.ffprobe: "ffprobe"`, so install them on `PATH` or edit those two fields to absolute binary paths before a real render. The full config keeps frames and uses `segmentMaxHours: 9.9`, which produces four parts at 10 FPS; the new-character config disables splitting. Keeping 1,114,112 PNG frames can require well over 100 GB; if disk space is tight, set `environment.jpeg: true` in the config to store JPEG frames instead.
+
 In the GUI: set `SAVE LOCATION`, click `APPLY PATHS TO ALL OUTPUTS`, choose the code-point range, adjust parameters or click `AUTO TUNE`, then click `CHECK ENVIRONMENT` and `START TASK`. Progress, logs and the final output path are shown in `06 / RENDER CONTROL`. Use `STOP` + `RESUME INTERRUPTED` to continue later, or `DISCARD TASK` to throw the interrupted task away. Only one task can run at a time. `07 / CLI PARITY` exposes every CLI option and can preview or run the exact command.
 
 The interface has two levels. `BASIC` shows only safe, essential settings and the progress controls; `ADVANCED` reveals collector internals, intro/outro, compositor, CLI parity and raw JSON. On first open the page fills default parameters from the current computer (`AUTO TUNE` can be run again at any time). To protect the machine, starting a real task is refused when physical RAM is below 4096 MB, CPU count is below 2, or Playwright / ffmpeg / ffprobe are unavailable. Such a machine can still generate a config, but `START TASK` and `RUN CLI` stay disabled.
