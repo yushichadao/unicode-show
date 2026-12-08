@@ -199,7 +199,7 @@ check(renderPlan.capturer.parallel >= 1 && renderPlan.capturer.parallel <= 4 &&
 check(config.paths.outputRoot === '' && config.environment.threads === 2 && config.runtime.resume === true,
   'video config: cross-platform path/environment/runtime defaults missing');
 check(config.collector.keepFrames === false, 'video config: raw frame retention must default to off');
-for (const name of ['video-config.full-keepframes.json', 'video-config.unicode18-new.json']) {
+for (const name of ['video-config.full-atlas.json', 'video-config.full-keepframes.json', 'video-config.unicode18-new.json']) {
   const clientConfig = JSON.parse(fs.readFileSync(path.join(ROOT, name), 'utf8'));
   check(clientConfig.collector.keepFrames === false, name + ': raw frame retention must default to off');
   check(path.basename(clientConfig.compositor.video) === path.basename(clientConfig.collector.output),

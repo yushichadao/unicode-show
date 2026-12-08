@@ -1,0 +1,82 @@
+{
+  "schemaVersion": 2,
+  "paths": {
+    "outputRoot": "build/full-atlas"
+  },
+  "environment": {
+    "ffmpeg": "ffmpeg",
+    "ffprobe": "ffprobe",
+    "chromiumPath": "",
+    "jpeg": false,
+    "cdpPipeline": false,
+    "cdpBatch": 16,
+    "threads": 2
+  },
+  "runtime": {
+    "taskName": "unicode-full-atlas",
+    "resume": true,
+    "gcOnSwitch": false
+  },
+  "video": {
+    "title": "FULL CHARACTER ATLAS",
+    "subtitle": "EVERY UNICODE CODE POINT, ONE FRAME AT A TIME",
+    "tool": "Yushichadao VIDEO CONFIG",
+    "version": "UNICODE 18.0",
+    "runtime": "AUTO",
+    "author": "Yushichadao",
+    "repo": "GITHUB.COM/Yushichadao/UNICODE-SHOW",
+    "introAlias": "FULL CHARACTER ATLAS",
+    "outroAlias": "END OF ATLAS",
+    "script": "LATIN",
+    "direction": "L / ATLAS"
+  },
+  "selection": {
+    "mode": "all"
+  },
+  "collector": {
+    "fps": 10,
+    "batch": 6000,
+    "shards": 1,
+    "parallel": 1,
+    "staggerSec": 0,
+    "needMb": 0,
+    "crf": 18,
+    "preset": "veryfast",
+    "out": ".",
+    "output": "unicode-full-atlas.mp4",
+    "keepFrames": false
+  },
+  "introOutro": {
+    "introFrames": 150,
+    "outroFrames": 100,
+    "introSlides": [
+      ["INTRO", "EVERY UNICODE CODE POINT, ONE FRAME AT A TIME"],
+      ["AUTHOR", "Yushichadao"],
+      ["DATASET", "1,114,112 CODE POINTS / ALL CHARACTERS"],
+      ["COVERAGE", "U+0000 - U+10FFFF / FULL PLANE RANGE"],
+      ["SOURCE", "UNICODE 18.0 UCD / CODECHARTS PDF"],
+      ["START", "ENTERING THE ATLAS NOW"]
+    ],
+    "outroSlides": [
+      ["END", "THE FINAL FRAME OF THE FULL UNICODE SPACE"],
+      ["AFTERWORD", "1,114,112 FRAMES / ONE CODE POINT PER FRAME"],
+      ["COMPLETE", "U+0000 - U+10FFFF / ALL PLANES COVERED"],
+      ["CREDITS", "AUTHOR: Yushichadao / UNICODE 18.0"],
+      ["REPO", "SOURCE CODE: GITHUB.COM/Yushichadao/UNICODE-SHOW"],
+      ["THANKS", "THANKS FOR WATCHING"]
+    ]
+  },
+  "compositor": {
+    "intro": "intro.mp4",
+    "outro": "outro.mp4",
+    "video": "unicode-full-atlas.mp4",
+    "bgm": "bgm/UFM.mp3",
+    "output": "unicode-final-atlas.mp4",
+    "noAudio": false,
+    "aac": false,
+    "renderIntro": true,
+    "renderMux": true,
+    "segmentMaxHours": 9.9,
+    "segmentOutput": "unicode-final-atlas-part-%03d.mp4"
+  }
+}
