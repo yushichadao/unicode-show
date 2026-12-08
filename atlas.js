@@ -611,7 +611,8 @@
       const padY = topPanel ? 0 : 6;
       const boxX = Math.max(0, x - 14);
       const boxY = Math.max(0, y - padY);
-      const boxW = Math.min(1920 - boxX, width + 28);
+      const rightAligned = zone[0] === 'C' || zone[0] === 'D' || zone[0] === 'H' || zone[0] === 'I';
+      const boxW = Math.min(1920 - boxX, width + (rightAligned ? 14 : 28));
       const boxH = Math.min(1080 - boxY, height + padY * 2);
       const zoneLeft = zone[0] === 'B' || zone[0] === 'F' ? 26 : null;
       const tagText = zone[0] + ' ' + zone[1];
