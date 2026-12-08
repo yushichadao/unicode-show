@@ -878,7 +878,6 @@ THANKS | THANKS FOR WATCHING</textarea>
         if (data.running || status === 'running') {
           applyConcurrency({ capturers:s.capturers || s.running || data.currentPid, parallel:s.running, auto:false });
         }
-        if (data.storage) applyStorage(data.storage);
         $('renderLog').textContent = data.log || '(no log yet)';
       })
       .catch(function(e){
