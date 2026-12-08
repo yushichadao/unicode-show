@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -441,7 +441,7 @@ THANKS | THANKS FOR WATCHING</textarea>
             <div class="summary-row"><span>04</span><b>START TASK / WATCH PROGRESS</b></div>
             <div class="summary-row"><span>05</span><b>STOP + RESUME, OR DISCARD</b></div>
           </div>
-          <div class="hint" style="margin-top:12px">ONE TASK AT A TIME. COLLECTOR SEGMENTS ARE MERGED INTO THE MAIN VIDEO; FINAL SPLIT ONLY CUTS PARTS. ALL UI TEXT STAYS IN ENGLISH.</div>
+          <div class="hint" style="margin-top:12px">OPEN THIS PAGE WITH npm run render:gui ON LOCALHOST. ONE TASK AT A TIME. COLLECTOR SEGMENTS ARE MERGED INTO THE MAIN VIDEO; FINAL SPLIT ONLY CUTS PARTS. ALL UI TEXT STAYS IN ENGLISH.</div>
         </div>
       </section>
     </aside>
@@ -1141,15 +1141,58 @@ THANKS | THANKS FOR WATCHING</textarea>
   window.addEventListener('resize', fitStage);
   fitStage();
 
-  setMode('all');
-  setTier('basic');
-  renderBlockList('');
-  if (/^https?:$/.test(window.location.protocol)) {
+  function isLocalGuiOrigin() {
+    return window.location.protocol === 'http:' &&
+      /^(localhost|127\.0\.0\.1|\[::1\])$/.test(window.location.hostname);
+  }
+
+  function renderApiAvailable() {
+    return fetch('/api/preflight', { cache: 'no-store' })
+      .then(function(response){ return response.ok; })
+      .catch(function(){ return false; });
+  }
+
+  function showLocalOnlyNotice(reason) {
+    var style = document.createElement('style');
+    style.textContent = '.runtime-gate{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:24px;background:var(--bg-deep);color:var(--fg)}' +
+      '.runtime-gate .gate{width:min(760px,100%);padding:32px;background:var(--bg);border:1px solid var(--line-strong)}' +
+      '.runtime-gate .badge{display:inline-block;margin-bottom:18px;padding:6px 10px;border:1px solid var(--line-strong);font:14px/1.5 var(--pixel)}' +
+      '.runtime-gate h1{margin:0 0 18px;font:20px/1.7 var(--pixel);letter-spacing:.06em}' +
+      '.runtime-gate p{margin:0 0 14px;font:15px/1.9 var(--pixel)}' +
+      '.runtime-gate pre{margin:16px 0;padding:16px;border:1px solid var(--line);background:var(--panel);font:15px/1.8 var(--pixel);white-space:pre-wrap;overflow:auto}' +
+      '.runtime-gate a{color:var(--accent);text-decoration:underline}' +
+      '@media(max-width:640px){.runtime-gate{padding:12px}.runtime-gate .gate{padding:18px}.runtime-gate h1{font-size:16px}.runtime-gate p,.runtime-gate pre{font-size:13px}}';
+    document.head.appendChild(style);
+    document.body.innerHTML =
+      '<div class="runtime-gate"><div class="gate">' +
+      '<span class="badge">LOCAL RUNTIME REQUIRED</span>' +
+      '<h1>RENDER CONTROL IS NOT AVAILABLE ON THIS PAGE</h1>' +
+      '<p>Reason: ' + reason + '. This page is a static copy for reference. Starting, stopping and monitoring tasks needs the local Node render server.</p>' +
+      '<p>On Windows, Linux or macOS, run:</p>' +
+      '<pre>npm install\nnpm run render:gui</pre>' +
+      '<p>Then open <a href="http://localhost:8787/video-config.html">http://localhost:8787/video-config.html</a>.</p>' +
+      '<p>Full English guide: <a href="README.md">README.md</a>.</p>' +
+      '</div></div>';
+  }
+
+  function boot() {
+    setMode('all');
+    setTier('basic');
+    renderBlockList('');
     pollState();
     loadEnvironment();
     applyDefaultsOnce();
     loadCliCatalog();
     stateTimer = window.setInterval(pollState, 2000);
+  }
+
+  if (!isLocalGuiOrigin()) {
+    showLocalOnlyNotice(window.location.protocol === 'file:' ? 'FILE MODE' : 'PUBLIC STATIC COPY');
+  } else {
+    renderApiAvailable().then(function(ok) {
+      if (ok) boot();
+      else showLocalOnlyNotice('NO LOCAL RENDER API');
+    });
   }
 })();
 </script>
