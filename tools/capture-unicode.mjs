@@ -23,7 +23,14 @@ import {
   rangeCount,
   formatRanges
 } from './video-config.mjs';
-import { ensureState, updateState } from './render-runtime.mjs';
+import {
+  ensureState,
+  updateState,
+  isAlive,
+  isSegmentStale,
+  clearSegmentStale,
+  readRenderControl
+} from './render-runtime.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
@@ -33,6 +40,7 @@ let OUT_ROOT = ROOT;
 let FFMPEG = 'ffmpeg';
 let FFPROBE = 'ffprobe';
 let THREADS = 2;
+let VIDEO_ENCODER = 'libx264';
 
 function parseArgs(argv) {
   const cmd = argv[0] || 'help';
@@ -224,12 +232,16 @@ function ensureGlyphShardsExpr(cp) {
     'const want=[cp];',
     'const items=(window.RADICAL_DATA&&window.RADICAL_DATA[String(cp)])||[];',
     'for(const item of items){const t=item&&item[1];',
-    'if(typeof t==="string"&&/^[0-9A-F]{4,6}$/.test(t)){const n=parseInt(t,16);if(Number.isFinite(n))want.push(n);}}',
-    'let loaded=false;',
+    'if(typeof t==="string"&&/^[0-9A-F]{4,6}$/.test(t)){const n=parseInt(t,16);if(Number.isFinite(n))want.push(n);}',
+    'const g=Array.from(String(item&&item[0]||""))[0];if(g){const gc=g.codePointAt(0);if(Number.isFinite(gc))want.push(gc);}}',
+    'const sel="#canvas .sysglyph,#canvas .glyph-radicals b,#canvas .jmap .pdfchar";',
+    'let bad=document.querySelectorAll(sel).length;let loaded=false;',
     'for(const n of want){if(window.chartShardReady&&window.loadChartShard&&!window.chartShardReady(n)){',
     'const ok=await window.loadChartShard(n);if(ok)loaded=true;}}',
-    'if(loaded){document.getElementById("prev").click();document.getElementById("next").click();}',
-    'const bad=document.querySelectorAll("#canvas .sysglyph,#canvas .glyph-radicals b,#canvas .jmap .pdfchar").length;',
+    'if(bad||loaded){document.getElementById("prev").click();document.getElementById("next").click();',
+    'bad=document.querySelectorAll(sel).length;}',
+    'let wait=0;while(!(window.__NOTE_READY===true && window.__NOTE_CP===cp) && wait++<3000) await new Promise(r=>setTimeout(r,10));',
+    'if(!(window.__NOTE_READY===true && window.__NOTE_CP===cp)) throw new Error(\"NOTE RENDER TIMEOUT @ cp \"+cp);',
     'return {loaded:loaded,bad:bad};',
     '})()'
   ].join('');
@@ -239,13 +251,20 @@ async function ensureGlyphShards(page, cp) {
   await page.evaluate(async (codePoint) => {
     const want = [codePoint];
     const items = (window.RADICAL_DATA && window.RADICAL_DATA[String(codePoint)]) || [];
-    for (const item of items) {
-      const token = item && item[1];
-      if (typeof token === 'string' && /^[0-9A-F]{4,6}$/.test(token)) {
-        const related = parseInt(token, 16);
-        if (Number.isFinite(related)) want.push(related);
+      for (const item of items) {
+        const token = item && item[1];
+        if (typeof token === 'string' && /^[0-9A-F]{4,6}$/.test(token)) {
+          const related = parseInt(token, 16);
+          if (Number.isFinite(related)) want.push(related);
+        }
+        const glyph = Array.from(String((item && item[0]) || ''))[0];
+        if (glyph) {
+          const related = glyph.codePointAt(0);
+          if (Number.isFinite(related)) want.push(related);
+        }
       }
-    }
+    const selector = '#canvas .sysglyph,#canvas .glyph-radicals b,#canvas .jmap .pdfchar';
+    let bad = document.querySelectorAll(selector).length;
     let loaded = false;
     for (const address of want) {
       if (window.chartShardReady && window.loadChartShard && !window.chartShardReady(address)) {
@@ -253,14 +272,28 @@ async function ensureGlyphShards(page, cp) {
         if (ok) loaded = true;
       }
     }
-    if (loaded) {
+    if (bad || loaded) {
       document.getElementById('prev').click();
       document.getElementById('next').click();
+      bad = document.querySelectorAll(selector).length;
     }
-    const bad = document.querySelectorAll('#canvas .sysglyph,#canvas .glyph-radicals b,#canvas .jmap .pdfchar').length;
-    if (bad) throw new Error('SYSTEM FONT FALLBACK DETECTED: ' + bad + ' node(s)');
+    if (bad) {
+      const nodes = [...document.querySelectorAll(selector)]
+        .map((node) => ({ tag: node.tagName, cls: node.className, text: node.textContent, html: node.outerHTML.slice(0, 220) }));
+      throw new Error('SYSTEM FONT FALLBACK DETECTED @ cp ' + codePoint +
+        ' counter=' + (document.getElementById('counter')?.textContent || '?') +
+        ': ' + JSON.stringify(nodes.slice(0, 4)));
+    }
     return loaded;
   }, cp);
+}
+
+async function ensureNotesReady(page, cp) {
+  await page.waitForFunction(
+    (codePoint) => window.__NOTE_READY === true && window.__NOTE_CP === codePoint,
+    cp,
+    { timeout: 30000 }
+  );
 }
 
 function displayProgressExpr(index, total) {
@@ -340,7 +373,7 @@ async function captureFrames(page, start, count, frameDir, onProgress, resumeInd
         const i = base + j;
         if (i > first) { jobs.push(cdp.send('Runtime.evaluate', { expression: nextExpr })); kinds.push('next'); }
         jobs.push(cdp.send('Runtime.evaluate', {
-          expression: ensureGlyphShardsExpr(start + i + 1),
+          expression: ensureGlyphShardsExpr(start + i),
           awaitPromise: true
         })); kinds.push('shards');
         jobs.push(cdp.send('Runtime.evaluate', { expression: displayProgressExpr(displayStart + i + 1, total) })); kinds.push('display');
@@ -379,7 +412,8 @@ async function captureFrames(page, start, count, frameDir, onProgress, resumeInd
         else await nextFrame(page);
         cursor++;
       }
-      await ensureGlyphShards(page, start + i + 1);
+      await ensureGlyphShards(page, start + i);
+      await ensureNotesReady(page, start + i);
       const expr = displayProgressExpr(displayStart + i + 1, total);
       if (cdp) await cdp.send('Runtime.evaluate', { expression: expr });
       else await page.evaluate(expr);
@@ -401,31 +435,75 @@ async function captureFrames(page, start, count, frameDir, onProgress, resumeInd
   return { start, count, cursor };
 }
 
+function encoderArgs(crf, preset, threads = THREADS) {
+  if (VIDEO_ENCODER === 'h264_qsv') {
+    return ['-c:v', 'h264_qsv', '-low_power', '1', '-global_quality', String(crf)];
+  }
+  if (VIDEO_ENCODER === 'h264_nvenc') {
+    return ['-c:v', 'h264_nvenc', '-gpu', '0', '-preset', 'p4', '-tune', 'hq',
+      '-rc', 'constqp', '-qp', String(crf)];
+  }
+  const args = ['-c:v', 'libx264', '-preset', preset, '-crf', String(crf)];
+  if (Number(threads) > 0) args.push('-threads', String(Math.max(1, Math.floor(threads))));
+  return args;
+}
+
+function pixelFormatArgs() {
+  return VIDEO_ENCODER === 'h264_qsv' ? [] : ['-pix_fmt', 'yuv420p'];
+}
+
+function chromiumGpuArgs() {
+  if (process.platform !== 'win32') return ['--enable-gpu', '--ignore-gpu-blocklist'];
+  return ['--enable-gpu', '--use-gl=angle', '--use-angle=d3d11', '--ignore-gpu-blocklist',
+    '--enable-gpu-rasterization', '--force_high_performance_gpu'];
+}
+
 function encode(framesPattern, out, fps, crf, preset) {
   fs.mkdirSync(path.dirname(out), { recursive: true });
+  const control = readRenderControl(OUT_ROOT);
+  const threads = Number(control.threads ?? THREADS) || THREADS;
   run([
     '-y', '-framerate', String(fps), '-i', framesPattern,
-    '-c:v', 'libx264', '-preset', preset, '-crf', String(crf),
-    '-pix_fmt', 'yuv420p', '-r', String(fps),
+    ...encoderArgs(crf, preset, threads),
+    ...pixelFormatArgs(), '-r', String(fps),
     '-movflags', '+faststart', out
   ]);
 }
 
 function encodeLockFiles() {
-  const slots = Math.max(1, Math.min(8, Number(process.env.UNICODE_ENCODER_CONCURRENT) || 1));
+  const control = readRenderControl(OUT_ROOT);
+  const configured = Number(control.encoderConcurrent ?? process.env.UNICODE_ENCODER_CONCURRENT) || 1;
+  const slots = Math.max(1, Math.min(16, Math.floor(configured)));
   return Array.from({ length: slots }, (_, index) =>
     path.join(OUT_ROOT, slots === 1 ? 'encode.lock' : 'encode.lock.' + index));
+}
+
+function readEncodeLock(file) {
+  try {
+    const lock = JSON.parse(fs.readFileSync(file, 'utf8'));
+    return lock && typeof lock === 'object' ? lock : null;
+  } catch {
+    return null;
+  }
 }
 
 async function acquireEncodeLock() {
   const files = encodeLockFiles();
   for (;;) {
     for (const file of files) {
+      let fd;
       try {
-        return { file, fd: fs.openSync(file, 'wx') };
+        fd = fs.openSync(file, 'wx');
       } catch (error) {
         if (error.code !== 'EEXIST') throw error;
+        const lock = readEncodeLock(file);
+        if (!lock?.pid || !isAlive(lock.pid)) {
+          try { fs.unlinkSync(file); } catch { /* another process removed it */ }
+        }
+        continue;
       }
+      fs.writeSync(fd, JSON.stringify({ pid: process.pid, acquiredAt: new Date().toISOString() }) + '\n');
+      return { file, fd };
     }
     await new Promise((resolve) => setTimeout(resolve, 3000));
   }
@@ -441,8 +519,8 @@ function runOnce(framesPattern, out, fps, crf, preset) {
   return new Promise((resolve, reject) => {
     const child = spawn(FFMPEG, [
       '-y', '-framerate', String(fps), '-i', framesPattern,
-      '-c:v', 'libx264', '-preset', preset, '-crf', String(crf),
-      '-threads', String(THREADS), '-pix_fmt', 'yuv420p', '-r', String(fps),
+      ...encoderArgs(crf, preset, true),
+      ...pixelFormatArgs(), '-r', String(fps),
       '-movflags', '+faststart', out
     ], { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
     let stderr = '';
@@ -488,15 +566,15 @@ function probe(out) {
   try { return JSON.parse(res.stdout); } catch { return null; }
 }
 
+function segmentFrames(file) {
+  if (!fs.existsSync(file) || fs.statSync(file).size <= 0) return 0;
+  const frames = Number(probe(file)?.streams?.[0]?.nb_frames);
+  return Number.isFinite(frames) && frames > 0 ? frames : 0;
+}
+
 function validSegmentVideo(file, expected = 0) {
-  if (!fs.existsSync(file) || fs.statSync(file).size <= 0) return false;
-  const res = spawnSync(FFPROBE, [
-    '-v', 'error', '-select_streams', 'v:0',
-    '-show_entries', 'stream=nb_frames', '-of', 'default=nw=1:nk=1', file
-  ], { encoding: 'utf8', windowsHide: true });
-  if (res.status !== 0) return false;
-  const frames = Number((res.stdout || '').trim());
-  return Number.isFinite(frames) && frames > 0 && (!expected || frames === expected);
+  const frames = segmentFrames(file);
+  return frames > 0 && (!expected || frames === expected);
 }
 
 function segName(start, count) {
@@ -504,8 +582,26 @@ function segName(start, count) {
 }
 
 function concatSegments(segDir, out, fps) {
-  const files = fs.readdirSync(segDir).filter((f) => /^seg_\d{7}_\d{7}\.mp4$/.test(f)).sort();
+  const files = fs.readdirSync(segDir).filter((f) =>
+    /^seg_\d{7}_\d{7}\.mp4$/.test(f) && !isSegmentStale(OUT_ROOT, f)).sort();
   if (!files.length) throw new Error('no segments found in ' + segDir);
+  for (const file of files) {
+    const video = path.join(segDir, file);
+    const match = /^seg_(\d{7})_(\d{7})\.mp4$/.exec(file);
+    const expected = match ? Number(match[2]) - Number(match[1]) : 0;
+    const videoFrames = segmentFrames(video);
+    if (!videoFrames) throw new Error('invalid segment video: ' + file);
+    if (expected && videoFrames !== expected) {
+      throw new Error('segment frame count: ' + file + ' video=' + videoFrames + ' expected=' + expected);
+    }
+    const framesDir = path.join(OUT_ROOT, 'frames', path.parse(file).name);
+    if (fs.existsSync(framesDir)) {
+      const frameCount = fs.readdirSync(framesDir).filter((name) => /^frame_\d{7}\.(png|jpg)$/.test(name)).length;
+      if (frameCount && (videoFrames !== frameCount || (expected && frameCount !== expected))) {
+        throw new Error('segment frame mismatch: ' + file + ' video=' + videoFrames + ' frames=' + frameCount + ' expected=' + expected);
+      }
+    }
+  }
   const listPath = path.join(segDir, 'concat-list.txt');
   fs.writeFileSync(listPath, files.map((f) => "file '" + f + "'").join('\n') + '\n');
   fs.mkdirSync(path.dirname(out), { recursive: true });
@@ -524,7 +620,8 @@ async function withBrowser(fn, attempts = 3) {
     try {
       const launchOptions = {
         headless: true,
-        args: ['--no-sandbox', '--force-color-profile=srgb', '--hide-scrollbars', '--font-render-hinting=none']
+        args: ['--no-sandbox', '--force-color-profile=srgb', '--hide-scrollbars', '--font-render-hinting=none',
+          ...chromiumGpuArgs()]
       };
       if (process.env.UNICODE_CHROMIUM_PATH) launchOptions.executablePath = process.env.UNICODE_CHROMIUM_PATH;
       browser = await chromium.launch(launchOptions);
@@ -551,6 +648,10 @@ async function main() {
   const { cmd, opt } = parseArgs(argv);
   const config = loadConfigFromArg(argv);
   applyEnvironment(config);
+  VIDEO_ENCODER = String(process.env.UNICODE_VIDEO_ENCODER || 'libx264');
+  if (process.env.UNICODE_CDP_PIPELINE === '1') {
+    throw new Error('CDP PIPELINE DISABLED: batched screenshots can shift frame order / keep frame-screenshot mode');
+  }
   configureBinaries();
   const ranges = resolveRanges(config);
   validateConfig(config, ranges);
@@ -571,13 +672,46 @@ async function main() {
     : opt['keep-frames'] === true || opt['keep-frames'] === 'true';
 
   if (cmd === 'help' || cmd === '--help') {
-    console.log('sample | segment --start N --count N | all --batch N | all --config video-config.json | concat | probe');
+    console.log('sample | calibrate [--count N] | segment --start N --count N | all --batch N | all --config video-config.json | concat | probe');
     console.log('selection:', formatRanges(ranges), '| frames:', rangeCount(ranges));
     return;
   }
 
   if (cmd === 'probe') {
     await withBrowser(async () => { console.log('probe ok'); });
+    return;
+  }
+
+  if (cmd === 'calibrate') {
+    const wanted = Math.max(1, Math.min(Number(opt.count || fps * 6), 600));
+    const first = ranges[0];
+    const count = Math.max(1, Math.min(wanted, first.end - first.start + 1));
+    const frames = path.join(outRoot, 'calibration', 'frames');
+    removeTree(frames);
+    const startedAt = Date.now();
+    let peakMB = 0;
+    const timer = setInterval(() => {
+      peakMB = Math.max(peakMB, Math.round(process.memoryUsage().rss / 1048576));
+    }, 250);
+    try {
+      await withBrowser(async (page) => {
+        await captureFrames(page, first.start, count, frames, () => {}, 0, 0, count);
+      });
+    } finally {
+      clearInterval(timer);
+    }
+    const seconds = Math.max(0.001, (Date.now() - startedAt) / 1000);
+    const result = {
+      ok: true,
+      frames: count,
+      seconds: Number(seconds.toFixed(2)),
+      fps: Number((count / seconds).toFixed(2)),
+      peakMB,
+      threads: THREADS,
+      videoEncoder: VIDEO_ENCODER
+    };
+    removeTree(frames);
+    console.log('CALIBRATION ' + JSON.stringify(result));
     return;
   }
 
@@ -609,17 +743,20 @@ async function main() {
     }
     const scope = displayScope(start, count, ranges);
     const segDir = path.join(outRoot, 'segments');
-    const video = path.join(segDir, segName(start, count));
-    if (validSegmentVideo(video, count)) { console.log('exists, skip:', video); return; }
-    const frames = path.join(outRoot, 'frames', segName(start, count).replace(/\.mp4$/, ''));
-    const resumeFrom = resume ? existingFrames(frames, count) : 0;
-    if (!resumeFrom) removeTree(frames);
+    const name = segName(start, count);
+    const video = path.join(segDir, name);
+    const stale = isSegmentStale(OUT_ROOT, name);
+    if (!stale && validSegmentVideo(video, count)) { console.log('exists, skip:', video); return; }
+    const frames = path.join(outRoot, 'frames', name.replace(/\.mp4$/, ''));
+    const resumeFrom = stale ? 0 : (resume ? existingFrames(frames, count) : 0);
+    if (!resumeFrom || stale) removeTree(frames);
     await withBrowser(async (page) => {
       await captureFrames(page, start, count, frames, (done, total, sec, cp) => {
-        reportProgress(segName(start, count), done, total, sec, cp);
+        reportProgress(name, done, total, sec, cp);
       }, resumeFrom, scope.base, scope.total);
     });
     encode(framePattern(frames), video, fps, crf, preset);
+    clearSegmentStale(OUT_ROOT, name);
     if (!keepFrames) removeTree(frames);
     console.log('segment:', video, JSON.stringify(probe(video)));
     return;
@@ -647,18 +784,19 @@ async function main() {
         const name = segName(start, count);
         const video = path.join(segDir, name);
         const frames = path.join(outRoot, 'frames', name.replace(/\.mp4$/, ''));
-        if (validSegmentVideo(video, count)) {
+        const stale = isSegmentStale(OUT_ROOT, name);
+        if (!stale && validSegmentVideo(video, count)) {
           if (!keepFrames) removeTree(frames);
           console.log('skip', name);
           completedFrames += count;
           continue;
         }
         const scope = displayScope(start, count, ranges);
-        const resumeFrom = resume ? existingFrames(frames, count) : 0;
+        const resumeFrom = stale ? 0 : (resume ? existingFrames(frames, count) : 0);
         if (opt['capture-only'] === true || opt['capture-only'] === 'true') {
-          if (resumeFrom >= count) { console.log('frames already ready:', name); completedFrames += count; continue; }
+          if (!stale && resumeFrom >= count) { console.log('frames already ready:', name); completedFrames += count; continue; }
         }
-        if (!resumeFrom) removeTree(frames);
+        if (!resumeFrom || stale) removeTree(frames);
         console.log('segment', name, 'start', resumeFrom ? 'resume from ' + resumeFrom : '');
         // Capture this segment while the previous one is still being encoded.
         await captureFrames(page, start, count, frames, (done, total, sec, cp) => {
@@ -680,7 +818,10 @@ async function main() {
           out: video,
           frames,
           done: startEncode(framePattern(frames), video, fps, crf, preset)
-            .then(() => console.log('encoded', name))
+            .then(() => {
+              clearSegmentStale(OUT_ROOT, name);
+              console.log('encoded', name);
+            })
         };
         console.log('encoding started:', name);
       }

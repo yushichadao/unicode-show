@@ -11,7 +11,9 @@
     "cdpPipeline": false,
     "cdpBatch": 16,
     "threads": 2,
-    "encoderConcurrent": 4
+    "encoderConcurrent": 4,
+    "videoEncoder": "h264_qsv",
+    "computeMode": "custom"
   },
   "runtime": {
     "taskName": "unicode-full-atlas",
@@ -37,9 +39,9 @@
   "collector": {
     "fps": 10,
     "batch": 6000,
-    "shards": 16,
-    "parallel": 1,
-    "capturers": 8,
+    "shards": 32,
+    "parallel": 16,
+    "capturers": 16,
     "staggerSec": 0,
     "needMb": 0,
     "crf": 18,
@@ -72,7 +74,7 @@
     "intro": "intro.mp4",
     "outro": "outro.mp4",
     "video": "unicode-full-atlas.mp4",
-    "bgm": "bgm/UFM.mp3",
+    "bgm": "../../bgm/UFM.mp3",
     "output": "unicode-final-atlas.mp4",
     "noAudio": false,
     "aac": false,

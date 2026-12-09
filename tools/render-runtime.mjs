@@ -15,13 +15,25 @@ import {
   resolveBinary,
   resolveRanges,
   rangeCount,
-  MAX_CODE_POINT
+  MAX_CODE_POINT,
+  COMPUTE_MODES,
+  normalizeComputeMode
 } from './video-config.mjs';
 
 export const STATE_NAME = '.render-state.json';
+export const STALE_SEGMENTS_NAME = '.stale-segments.json';
+export const CONTROL_NAME = '.render-control.json';
 
 export function statePath(outRoot) {
   return path.join(outRoot, STATE_NAME);
+}
+
+export function staleSegmentsPath(outRoot) {
+  return path.join(outRoot, STALE_SEGMENTS_NAME);
+}
+
+export function renderControlPath(outRoot) {
+  return path.join(outRoot, CONTROL_NAME);
 }
 
 export function taskId(config, argv = []) {
@@ -42,7 +54,9 @@ export function taskId(config, argv = []) {
     video: config.compositor?.video,
     outro: config.compositor?.outro,
     output: config.compositor?.output,
-    jpeg: !!config.environment?.jpeg
+    jpeg: !!config.environment?.jpeg,
+    computeMode: normalizeComputeMode(config.environment?.computeMode),
+    videoEncoder: config.environment?.videoEncoder || 'libx264'
   };
   return crypto.createHash('sha256').update(JSON.stringify(payload)).digest('hex').slice(0, 16);
 }
@@ -60,18 +74,74 @@ export function readState(outRoot) {
   return state && typeof state === 'object' && !Array.isArray(state) ? state : null;
 }
 
-export function writeState(outRoot, state) {
-  fs.mkdirSync(outRoot, { recursive: true });
-  const target = statePath(outRoot);
-  const tmp = target + '.tmp';
-  fs.writeFileSync(tmp, JSON.stringify(state, null, 2) + '\n');
+function writeJsonFile(file, value) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const tmp = file + '.tmp';
+  fs.writeFileSync(tmp, JSON.stringify(value, null, 2) + '\n');
   try {
-    fs.renameSync(tmp, target);
+    fs.renameSync(tmp, file);
   } catch {
-    fs.writeFileSync(target, JSON.stringify(state, null, 2) + '\n');
+    fs.writeFileSync(file, JSON.stringify(value, null, 2) + '\n');
     try { fs.unlinkSync(tmp); } catch { /* ignore */ }
   }
-  return state;
+  return value;
+}
+
+export function writeState(outRoot, state) {
+  return writeJsonFile(statePath(outRoot), state);
+}
+
+export function readRenderControl(outRoot) {
+  const control = readJson(renderControlPath(outRoot));
+  return control && typeof control === 'object' && !Array.isArray(control) ? control : {};
+}
+
+export function writeRenderControl(outRoot, patch = {}) {
+  const current = readRenderControl(outRoot);
+  return writeJsonFile(renderControlPath(outRoot), {
+    ...current,
+    ...patch,
+    updatedAt: new Date().toISOString()
+  });
+}
+
+export function clearRenderControl(outRoot) {
+  try {
+    fs.unlinkSync(renderControlPath(outRoot));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function readStaleSegments(outRoot) {
+  const list = readJson(staleSegmentsPath(outRoot));
+  if (!Array.isArray(list)) return [];
+  return list.filter((name) => typeof name === 'string' && /^seg_\d{7}_\d{7}\.mp4$/.test(name));
+}
+
+export function isSegmentStale(outRoot, name) {
+  return readStaleSegments(outRoot).includes(String(name));
+}
+
+export function markSegmentStale(outRoot, name) {
+  const target = String(name || '');
+  if (!/^seg_\d{7}_\d{7}\.mp4$/.test(target)) throw new Error('INVALID_SEGMENT_NAME: ' + target);
+  const list = readStaleSegments(outRoot);
+  if (!list.includes(target)) writeJsonFile(staleSegmentsPath(outRoot), [...list, target]);
+  return list;
+}
+
+export function clearSegmentStale(outRoot, name) {
+  const target = String(name || '');
+  const list = readStaleSegments(outRoot);
+  if (!list.includes(target)) return list;
+  const next = list.filter((item) => item !== target);
+  if (next.length) writeJsonFile(staleSegmentsPath(outRoot), next);
+  else {
+    try { fs.unlinkSync(staleSegmentsPath(outRoot)); } catch { /* ignore */ }
+  }
+  return next;
 }
 
 export function updateState(outRoot, patch) {
@@ -147,11 +217,12 @@ export function releaseTaskLock(outRoot, pid = process.pid) {
 
 export function scanSegments(outRoot, expected = 0) {
   const dirs = [path.join(outRoot, 'segments'), path.join(outRoot, 'build', 'segments')];
+  const stale = new Set(readStaleSegments(outRoot));
   const names = new Set();
   for (const dir of dirs) {
     if (!fs.existsSync(dir)) continue;
     for (const name of fs.readdirSync(dir)) {
-      if (/^seg_\d{7}_\d{7}\.mp4$/.test(name)) names.add(name);
+      if (/^seg_\d{7}_\d{7}\.mp4$/.test(name) && !stale.has(name)) names.add(name);
     }
   }
   const count = names.size;
@@ -164,6 +235,61 @@ export function scanSegments(outRoot, expected = 0) {
     });
   }
   return count;
+}
+
+export function segmentNames(outRoot) {
+  const dirs = [path.join(outRoot, 'segments'), path.join(outRoot, 'build', 'segments')];
+  const stale = new Set(readStaleSegments(outRoot));
+  const names = new Set();
+  for (const dir of dirs) {
+    if (!fs.existsSync(dir)) continue;
+    for (const name of fs.readdirSync(dir)) {
+      if (/^seg_\d{7}_\d{7}\.mp4$/.test(name) && !stale.has(name)) names.add(name);
+    }
+  }
+  return [...names].sort();
+}
+
+export function resumeDecision(outRoot, config) {
+  const state = readState(outRoot);
+  const stale = readStaleSegments(outRoot);
+  const segments = segmentNames(outRoot);
+  const id = taskId(config, ['--out-root', outRoot]);
+  const done = Number(state?.doneSegments) || 0;
+  const framesDone = Number(state?.framesDone) || 0;
+  const taskMatches = state?.taskId === id;
+  const hasPartial = !!state && state.status !== 'done' &&
+    (done > 0 || framesDone > 0 || segments.length > 0);
+  const hasDone = state?.status === 'done';
+  let recommendation = 'none';
+  let reason = 'NO OLD RENDER DATA';
+  if (stale.length) {
+    recommendation = 'clean';
+    reason = stale.length + ' SEGMENT(S) MARKED STALE / REBUILD THEM';
+  } else if (state && !taskMatches) {
+    recommendation = 'clean';
+    reason = 'SAVED TASK DOES NOT MATCH THIS CONFIG';
+  } else if (hasDone) {
+    recommendation = 'clean';
+    reason = 'PREVIOUS TASK IS COMPLETE / CLEAN FOR A FRESH RUN';
+  } else if (hasPartial) {
+    recommendation = 'resume';
+    reason = 'SAME TASK / ' + done + ' SEGMENT(S) AND ' + framesDone + ' FRAME(S) CAN BE REUSED';
+  }
+  return {
+    needsChoice: recommendation !== 'none',
+    recommendation,
+    reason,
+    hasState: !!state,
+    taskId: id,
+    savedTaskId: state?.taskId || '',
+    taskMatches,
+    status: state?.status || 'idle',
+    doneSegments: done,
+    framesDone,
+    segments: segments.length,
+    staleSegments: stale.length
+  };
 }
 
 function removeTree(dir) {
@@ -196,13 +322,14 @@ export function cleanupTemp(outRoot, options = {}) {
       path.join(build, 'outro', 'frames')
     );
   }
-  if (segments) targets.push(path.join(outRoot, 'segments'), path.join(build, 'segments'));
+  if (segments) targets.push(path.join(outRoot, 'segments'), path.join(build, 'segments'), staleSegmentsPath(outRoot));
   if (logs) targets.push(path.join(outRoot, 'logs'), path.join(build, 'logs'));
-  targets.push(path.join(outRoot, 'encode.lock'), path.join(build, 'encode.lock'));
+  targets.push(path.join(outRoot, 'encode.lock'), path.join(build, 'encode.lock'), renderControlPath(outRoot));
   for (const target of targets) removeTree(target);
   for (const dir of [outRoot, build]) {
     if (!fs.existsSync(dir)) continue;
     for (const name of fs.readdirSync(dir)) {
+      if (/^encode\.lock(?:\.\d+)?$/i.test(name)) removeTree(path.join(dir, name));
       if (/\.(tmp|part)$/i.test(name)) removeTree(path.join(dir, name));
     }
   }
@@ -216,6 +343,37 @@ export function cleanupTemp(outRoot, options = {}) {
     });
   }
   return { outRoot, frames, segments, logs };
+}
+
+export function invalidateSegment(outRoot, segment) {
+  const stem = String(segment || '').trim().replace(/\.mp4$/i, '');
+  if (!/^seg_\d{7}_\d{7}$/.test(stem)) throw new Error('INVALID_SEGMENT_NAME: ' + segment);
+  const name = stem + '.mp4';
+  markSegmentStale(outRoot, name);
+  const video = path.join(outRoot, 'segments', name);
+  const frames = path.join(outRoot, 'frames', stem);
+  const list = path.join(outRoot, 'segments', 'concat-list.txt');
+  let removedVideo = false;
+  let removedFrames = false;
+  let removedConcatList = false;
+  try {
+    if (fs.existsSync(video)) { fs.unlinkSync(video); removedVideo = true; }
+  } catch { /* ignore */ }
+  if (fs.existsSync(frames)) {
+    removeTree(frames);
+    removedFrames = true;
+  }
+  try {
+    if (fs.existsSync(list)) { fs.unlinkSync(list); removedConcatList = true; }
+  } catch { /* ignore */ }
+  updateState(outRoot, {
+    status: 'interrupted',
+    stage: 'collector',
+    doneSegments: scanSegments(outRoot),
+    currentSegment: '',
+    message: 'segment invalidated: ' + name
+  });
+  return { outRoot, segment: name, removedVideo, removedFrames, removedConcatList };
 }
 
 export function tailFile(file, lines = 80) {
@@ -275,6 +433,94 @@ function commandVersion(bin, args = ['-version']) {
   }
 }
 
+const encoderCache = new Map();
+const encoderProbeCache = new Map();
+
+function readCgroupText(file) {
+  try { return fs.readFileSync(file, 'utf8').trim(); } catch { return null; }
+}
+
+export function cpuEnvironment() {
+  const logical = Math.max(1, Number(os.cpus().length) || 1);
+  const available = typeof os.availableParallelism === 'function'
+    ? Math.max(1, Number(os.availableParallelism()) || logical)
+    : logical;
+  let quotaCores = null;
+  let source = 'os';
+  const v2 = readCgroupText('/sys/fs/cgroup/cpu.max');
+  if (v2) {
+    const [quota, period] = v2.split(/\s+/);
+    if (quota !== 'max' && Number(quota) > 0 && Number(period) > 0) {
+      quotaCores = Number(quota) / Number(period);
+      source = 'cgroup-v2';
+    }
+  }
+  if (quotaCores == null) {
+    const quota = Number(readCgroupText('/sys/fs/cgroup/cpu/cpu.cfs_quota_us'));
+    const period = Number(readCgroupText('/sys/fs/cgroup/cpu/cpu.cfs_period_us'));
+    if (quota > 0 && period > 0) {
+      quotaCores = quota / period;
+      source = 'cgroup-v1';
+    }
+  }
+  const cores = Math.max(1, Math.min(logical, Math.floor(available || logical)));
+  return { logical, available, quotaCores, source, cores };
+}
+
+export function memoryEnvironment() {
+  const hostMB = Math.max(1, Math.round(os.totalmem() / 1048576));
+  let limitBytes = null;
+  let source = 'os';
+  const v2 = readCgroupText('/sys/fs/cgroup/memory.max');
+  if (v2 && v2 !== 'max' && Number(v2) > 0) {
+    limitBytes = Number(v2);
+    source = 'cgroup-v2';
+  }
+  if (limitBytes == null) {
+    const v1 = Number(readCgroupText('/sys/fs/cgroup/memory/memory.limit_in_bytes'));
+    if (Number.isFinite(v1) && v1 > 0 && v1 < 1e15) {
+      limitBytes = v1;
+      source = 'cgroup-v1';
+    }
+  }
+  const limitMB = Math.max(1, Math.round((limitBytes || os.totalmem()) / 1048576));
+  const freeMB = Math.max(0, Math.round(os.freemem() / 1048576));
+  const current = Number(readCgroupText('/sys/fs/cgroup/memory.current'));
+  const usedMB = Number.isFinite(current) && current > 0 ? Math.round(current / 1048576) : null;
+  const availableMB = usedMB != null && limitBytes != null
+    ? Math.max(0, limitMB - usedMB)
+    : freeMB;
+  return { hostMB, limitMB, freeMB, availableMB, source, usedMB };
+}
+
+function availableEncoders(bin) {
+  if (!bin) return { qsv: false, nvenc: false };
+  if (encoderCache.has(bin)) return encoderCache.get(bin);
+  const text = commandVersion(bin, ['-hide_banner', '-encoders']) || '';
+  const result = { qsv: /\bh264_qsv\b/.test(text), nvenc: /\bh264_nvenc\b/.test(text) };
+  encoderCache.set(bin, result);
+  return result;
+}
+
+export function probeEncoder(bin, codec) {
+  const key = bin + '|' + codec;
+  if (encoderProbeCache.has(key)) return encoderProbeCache.get(key);
+  const result = { codec, ok: false, skipped: false, detail: 'PROBE FAILED' };
+  if (bin && (codec === 'h264_qsv' || codec === 'h264_nvenc')) {
+    const args = ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi',
+      '-i', 'color=c=black:s=64x64:r=1', '-frames:v', '1', '-c:v', codec, '-f', 'null', '-'];
+    const res = spawnSync(bin, args, { encoding: 'utf8', timeout: 8000, windowsHide: true });
+    result.ok = !res.error && res.status === 0;
+    result.detail = result.ok ? 'PROBE OK'
+      : String(res.stderr || res.error?.message || 'PROBE FAILED').trim().split(/\r?\n/).slice(-1)[0].slice(0, 200);
+  } else {
+    result.skipped = true;
+    result.detail = 'PROBE SKIPPED';
+  }
+  encoderProbeCache.set(key, result);
+  return result;
+}
+
 export function preflight() {
   const ffmpegBin = resolveBinary(process.env.FFMPEG || 'ffmpeg', 'ffmpeg');
   const ffprobeBin = resolveBinary(process.env.FFPROBE || 'ffprobe', 'ffprobe');
@@ -306,13 +552,26 @@ export function preflight() {
   const fontFiles = ['PressStart2P.woff2', 'pdf-unihaninfo.woff2', 'pdf-cjkradicals.woff2', 'pdf-sealradicals.woff2'];
   const fonts = Object.fromEntries(fontFiles.map((name) => [name, fs.existsSync(path.join(ROOT, name))]));
   const bgm = fs.existsSync(path.join(ROOT, 'bgm', 'UFM.mp3'));
+  const cpu = cpuEnvironment();
+  const memory = memoryEnvironment();
+  const encoders = availableEncoders(ffmpegBin);
+  const encoderProbes = {
+    qsv: encoders.qsv ? probeEncoder(ffmpegBin, 'h264_qsv') : {
+      codec: 'h264_qsv', ok: false, skipped: !ffmpeg, detail: 'ENCODER NOT LISTED'
+    },
+    nvenc: encoders.nvenc ? probeEncoder(ffmpegBin, 'h264_nvenc') : {
+      codec: 'h264_nvenc', ok: false, skipped: !ffmpeg, detail: 'ENCODER NOT LISTED'
+    }
+  };
   return {
     node: process.version,
     platform: process.platform,
     arch: process.arch,
-    cpus: os.cpus().length,
-    totalMB: Math.round(os.totalmem() / 1048576),
-    freeMB: Math.round(os.freemem() / 1048576),
+    cpus: cpu.cores,
+    totalMB: memory.limitMB,
+    freeMB: memory.availableMB,
+    cpu,
+    memory,
     ffmpeg,
     ffprobe,
     playwright,
@@ -320,6 +579,8 @@ export function preflight() {
     data,
     fonts,
     bgm,
+    encoders,
+    encoderProbes,
     ready: !!(ffmpeg && ffprobe && playwright && data['index.html'] && data['unicode-data.js'] &&
       fontFiles.every((name) => fonts[name]))
   };
@@ -427,79 +688,208 @@ function clampInt(value, min, max) {
   return Math.min(max, Math.max(min, n));
 }
 
+export const COMPUTE_MODE_INFO = [
+  { id: 'smart', label: 'SMART', hint: 'AUTO FROM CPU / RAM / DISK · MANUAL VALUES STILL HONOURED' },
+  { id: 'single', label: 'SINGLE', hint: '1 WORKER / 1 ENCODER / 1 THREAD · LOWEST LOAD' },
+  { id: 'multi', label: 'MULTI', hint: 'BALANCED PARALLEL WORKERS + ENCODERS' },
+  { id: 'extreme', label: 'EXTREME', hint: 'GPU-FIRST / MAX SAFE WORKERS · DISK GUARD STAYS ON' },
+  { id: 'custom', label: 'CUSTOM', hint: 'MANUAL CONCURRENCY VALUES FROM THE CONFIG' }
+];
+
+const MODE_LIMITS = {
+  smart: { capturers: 8, encoders: 4, threads: 4, reserveCpu: 2, reserveMemGB: 4, perWorkerGB: 1.25, cpuPerWorker: 3, cpuPerEncoder: 5, stagger: 45, shardFactor: 2 },
+  single: { capturers: 1, encoders: 1, threads: 1, reserveCpu: 0, reserveMemGB: 1.5, perWorkerGB: 1, cpuPerWorker: 1, cpuPerEncoder: 1, stagger: 0, shardFactor: 1 },
+  multi: { capturers: 8, encoders: 4, threads: 4, reserveCpu: 2, reserveMemGB: 4, perWorkerGB: 1.25, cpuPerWorker: 2, cpuPerEncoder: 4, stagger: 45, shardFactor: 2 },
+  extreme: { capturers: 16, encoders: 8, threads: 4, reserveCpu: 1, reserveMemGB: 2, perWorkerGB: 0.8, cpuPerWorker: 1.5, cpuPerEncoder: 3, stagger: 0, shardFactor: 2 },
+  custom: { capturers: 8, encoders: 4, threads: 4, reserveCpu: 2, reserveMemGB: 4, perWorkerGB: 1.25, cpuPerWorker: 3, cpuPerEncoder: 5, stagger: 45, shardFactor: 2 }
+};
+
+const PRESET_MODES = new Set(['single', 'multi', 'extreme']);
+
+function encoderProbeFor(info, codec) {
+  const key = codec === 'h264_qsv' ? 'qsv' : codec === 'h264_nvenc' ? 'nvenc' : null;
+  return key ? info?.encoderProbes?.[key] || null : null;
+}
+
+function encoderProbeFailed(info, codec) {
+  const probe = encoderProbeFor(info, codec);
+  return !!(probe && probe.skipped === false && probe.ok === false);
+}
+
+function encoderProbePassed(info, codec) {
+  const probe = encoderProbeFor(info, codec);
+  return !!(probe && probe.skipped === false && probe.ok === true);
+}
+
+function recommendedEncoder(info, mode, config) {
+  const explicit = String(config?.environment?.videoEncoder || '').trim().toLowerCase();
+  const valid = ['h264_qsv', 'h264_nvenc', 'libx264'];
+  const requested = valid.includes(explicit) ? explicit : 'libx264';
+  const fallback = (codec) => codec !== 'libx264' && encoderProbeFailed(info, codec) ? 'libx264' : codec;
+  if (mode !== 'extreme') return fallback(requested);
+  if (explicit === 'h264_qsv' || explicit === 'h264_nvenc' || explicit === 'libx264') return fallback(requested);
+  if (process.platform === 'win32' && info?.encoders?.qsv && encoderProbePassed(info, 'h264_qsv')) return 'h264_qsv';
+  return 'libx264';
+}
+
+function limitsFor(mode, info) {
+  const base = MODE_LIMITS[mode] || MODE_LIMITS.smart;
+  if (mode === 'single') return base;
+  const cpus = Number(info?.cpu?.cores || info?.cpus) || 1;
+  const memGB = (Number(info?.memory?.limitMB || info?.totalMB) || 4096) / 1024;
+  const high = cpus >= 24 && memGB >= 24;
+  const veryHigh = cpus >= 48 && memGB >= 48;
+  if (!high) return base;
+  const scale = veryHigh ? 2 : 1.5;
+  return {
+    ...base,
+    capturers: Math.min(veryHigh ? 32 : 24, Math.ceil(base.capturers * scale)),
+    encoders: Math.min(veryHigh ? 16 : 12, Math.ceil(base.encoders * scale)),
+    threads: Math.min(8, Math.ceil(base.threads * scale))
+  };
+}
+
 export function autoTune(info = preflight(), options = {}) {
-  const cpus = clampInt(info.cpus, 1, 64);
-  const totalMB = Math.max(1024, Number(info.totalMB) || 4096);
-  const freeMB = Number(info.freeMB) > 0 ? Number(info.freeMB) : Math.round(totalMB * 0.5);
-  const cpuBudget = Math.max(1, cpus - 2);
-  const usableGB = Math.max(0, freeMB / 1024 - 4);
   const config = options.config || null;
+  const mode = normalizeComputeMode(config?.environment?.computeMode);
+  const limits = limitsFor(mode, info);
+  const cpu = info.cpu || { cores: info.cpus, available: info.cpus, source: 'os', quotaCores: null };
+  const mem = info.memory || { limitMB: info.totalMB, availableMB: info.freeMB, source: 'os' };
+  const cpus = clampInt(cpu.cores || info.cpus, 1, 128);
+  const totalMB = Math.max(1024, Number(mem.limitMB || info.totalMB) || 4096);
+  const freeMB = Number(mem.availableMB) > 0 ? Number(mem.availableMB)
+    : (Number(info.freeMB) > 0 ? Number(info.freeMB) : Math.round(totalMB * 0.5));
+  const freeGB = freeMB / 1024;
+  const cpuBudget = mode === 'single' ? 1 : Math.max(1, cpus - limits.reserveCpu);
+  const usableGB = Math.max(0, freeGB - limits.reserveMemGB);
   const outRoot = options.outRoot || (config ? outputRootOf(config) : ROOT);
   let storage = null;
   if (config) {
     try { storage = estimateStorage(config, outRoot); } catch { /* storage is advisory */ }
   }
   const lowDisk = !!storage?.warning || (storage && storage.freeGB < 30);
-  const capturerByCpu = clampInt(Math.ceil(cpuBudget / 3), 1, 8);
-  const capturerByMemory = clampInt(Math.floor(usableGB / 1.25), 1, 8);
-  const capturers = lowDisk ? 1 : Math.min(capturerByCpu, capturerByMemory);
-  const encoderConcurrent = lowDisk ? 1 : clampInt(Math.floor(cpuBudget / 5), 1, 4);
-  const shards = Math.max(1, capturers * 2);
+  let capturers;
+  if (mode === 'single') {
+    capturers = 1;
+  } else {
+    const byCpu = clampInt(Math.ceil(cpuBudget / limits.cpuPerWorker), 1, limits.capturers);
+    const byMemory = usableGB > 0
+      ? clampInt(Math.floor(usableGB / limits.perWorkerGB), 1, limits.capturers)
+      : 1;
+    capturers = Math.min(byCpu, byMemory);
+  }
+  if (lowDisk) capturers = 1;
+  let encoderConcurrent = mode === 'single'
+    ? 1
+    : clampInt(Math.floor(cpuBudget / limits.cpuPerEncoder), 1, limits.encoders);
+  if (lowDisk) encoderConcurrent = 1;
+  const calibration = options.calibration && typeof options.calibration === 'object' ? options.calibration : null;
+  let calibrationRatio = 1;
+  if (calibration && calibration.ok !== false && mode !== 'single' && !lowDisk) {
+    calibrationRatio = Math.min(2, Math.max(0.5, Number(calibration.speedRatio) || 1));
+    capturers = clampInt(Math.floor(capturers * calibrationRatio), 1, limits.capturers);
+    encoderConcurrent = clampInt(Math.floor(encoderConcurrent * calibrationRatio), 1, limits.encoders);
+  }
+  const threads = mode === 'single'
+    ? 1
+    : clampInt(Math.floor(cpuBudget / Math.max(2, encoderConcurrent * 2)), 1, limits.threads);
+  const shards = mode === 'single'
+    ? 1
+    : Math.max(1, Math.min(limits.capturers * limits.shardFactor, capturers * limits.shardFactor));
+  const videoEncoder = recommendedEncoder(info, mode, config);
+  const explicitEncoder = String(config?.environment?.videoEncoder || '').trim().toLowerCase();
+  const tier = cpus <= 2 || totalMB <= 4096 ? 'safe'
+    : (cpus >= 24 && totalMB >= 24576 ? 'performance' : 'balanced');
+  const reasons = [
+    'MODE ' + mode.toUpperCase() + ' / TIER ' + tier.toUpperCase(),
+    cpus + ' CPU (' + cpu.source + (cpu.quotaCores ? ' / QUOTA ' + (Math.round(cpu.quotaCores * 10) / 10) : '') + ') / ' +
+      Math.round(totalMB / 1024) + ' GB RAM (' + mem.source + ') / ' + (Math.round(freeGB * 10) / 10) + ' GB AVAILABLE'
+  ];
+  if (lowDisk) reasons.push('LOW DISK: CLAMPED TO 1 WORKER / 1 ENCODER');
+  if (calibrationRatio !== 1) reasons.push('CALIBRATION SCALE ' + Math.round(calibrationRatio * 100) + '%');
+  if (mode === 'single') reasons.push('SINGLE WORKER / SINGLE ENCODER / 1 THREAD');
+  if (videoEncoder !== 'libx264') reasons.push('GPU ENCODER ' + videoEncoder.toUpperCase());
+  else if (explicitEncoder && explicitEncoder !== 'libx264' && encoderProbeFailed(info, explicitEncoder)) {
+    reasons.push('GPU ENCODER ' + explicitEncoder.toUpperCase() + ' FAILED PROBE · FALLBACK LIBX264');
+  }
   return {
+    mode,
+    tier,
+    videoEncoder,
+    reasons,
     fps: 10,
     batch: lowDisk || freeMB < 6144 ? 1000 : 6000,
     shards,
     parallel: capturers,
     capturers,
-    staggerSec: capturers > 1 ? 45 : 0,
+    staggerSec: capturers > 1 ? limits.stagger : 0,
     needMb: 0,
-    crf: freeMB < 6144 ? 23 : 18,
+    crf: mode === 'single' || freeMB < 6144 ? 23 : 18,
     preset: 'veryfast',
-    threads: clampInt(Math.floor(cpuBudget / Math.max(2, encoderConcurrent * 2)), 1, 4),
+    threads,
     encoderConcurrent,
     cdpBatch: 16,
     jpeg: false,
     cdpPipeline: false,
     aac: !info.bgm,
-    storage
+    storage,
+    cpuSource: cpu.source,
+    quotaCores: cpu.quotaCores,
+    memorySource: mem.source,
+    availableMB: freeMB,
+    calibration: calibration ? { speedRatio: calibration.speedRatio, fps: calibration.fps, peakMB: calibration.peakMB } : null
   };
 }
 
 export function buildRenderPlan(config, info = preflight()) {
   const tuned = autoTune(info, { config, outRoot: outputRootOf(config) });
+  const mode = normalizeComputeMode(config?.environment?.computeMode);
+  const preset = PRESET_MODES.has(mode);
   const c = config.collector || {};
   const e = config.environment || {};
   const mx = config.compositor || {};
-  const explicitCapturers = clampInt(c.capturers, 0, 16);
-  const explicitParallel = clampInt(c.parallel, 0, 16);
-  const explicitEncoders = clampInt(e.encoderConcurrent, 0, 8);
-  const encoderConcurrent = explicitEncoders > 0 ? explicitEncoders : tuned.encoderConcurrent;
-  const capturers = explicitCapturers > 0
-    ? explicitCapturers
-    : explicitParallel > 1
-      ? explicitParallel
-      : tuned.capturers;
-  const shards = clampInt(c.shards, 1, 64) > 1
-    ? clampInt(c.shards, 1, 64)
-    : Math.max(tuned.shards, capturers, capturers * 2);
+  const explicitCapturers = clampInt(c.capturers, 0, 64);
+  const explicitParallel = clampInt(c.parallel, 0, 64);
+  const explicitEncoders = clampInt(e.encoderConcurrent, 0, 16);
+  const encoderConcurrent = preset ? tuned.encoderConcurrent
+    : explicitEncoders > 0 ? explicitEncoders : tuned.encoderConcurrent;
+  const capturers = preset ? tuned.capturers
+    : explicitCapturers > 0 ? explicitCapturers
+      : explicitParallel > 1 ? explicitParallel : tuned.capturers;
+  const shards = preset ? tuned.shards
+    : clampInt(c.shards, 1, 64) > 1
+      ? clampInt(c.shards, 1, 64)
+      : Math.max(tuned.shards, capturers, capturers * 2);
+  const threads = preset ? tuned.threads : Math.max(1, Number(e.threads) || tuned.threads);
+  const videoEncoder = preset ? tuned.videoEncoder : String(e.videoEncoder || tuned.videoEncoder);
+  const staggerSec = preset ? tuned.staggerSec
+    : Number(c.staggerSec) > 0 ? Number(c.staggerSec) : tuned.staggerSec;
+  const capturerCount = Math.min(shards, capturers);
   return {
+    compute: {
+      mode,
+      label: (COMPUTE_MODE_INFO.find((item) => item.id === mode) || {}).label || mode.toUpperCase(),
+      source: preset ? 'preset' : (explicitCapturers > 0 || explicitParallel > 1 || explicitEncoders > 0 ? 'manual' : 'auto'),
+      reasons: tuned.reasons,
+      budget: tuned
+    },
     capturer: {
       mode: e.cdpPipeline ? 'cdp-pipeline' : 'frame-screenshot',
       shards,
-      parallel: Math.min(shards, capturers),
-      capturers: Math.min(shards, capturers),
-      auto: explicitCapturers === 0 && explicitParallel <= 1,
-      batch: Math.max(1, Number(c.batch) || tuned.batch),
-      staggerSec: Number(c.staggerSec) > 0 ? Number(c.staggerSec) : tuned.staggerSec,
+      parallel: capturerCount,
+      capturers: capturerCount,
+      auto: preset || (explicitCapturers === 0 && explicitParallel <= 1),
+      batch: preset ? tuned.batch : Math.max(1, Number(c.batch) || tuned.batch),
+      staggerSec,
       needMb: Number(c.needMb ?? tuned.needMb),
       jpeg: !!e.jpeg,
       cdpBatch: Math.max(1, Number(e.cdpBatch) || tuned.cdpBatch),
       resume: config.runtime?.resume !== false
     },
     merger: {
-      mode: 'libx264',
-      threads: Math.max(1, Number(e.threads) || tuned.threads),
-      crf: Number(c.crf ?? tuned.crf),
+      mode: videoEncoder,
+      threads,
+      crf: preset ? tuned.crf : Number(c.crf ?? tuned.crf),
       preset: String(c.preset || tuned.preset),
       concurrent: encoderConcurrent,
       modeLabel: encoderConcurrent > 1 ? encoderConcurrent + ' / PARALLEL' : 'SERIAL'
@@ -517,6 +907,127 @@ export function buildRenderPlan(config, info = preflight()) {
       outro: mx.outro || 'outro.mp4'
     }
   };
+}
+
+export function writeRenderManifest(outRoot, config, argv, plan, ranges, outputs) {
+  const configArg = arg(argv, 'config', null);
+  const configPath = configArg && configArg !== 'true' ? path.resolve(ROOT, String(configArg)) : '';
+  const configBytes = configPath && fs.existsSync(configPath)
+    ? fs.readFileSync(configPath)
+    : Buffer.from(JSON.stringify(config));
+  const configSha256 = crypto.createHash('sha256').update(configBytes).digest('hex').slice(0, 16);
+  let gitCommit = '';
+  try {
+    const result = spawnSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: ROOT, encoding: 'utf8', windowsHide: true });
+    if (result.status === 0) gitCommit = String(result.stdout || '').trim();
+  } catch { /* git is optional */ }
+  const label = (cp) => 'U+' + cp.toString(16).toUpperCase().padStart(cp > 0xFFFF ? 5 : 4, '0');
+  const describe = (file) => {
+    if (!file || !fs.existsSync(file)) return null;
+    return { path: file, bytes: fs.statSync(file).size };
+  };
+  const manifest = {
+    schemaVersion: 1,
+    generatedAt: new Date().toISOString(),
+    taskId: taskId(config, argv),
+    config: configPath || '(defaults)',
+    configSha256,
+    gitCommit: gitCommit || null,
+    outputRoot: outRoot,
+    selection: {
+      mode: config.selection?.mode || 'all',
+      ranges: ranges.map((range) => ({ start: label(range.start), end: label(range.end), count: range.end - range.start + 1 })),
+      frames: rangeCount(ranges)
+    },
+    settings: {
+      fps: config.collector?.fps,
+      videoEncoder: plan.merger.mode,
+      computeMode: plan.compute?.mode || normalizeComputeMode(config.environment?.computeMode),
+      resumePolicy: config.runtime?.resumePolicy || 'ask',
+      capturers: plan.capturer.capturers,
+      encoderConcurrent: plan.merger.concurrent,
+      introFrames: config.introOutro?.introFrames,
+      outroFrames: config.introOutro?.outroFrames,
+      segmentMaxHours: config.compositor?.segmentMaxHours
+    },
+    compute: {
+      mode: plan.compute?.mode || normalizeComputeMode(config.environment?.computeMode),
+      label: plan.compute?.label || 'SMART',
+      source: plan.compute?.source || 'auto',
+      reasons: plan.compute?.reasons || [],
+      budget: plan.compute?.budget || null
+    },
+    modes: { collector: plan.capturer.mode, merger: plan.merger.mode },
+    outputs: Object.fromEntries(Object.entries(outputs || {}).map(([key, value]) => [
+      key,
+      Array.isArray(value) ? value.map(describe).filter(Boolean) : describe(value)
+    ]))
+  };
+  fs.mkdirSync(outRoot, { recursive: true });
+  const manifestPath = path.join(outRoot, 'manifest.json');
+  fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n');
+  return manifestPath;
+}
+
+export function environmentReport(info = preflight(), plan = null, control = null, extra = null) {
+  const tuned = plan?.compute?.budget || null;
+  const mode = plan?.compute?.mode || normalizeComputeMode(info?.environment?.computeMode);
+  const optional = extra && typeof extra === 'object' ? extra : null;
+  const detected = {
+    node: info.node,
+    platform: info.platform,
+    arch: info.arch,
+    cpuLogical: info.cpu?.logical ?? info.cpus,
+    cpuAvailable: info.cpu?.available ?? info.cpus,
+    cpuQuota: info.cpu?.quotaCores ?? null,
+    cpuSource: info.cpu?.source || 'os',
+    totalMB: info.memory?.limitMB ?? info.totalMB,
+    availableMB: info.memory?.availableMB ?? info.freeMB,
+    memorySource: info.memory?.source || 'os',
+    ffmpeg: info.ffmpeg?.version || null,
+    encoders: info.encoders || null,
+    encoderProbes: info.encoderProbes || null,
+    optional
+  };
+  const decision = {
+    mode,
+    tier: tuned?.tier || null,
+    label: plan?.compute?.label || String(mode).toUpperCase(),
+    source: plan?.compute?.source || 'auto',
+    reasons: plan?.compute?.reasons || [],
+    capturers: plan?.capturer?.capturers ?? tuned?.capturers ?? null,
+    shards: plan?.capturer?.shards ?? tuned?.shards ?? null,
+    encoderConcurrent: plan?.merger?.concurrent ?? tuned?.encoderConcurrent ?? null,
+    threads: plan?.merger?.threads ?? tuned?.threads ?? null,
+    videoEncoder: plan?.merger?.mode || tuned?.videoEncoder || 'libx264',
+    calibration: tuned?.calibration || null
+  };
+  const current = {
+    capturers: control?.capturers ?? decision.capturers,
+    encoderConcurrent: control?.encoderConcurrent ?? decision.encoderConcurrent,
+    threads: control?.threads ?? decision.threads,
+    frozen: control?.frozen === true || control?.paused === true,
+    frozenShards: Array.isArray(control?.frozenShards) ? control.frozenShards : [],
+    governorEnabled: control?.governorEnabled !== false,
+    governorLastAt: control?.governorLastAt || null,
+    governorReason: control?.governorReason || null,
+    requestedBy: control?.requestedBy || null
+  };
+  const lines = [
+    'DETECTED  ' + detected.cpuLogical + ' logical CPU / ' + detected.cpuAvailable + ' available / source ' + detected.cpuSource +
+      (detected.cpuQuota ? ' / quota ' + detected.cpuQuota : ''),
+    'MEMORY    ' + Math.round(detected.totalMB / 1024) + ' GB limit / ' + Math.round(detected.availableMB / 1024) + ' GB available / source ' + detected.memorySource,
+    'ENCODER   ' + decision.videoEncoder.toUpperCase() +
+      (detected.encoderProbes ? ' / qsv ' + (detected.encoderProbes.qsv?.ok ? 'OK' : 'NO') + ' / nvenc ' + (detected.encoderProbes.nvenc?.ok ? 'OK' : 'NO') : ''),
+    'TIER      ' + String(decision.tier || '-').toUpperCase() + ' / MODE ' + String(decision.mode).toUpperCase() + ' / SOURCE ' + String(decision.source).toUpperCase(),
+    'REASONS   ' + (decision.reasons.join(' · ') || '-'),
+    'DECIDED   ' + decision.capturers + ' workers / ' + decision.shards + ' shards / ' + decision.encoderConcurrent + ' encoders / ' + decision.threads + ' threads',
+    'CURRENT   ' + current.capturers + ' workers / ' + current.encoderConcurrent + ' encoders / ' + current.threads + ' threads' +
+      (current.frozen ? ' / FROZEN' : ''),
+    'GOVERNOR  ' + (current.governorEnabled ? 'ON' : 'OFF') + (current.governorReason ? ' / ' + current.governorReason : '')
+  ];
+  if (optional) lines.push('OPTIONAL  ' + JSON.stringify(optional));
+  return { detected, decision, current, text: lines.join('\n') };
 }
 
 export function rangeSummary(config) {

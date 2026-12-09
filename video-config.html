@@ -100,6 +100,7 @@ body[data-tier="advanced"] [data-tier-only="basic"]{display:none!important}
 .field.wide,.wide{grid-column:1/-1}
 .field label,.field .label{font:15px/1.5 var(--pixel);letter-spacing:.1em;color:var(--muted)}
 .hint{font:16px/1.8 var(--pixel);color:var(--muted)}
+.env-report{white-space:pre-wrap;word-break:break-word;font:13px/1.7 var(--pixel);color:var(--muted);border:1px solid var(--line);padding:12px}
 input[type=text],input[type=number],textarea,select{
   width:100%;height:48px;
   border:1px solid var(--line);background:transparent;color:var(--fg);
@@ -167,6 +168,13 @@ a{color:var(--accent);text-decoration:none;border-bottom:1px solid var(--line-st
 a:hover{color:var(--fg);border-color:var(--fg)}
 .file-input{display:none}
 footer{margin-top:auto;padding-top:20px;border-top:1px solid var(--line-strong);color:var(--muted);font:16px/1.7 var(--pixel);display:flex;justify-content:space-between;gap:22px;flex-wrap:wrap}
+.modal{display:none;position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.55);align-items:center;justify-content:center;padding:20px}
+.modal[aria-hidden=false]{display:flex}
+.modal-card{width:min(720px,100%);max-height:calc(100vh - 40px);overflow:auto;border:1px solid var(--line-strong);background:var(--bg);padding:24px;display:grid;gap:16px}
+.modal-card h3{margin:0;font:18px/1.5 var(--pixel);letter-spacing:.06em;color:var(--fg)}
+.modal-card p{margin:0;font:16px/1.7 var(--pixel);color:var(--fg-soft);overflow-wrap:anywhere}
+.modal-card .summary{border-color:var(--line-strong)}
+.modal-card .btn-row .btn{flex:1 1 180px}
 @media(max-width:1200px){
   .shell,.topbar-inner{width:calc(100% - 48px)}
   .hero{grid-template-columns:1fr}
@@ -324,7 +332,7 @@ U+1F600-U+1F60F</textarea>
           <div class="field" data-tier-only="advanced"><label for="encoderConcurrent">ENCODERS / 0=AUTO</label><input id="encoderConcurrent" type="number" min="0" max="8" value="0"></div>
           <div class="field" data-tier-only="advanced"><label for="staggerSec">STAGGER SEC</label><input id="staggerSec" type="number" min="0" max="3600" value="0"></div>
           <div class="field" data-tier-only="advanced"><label for="needMb">MEMORY NEED MB</label><input id="needMb" type="number" min="-1" value="0"></div>
-          <div class="hint wide" data-tier-only="advanced">CAPTURERS = PARALLEL BROWSER WORKERS · ENCODERS = PARALLEL ffmpeg JOBS · PARTITIONS = WORK QUEUES · 0 = AUTO FROM CPU/RAM/DISK · NEED MB: 0 = AUTO, -1 = NO WAIT</div>
+          <div class="hint wide" data-tier-only="advanced">CAPTURERS = PARALLEL BROWSER WORKERS · ENCODERS = PARALLEL ffmpeg JOBS · PARTITIONS = WORK QUEUES · 0 = AUTO FROM CPU/RAM/DISK · NEED MB: 0 = AUTO, -1 = NO WAIT · MANUAL EDITS SWITCH COMPUTE MODE TO CUSTOM</div>
           <div class="field" data-tier-only="advanced"><label for="crf">CRF</label><input id="crf" type="number" min="0" max="51" value="18"></div>
           <div class="field" data-tier-only="advanced">
             <label for="preset">PRESET</label>
@@ -405,6 +413,26 @@ THANKS | THANKS FOR WATCHING</textarea>
           </div>
           <button class="btn soft wide" id="applyPathsBtn" type="button">APPLY PATHS TO ALL OUTPUTS</button>
           <div class="field wide"><label for="taskName">TASK NAME</label><input id="taskName" type="text" value="unicode-atlas"></div>
+          <div class="field wide">
+            <label>COMPUTE MODE</label>
+            <div class="segmented" id="computeModeRow" role="group" aria-label="COMPUTE MODE">
+              <button type="button" data-mode="smart" aria-pressed="true">SMART</button>
+              <button type="button" data-mode="single" aria-pressed="false">SINGLE</button>
+              <button type="button" data-mode="multi" aria-pressed="false">MULTI</button>
+              <button type="button" data-mode="extreme" aria-pressed="false">EXTREME</button>
+              <button type="button" data-mode="custom" aria-pressed="false">CUSTOM</button>
+            </div>
+            <div class="hint" id="computeModeHint">AUTO FROM CPU / RAM / DISK · MANUAL VALUES STILL HONOURED</div>
+          </div>
+          <div class="field wide">
+            <label>RESUME POLICY</label>
+            <div class="segmented" id="resumePolicyRow" role="group" aria-label="RESUME POLICY">
+              <button type="button" data-policy="ask" aria-pressed="true">ASK</button>
+              <button type="button" data-policy="reuse" aria-pressed="false">REUSE</button>
+              <button type="button" data-policy="clean" aria-pressed="false">CLEAN</button>
+            </div>
+            <div class="hint" id="resumePolicyHint">ASK WHEN OLD SEGMENTS EXIST · CHOOSE REUSE OR CLEAN IN THE DIALOG</div>
+          </div>
           <div class="control-actions">
             <button class="btn quiet" id="autoTuneBtn" type="button">AUTO TUNE</button>
             <button class="btn quiet" id="preflightBtn" type="button">CHECK ENVIRONMENT</button>
@@ -413,6 +441,11 @@ THANKS | THANKS FOR WATCHING</textarea>
             <button class="btn primary" id="startBtn" type="button">START TASK</button>
             <button class="btn" id="stopBtn" type="button">STOP</button>
             <button class="btn" id="resumeBtn" type="button">RESUME INTERRUPTED</button>
+            <button class="btn quiet" id="freezeBtn" type="button">FREEZE WORKERS</button>
+            <button class="btn quiet" id="thawBtn" type="button">THAW WORKERS</button>
+            <button class="toggle" id="autoFreezeToggle" type="button" aria-pressed="true"><span>AUTO FREEZE ON LOW MEMORY</span><i></i></button>
+            <input id="invalidateSegment" type="text" placeholder="seg_0000000_0006000" aria-label="SEGMENT TO REBUILD">
+            <button class="btn quiet" id="invalidateBtn" type="button">REBUILD SEGMENT</button>
             <button class="btn quiet" id="discardBtn" type="button">DISCARD TASK</button>
             <button class="btn quiet" id="cleanBtn" type="button">CLEAN TEMP</button>
             <button class="btn quiet" id="refreshBtn" type="button">REFRESH STATE</button>
@@ -423,8 +456,28 @@ THANKS | THANKS FOR WATCHING</textarea>
             <div class="summary-row"><span>ETA REMAINING</span><b id="renderEta">-</b></div>
           </div>
           <div class="summary wide" id="concurrencySummary">
+            <div class="summary-row"><span>COMPUTE MODE</span><b id="computeModeSummary">SMART / AUTO</b></div>
+            <div class="summary-row"><span>ALLOCATION</span><b id="computeReason">-</b></div>
             <div class="summary-row"><span>CAPTURERS</span><b id="concurrencyCapturers">AUTO DETECTING</b></div>
             <div class="summary-row"><span>COMPOSITOR</span><b id="concurrencyCompositor">1 / SERIAL</b></div>
+          </div>
+          <div class="summary wide" id="allocationTable">
+            <div class="summary-row"><span>SMART ALLOCATION TABLE</span><b>ENVIRONMENT → CURRENT PLAN</b></div>
+            <div class="summary-row"><span>CPU / MEMORY</span><b id="allocCpuRam">-</b></div>
+            <div class="summary-row"><span>FREE DISK</span><b id="allocDisk">-</b></div>
+            <div class="summary-row"><span>VIDEO ENCODER</span><b id="allocEncoder">-</b></div>
+            <div class="summary-row"><span>WORKERS / SHARDS</span><b id="allocWorkers">-</b></div>
+            <div class="summary-row"><span>ENCODERS / THREADS</span><b id="allocEncoding">-</b></div>
+            <div class="summary-row"><span>BATCH / STAGGER / CRF</span><b id="allocBatch">-</b></div>
+            <div class="summary-row"><span>FROZEN WORKERS</span><b id="allocFrozen">-</b></div>
+            <div class="summary-row"><span>RESUME POLICY</span><b id="allocResume">-</b></div>
+            <div class="summary-row"><span>DETECTED ENV</span><b id="envDetected">-</b></div>
+            <div class="summary-row"><span>DECISION CHAIN</span><b id="envDecision">-</b></div>
+            <div class="summary-row"><span>CURRENT ACTUAL</span><b id="envCurrent">-</b></div>
+            <div class="summary-row"><span>GOVERNOR</span><b id="envGovernor">-</b></div>
+            <div class="summary-row"><span>OPTIONAL</span><b id="envOptional">-</b></div>
+            <div class="wide env-report" id="envReportText">PRESS CHECK ENVIRONMENT OR AUTO TUNE TO BUILD A REPORT</div>
+            <button class="btn quiet wide" id="copyEnvBtn" type="button">COPY ENVIRONMENT REPORT</button>
           </div>
           <div class="wide status" id="renderState" role="status">OPEN VIA npm run render:gui TO ENABLE RENDER CONTROL</div>
           <pre class="log wide" id="renderLog">LOG TAIL APPEARS HERE.</pre>
@@ -498,6 +551,23 @@ THANKS | THANKS FOR WATCHING</textarea>
 </div>
 </div>
 
+<div class="modal" id="resumeModal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="resumeModalTitle">
+  <div class="modal-card">
+    <h3 id="resumeModalTitle">OLD RENDER DATA FOUND</h3>
+    <p id="resumeModalText">CHOOSE WHETHER TO REUSE OLD SEGMENTS OR DELETE THEM BEFORE STARTING.</p>
+    <div class="summary">
+      <div class="summary-row"><span>RECOMMENDATION</span><b id="resumeModalAdvice">-</b></div>
+      <div class="summary-row"><span>OLD STATE</span><b id="resumeModalState">-</b></div>
+      <div class="summary-row"><span>PROGRESS</span><b id="resumeModalProgress">-</b></div>
+    </div>
+    <div class="btn-row">
+      <button class="btn" id="resumeCancelBtn" type="button">CANCEL</button>
+      <button class="btn quiet" id="resumeCleanBtn" type="button">DELETE OLD PARTS</button>
+      <button class="btn primary" id="resumeKeepBtn" type="button">RESUME OLD PARTS</button>
+    </div>
+  </div>
+</div>
+
 <script src="unicode-data.js?v=171"></script>
 <script>
 (function(){
@@ -510,10 +580,35 @@ THANKS | THANKS FOR WATCHING</textarea>
   var blocks = B.map(function(row){ return { first:row[0], last:row[1], name:S[row[2]] || ('BLOCK ' + row[0].toString(16).toUpperCase()) }; });
   var selectedBlocks = new Set();
   var mode = 'all';
+  var computeMode = 'smart';
+  var resumePolicy = 'ask';
+  var pendingStartBody = null;
+  var pendingStartInfo = null;
+  var allocationEnv = null;
+  var allocationPlan = null;
+  var allocationStorage = null;
+  var environmentReportData = null;
+  var RESUME_HINTS = {
+    ask:'ASK WHEN OLD SEGMENTS EXIST · CHOOSE REUSE OR CLEAN IN THE DIALOG',
+    reuse:'ALWAYS CONTINUE FROM OLD SEGMENTS WHEN THE TASK MATCHES',
+    clean:'ALWAYS DELETE OLD FRAMES AND SEGMENTS BEFORE STARTING'
+  };
+  var COMPUTE_HINTS = {
+    smart:'AUTO FROM CPU / RAM / DISK · MANUAL VALUES STILL HONOURED',
+    single:'1 WORKER / 1 ENCODER / 1 THREAD · LOWEST LOAD',
+    multi:'BALANCED PARALLEL WORKERS + ENCODERS',
+    extreme:'GPU-FIRST / MAX SAFE WORKERS · DISK GUARD STAYS ON',
+    custom:'MANUAL CONCURRENCY VALUES FROM THE CONFIG'
+  };
   var MAX = 0x10FFFF;
   var importedEnvironment = {};
+  var applyingPlan = false;
+  var renderRunning = false;
+  var retuneTimer = null;
+  var frozenWorkers = [];
   var stateTimer = null;
   var storageTimer = null;
+  var environmentTimer = null;
   var cliCatalog = {};
   var cliPreviewText = '';
 
@@ -615,6 +710,8 @@ THANKS | THANKS FOR WATCHING</textarea>
   function val(id){ return $(id).value.trim(); }
   function isOn(id){ return $(id).getAttribute('aria-pressed') === 'true'; }
   function setOn(id, value){ $(id).setAttribute('aria-pressed', value ? 'true' : 'false'); }
+  function normalizeComputeMode(value){ return COMPUTE_HINTS[value] ? value : 'smart'; }
+  function normalizeResumePolicy(value){ return RESUME_HINTS[value] ? value : 'ask'; }
 
   function mainVideoName(){
     return val('collectorVideo') || 'unicode-full.mp4';
@@ -645,11 +742,13 @@ THANKS | THANKS FOR WATCHING</textarea>
         ffmpeg:'', ffprobe:'', chromiumPath:'',
         jpeg:false, cdpPipeline:false, cdpBatch:16, threads:2
       }, importedEnvironment || {}, {
+        computeMode:computeMode,
         encoderConcurrent:num('encoderConcurrent',0)
       }),
       runtime:{
         taskName:val('taskName') || 'unicode-atlas',
         resume:isOn('resumeToggle'),
+        resumePolicy:isOn('resumeToggle') ? resumePolicy : 'clean',
         gcOnSwitch:isOn('gcToggle')
       },
       video:{
@@ -720,6 +819,7 @@ THANKS | THANKS FOR WATCHING</textarea>
     $('jsonEditor').value = JSON.stringify(collectConfig(), null, 2);
     setStatus('');
     scheduleStorageEstimate();
+    scheduleEnvironmentReport();
   }
 
   function renderBlockList(filter){
@@ -752,6 +852,75 @@ THANKS | THANKS FOR WATCHING</textarea>
     $('rangesPane').style.display = mode === 'ranges' ? '' : 'none';
     refresh();
   }
+  function paintComputeMode(next){
+    computeMode = normalizeComputeMode(next);
+    Array.prototype.forEach.call($('computeModeRow').querySelectorAll('button'), function(btn){
+      btn.setAttribute('aria-pressed', btn.dataset.mode === computeMode ? 'true' : 'false');
+    });
+    $('computeModeHint').textContent = COMPUTE_HINTS[computeMode];
+    $('computeModeSummary').textContent = computeMode.toUpperCase() + ' / ' +
+      (computeMode === 'custom' ? 'MANUAL' : 'AUTO');
+    applyAllocation();
+  }
+  function paintResumePolicy(next){
+    resumePolicy = normalizeResumePolicy(next);
+    Array.prototype.forEach.call($('resumePolicyRow').querySelectorAll('button'), function(btn){
+      btn.setAttribute('aria-pressed', btn.dataset.policy === resumePolicy ? 'true' : 'false');
+    });
+    $('resumePolicyHint').textContent = RESUME_HINTS[resumePolicy];
+    applyAllocation();
+  }
+  function showResumeModal(info){
+    pendingStartInfo = info || {};
+    $('resumeModalText').textContent = pendingStartInfo.reason || 'CHOOSE WHETHER TO REUSE OLD SEGMENTS OR DELETE THEM BEFORE STARTING.';
+    $('resumeModalAdvice').textContent = String(pendingStartInfo.recommendation || 'none').toUpperCase() + ' / ' +
+      (pendingStartInfo.taskMatches ? 'TASK MATCHES' : 'TASK DIFFERS');
+    $('resumeModalState').textContent = String(pendingStartInfo.status || 'idle').toUpperCase() +
+      (pendingStartInfo.staleSegments ? ' · ' + pendingStartInfo.staleSegments + ' STALE' : '');
+    $('resumeModalProgress').textContent = (pendingStartInfo.doneSegments || 0) + ' SEGMENT(S) / ' +
+      (pendingStartInfo.framesDone || 0) + ' FRAME(S) / ' + (pendingStartInfo.segments || 0) + ' SEGMENT FILE(S)';
+    $('resumeModal').setAttribute('aria-hidden', 'false');
+  }
+  function hideResumeModal(){
+    $('resumeModal').setAttribute('aria-hidden', 'true');
+    pendingStartInfo = null;
+  }
+  function markCustomMode(){
+    if (applyingPlan || computeMode === 'custom') return;
+    paintComputeMode('custom');
+    $('computeReason').textContent = 'MANUAL CONCURRENCY VALUES ARE IN USE';
+    refresh();
+    if (renderRunning) scheduleRetune();
+  }
+  function applyPlanInfo(data){
+    if (!data) return;
+    allocationPlan = data;
+    var plan = data.plan || {};
+    var compute = plan.compute || {};
+    var merger = plan.merger || {};
+    var label = compute.label || computeMode.toUpperCase();
+    var source = String(compute.source || 'auto').toUpperCase();
+    $('computeModeSummary').textContent = label + ' / ' + source;
+    $('computeReason').textContent = (compute.reasons || []).join(' · ') || '-';
+    applyConcurrency({
+      capturers:(plan.capturer || {}).capturers || (plan.capturer || {}).parallel,
+      encoderConcurrent:merger.concurrent,
+      videoEncoder:merger.mode,
+      auto:(plan.capturer || {}).auto !== false
+    });
+    applyAllocation();
+  }
+  async function setComputeMode(next, options){
+    options = options || {};
+    paintComputeMode(next);
+    if (renderRunning && options.silent !== true) {
+      await retuneRunning(computeMode);
+    } else if (computeMode !== 'custom' && options.silent !== true) {
+      await autoTune(false);
+    } else {
+      refresh();
+    }
+  }
   function syncForm(config){
     var v = config.video || {};
     var sel = config.selection || {};
@@ -759,7 +928,10 @@ THANKS | THANKS FOR WATCHING</textarea>
     var io = config.introOutro || {};
     var mx = config.compositor || {};
     var rt = config.runtime || {};
+    applyingPlan = true;
     importedEnvironment = config.environment || {};
+    paintComputeMode(normalizeComputeMode(importedEnvironment.computeMode));
+    paintResumePolicy(normalizeResumePolicy(rt.resumePolicy));
     $('outRoot').value = (config.paths && config.paths.outputRoot) || 'build';
     $('taskName').value = rt.taskName || 'unicode-atlas';
     setOn('resumeToggle', rt.resume !== false);
@@ -806,6 +978,7 @@ THANKS | THANKS FOR WATCHING</textarea>
     setOn('aac', !!mx.aac);
     setOn('renderIntro', mx.renderIntro !== false);
     setOn('renderMux', mx.renderMux !== false);
+    applyingPlan = false;
     syncMainVideoName();
     setMode(mode);
     renderBlockList($('blockSearch').value);
@@ -881,10 +1054,12 @@ THANKS | THANKS FOR WATCHING</textarea>
   }
   function applyStorage(data){
     if (!data) return;
+    allocationStorage = data;
     $('spaceFree').textContent = gbText(data.freeGB) + ' / ' + gbText(data.totalGB);
     $('spaceNeeded').textContent = gbText(data.requiredGB) + ' PEAK (FRAMES ' + gbText(data.frameGB) + ' / VIDEO ' + gbText(data.videoGB) + ')';
     $('spaceStatus').textContent = data.warning || (data.keepFrames ? 'FRAME RETENTION ON / CHECK SPACE CAREFULLY' : 'FRAME FILES NOT RETAINED');
     $('spaceStatus').className = data.warning ? 'bad' : '';
+    applyAllocation();
   }
   function applyEta(eta){
     if (!eta) return;
@@ -895,8 +1070,77 @@ THANKS | THANKS FOR WATCHING</textarea>
     if (!info) return;
     var count = info.capturers || info.parallel;
     var encoders = Math.max(1, Number(info.encoderConcurrent) || 1);
+    var encoder = info.videoEncoder ? ' · ' + String(info.videoEncoder).toUpperCase() : '';
     $('concurrencyCapturers').textContent = count ? count + (info.auto ? ' / AUTO' : ' / MANUAL') : 'AUTO DETECTING';
-    $('concurrencyCompositor').textContent = encoders > 1 ? encoders + ' / PARALLEL' : '1 / SERIAL';
+    $('concurrencyCompositor').textContent = (encoders > 1 ? encoders + ' / PARALLEL' : '1 / SERIAL') + encoder;
+  }
+  function applyAllocation(){
+    var env = allocationEnv || {};
+    var storage = allocationStorage || {};
+    var data = allocationPlan || {};
+    var budget = data.recommended || {};
+    var plan = data.plan || {};
+    var capturer = plan.capturer || {};
+    var merger = plan.merger || {};
+    var compute = plan.compute || {};
+    $('allocCpuRam').textContent = env.cpus
+      ? env.cpus + ' CORES / ' + Math.round((Number(env.totalMB) || 0) / 1024) + ' GB TOTAL / ' +
+        Math.round((Number(env.freeMB) || 0) / 1024) + ' GB FREE'
+      : '-';
+    $('allocDisk').textContent = storage.freeGB == null ? '-' :
+      storage.freeGB + ' GB FREE / ' + storage.requiredGB + ' GB PEAK' + (storage.warning ? ' / LOW' : '');
+    $('allocEncoder').textContent = String(merger.mode || budget.videoEncoder || 'libx264').toUpperCase() +
+      (env.encoders && env.encoders.qsv ? ' / QSV AVAILABLE' : '');
+    $('allocWorkers').textContent = (capturer.capturers || budget.capturers || '-') + ' WORKERS / ' +
+      (capturer.shards || budget.shards || '-') + ' SHARDS';
+    $('allocEncoding').textContent = (merger.concurrent || budget.encoderConcurrent || '-') + ' ENCODERS / ' +
+      (merger.threads || budget.threads || '-') + ' THREADS';
+    $('allocBatch').textContent = (capturer.batch || budget.batch || '-') + ' FRAMES / ' +
+      (capturer.staggerSec || budget.staggerSec || 0) + 's STAGGER / CRF ' + (merger.crf || budget.crf || '-');
+    $('allocFrozen').textContent = frozenWorkers.length ? frozenWorkers.join(', ') : 'NONE';
+    $('allocResume').textContent = String(compute.label || computeMode.toUpperCase()) + ' / ' +
+      String(resumePolicy).toUpperCase();
+  }
+  function applyEnvironmentReport(report){
+    if (!report) return;
+    environmentReportData = report;
+    var d = report.detected || {};
+    var dec = report.decision || {};
+    var cur = report.current || {};
+    $('envDetected').textContent = d.cpuLogical + ' LOGICAL / ' + d.cpuAvailable + ' AVAILABLE CPU (' + d.cpuSource + ')' +
+      (d.cpuQuota ? ' / QUOTA ' + d.cpuQuota : '') + ' · ' + Math.round((Number(d.totalMB) || 0) / 1024) + ' GB RAM (' + d.memorySource + ')';
+    $('envDecision').textContent = String(dec.tier || '-').toUpperCase() + ' / ' + String(dec.mode || '-').toUpperCase() +
+      ' · ' + (dec.capturers || '-') + ' WORKERS / ' + (dec.encoderConcurrent || '-') + ' ENCODERS / ' + (dec.threads || '-') + ' THREADS' +
+      ' · ' + String(dec.videoEncoder || 'libx264').toUpperCase();
+    $('envCurrent').textContent = (cur.capturers || '-') + ' WORKERS / ' + (cur.encoderConcurrent || '-') + ' ENCODERS / ' +
+      (cur.threads || '-') + ' THREADS' + (cur.frozen ? ' / FROZEN' : '') +
+      (cur.requestedBy ? ' / BY ' + String(cur.requestedBy).toUpperCase() : '');
+    $('envGovernor').textContent = (cur.governorEnabled ? 'ON' : 'OFF') + (cur.governorReason ? ' · ' + cur.governorReason : '');
+    var o = d.optional || null;
+    $('envOptional').textContent = o
+      ? [o.os, o.cpuModel, o.physicalCores ? o.physicalCores + 'C' : null].filter(Boolean).join(' / ')
+      : 'OPTIONAL PROBE NOT INSTALLED';
+    $('envReportText').textContent = report.text || '-';
+  }
+  async function loadEnvironmentReport(){
+    try {
+      var cfg = collectConfig();
+      var data = await renderApi('/api/render/environment', { config: cfg, outRoot: cfg.paths.outputRoot });
+      applyEnvironmentReport(data);
+    } catch (e) {
+      $('envReportText').textContent = 'ENVIRONMENT REPORT UNAVAILABLE: ' + e.message;
+    }
+  }
+  function scheduleEnvironmentReport(){
+    if (environmentTimer) window.clearTimeout(environmentTimer);
+    environmentTimer = window.setTimeout(loadEnvironmentReport, 500);
+  }
+  async function copyEnvironmentReport(){
+    try {
+      var text = environmentReportData && environmentReportData.text ? environmentReportData.text : $('envReportText').textContent;
+      await navigator.clipboard.writeText(text);
+      setRenderStatus('ENVIRONMENT REPORT COPIED', 'good');
+    } catch (e) { setRenderStatus('COPY FAILED: ' + e.message, 'bad'); }
   }
   async function loadStorageEstimate(){
     try {
@@ -919,6 +1163,9 @@ THANKS | THANKS FOR WATCHING</textarea>
       .then(function(data){
         var s = data.state || {};
         var status = s.status || 'idle';
+        renderRunning = !!(data.running || status === 'running');
+        frozenWorkers = renderRunning && Array.isArray(s.frozen) ? s.frozen : [];
+        applyAllocation();
         var done = Number(s.doneSegments) || 0;
         var total = Number(s.totalSegments) || 0;
         var pct = total > 0 ? Math.min(100, done / total * 100) : 0;
@@ -930,10 +1177,16 @@ THANKS | THANKS FOR WATCHING</textarea>
         if (data.running || status === 'running') {
           var plan = s.plan || {};
           var merger = plan.merger || {};
+          var compute = plan.compute || {};
+          if (compute.label) {
+            $('computeModeSummary').textContent = compute.label + ' / ' + String(compute.source || 'auto').toUpperCase();
+            $('computeReason').textContent = (compute.reasons || []).join(' · ') || '-';
+          }
           applyConcurrency({
             capturers:s.capturers || s.running || data.currentPid,
             parallel:s.running,
             encoderConcurrent:merger.concurrent,
+            videoEncoder:merger.mode,
             auto:false
           });
         }
@@ -943,19 +1196,69 @@ THANKS | THANKS FOR WATCHING</textarea>
         setRenderStatus('RENDER API UNAVAILABLE: ' + e.message + ' / USE npm run render:gui', 'bad');
       });
   }
+  async function launchStart(body){
+    var data = await renderApi('/api/render/start', body);
+    setRenderStatus('TASK STARTED pid=' + data.pid + ' id=' + data.taskId, 'good');
+    pollState();
+  }
   async function startRender(){
     try {
       var cfg = collectConfig();
-      var data = await renderApi('/api/render/start', {
+      var body = {
         config:cfg,
         outRoot:cfg.paths.outputRoot,
         taskName:cfg.runtime.taskName,
-        resume:isOn('resumeToggle'),
-        gcOnSwitch:isOn('gcToggle')
-      });
-      setRenderStatus('TASK STARTED pid=' + data.pid + ' id=' + data.taskId, 'good');
-      pollState();
+        resume:cfg.runtime.resume,
+        resumePolicy:cfg.runtime.resumePolicy,
+        gcOnSwitch:cfg.runtime.gcOnSwitch
+      };
+      if (cfg.runtime.resumePolicy === 'ask') {
+        var info = await renderApi('/api/render/inspect', { config:cfg, outRoot:cfg.paths.outputRoot });
+        if (info.needsChoice) {
+          pendingStartBody = body;
+          showResumeModal(info);
+          setRenderStatus('OLD RENDER DATA FOUND / CHOOSE REUSE OR CLEAN', 'bad');
+          return;
+        }
+      }
+      await launchStart(body);
     } catch (e) { setRenderStatus('START FAILED: ' + e.message, 'bad'); }
+  }
+  async function resolveResumeChoice(choice){
+    if (!pendingStartBody) return;
+    var body = Object.assign({}, pendingStartBody, {
+      resumePolicy:choice,
+      resume:choice !== 'clean'
+    });
+    hideResumeModal();
+    try {
+      await launchStart(body);
+    } catch (e) { setRenderStatus('START FAILED: ' + e.message, 'bad'); }
+  }
+  async function retuneRunning(nextMode){
+    try {
+      var cfg = collectConfig();
+      if (nextMode) cfg.environment.computeMode = nextMode;
+      var data = await renderApi('/api/render/retune', {
+        config:cfg,
+        outRoot:cfg.paths.outputRoot,
+        computeMode:nextMode || cfg.environment.computeMode
+      });
+      applyPlanInfo(data);
+      setRenderStatus('RETUNE APPLIED / NEXT SEGMENTS AND BATCHES USE THE NEW BUDGET', 'good');
+    } catch (e) { setRenderStatus('RETUNE FAILED: ' + e.message, 'bad'); }
+  }
+  function scheduleRetune(){
+    if (retuneTimer) window.clearTimeout(retuneTimer);
+    retuneTimer = window.setTimeout(function(){ retuneTimer = null; retuneRunning(); }, 600);
+  }
+  async function setFreeze(patch){
+    try {
+      var data = await renderApi('/api/render/freeze', Object.assign({ outRoot:val('outRoot') || 'build' }, patch));
+      if (data.control && Array.isArray(data.control.frozenShards)) frozenWorkers = data.control.frozenShards;
+      applyAllocation();
+      setRenderStatus('FREEZE POLICY UPDATED', 'good');
+    } catch (e) { setRenderStatus('FREEZE FAILED: ' + e.message, 'bad'); }
   }
   async function stopRender(){
     try {
@@ -970,6 +1273,18 @@ THANKS | THANKS FOR WATCHING</textarea>
       setRenderStatus('TASK DISCARDED / TEMP CLEANED', 'good');
       pollState();
     } catch (e) { setRenderStatus('DISCARD FAILED: ' + e.message, 'bad'); }
+  }
+  async function invalidateSegmentTask(){
+    var segment = val('invalidateSegment').trim();
+    if (!segment) { setRenderStatus('ENTER SEGMENT NAME FIRST', 'bad'); return; }
+    try {
+      var data = await renderApi('/api/render/invalidate-segment', {
+        outRoot:val('outRoot') || 'build',
+        segment:segment
+      });
+      setRenderStatus('SEGMENT INVALIDATED: ' + data.segment, 'good');
+      pollState();
+    } catch (e) { setRenderStatus('REBUILD SEGMENT FAILED: ' + e.message, 'bad'); }
   }
   async function cleanTemp(){
     try {
@@ -990,11 +1305,13 @@ THANKS | THANKS FOR WATCHING</textarea>
       setParam('needMb', r.needMb); setParam('crf', r.crf); setParam('preset', r.preset);
       importedEnvironment = Object.assign({}, importedEnvironment, {
         threads:r.threads, encoderConcurrent:r.encoderConcurrent, cdpBatch:r.cdpBatch,
-        jpeg:r.jpeg, cdpPipeline:r.cdpPipeline
+        videoEncoder:r.videoEncoder || 'libx264', jpeg:r.jpeg, cdpPipeline:r.cdpPipeline
       });
       if (typeof r.aac === 'boolean') setOn('aac', r.aac);
+      applyPlanInfo(data);
       refresh();
-      if (!silent) setRenderStatus('AUTO TUNE APPLIED', 'good');
+      loadEnvironmentReport();
+      if (!silent) setRenderStatus('AUTO TUNE APPLIED / ' + computeMode.toUpperCase(), 'good');
       return r;
     } catch (e) {
       if (!silent) setRenderStatus('AUTO TUNE FAILED: ' + e.message, 'bad');
@@ -1006,6 +1323,7 @@ THANKS | THANKS FOR WATCHING</textarea>
       var response = await fetch('/api/preflight');
       var data = await response.json();
       applyEnvironmentGuard(data);
+      loadEnvironmentReport();
     } catch (e) { setRenderStatus('PREFLIGHT FAILED: ' + e.message, 'bad'); }
   }
 
@@ -1017,6 +1335,7 @@ THANKS | THANKS FOR WATCHING</textarea>
     refresh();
   }
   function applyEnvironmentGuard(info){
+    allocationEnv = info || {};
     var problems = [];
     if ((Number(info.totalMB) || 0) < 4096) problems.push('RAM ' + (Number(info.totalMB) || 0) + ' MB < 4096 MB');
     if ((Number(info.cpus) || 0) < 2) problems.push('CPU ' + (Number(info.cpus) || 0) + ' < 2 cores');
@@ -1030,6 +1349,7 @@ THANKS | THANKS FOR WATCHING</textarea>
     } else {
       setRenderStatus('UNSUPPORTED ENVIRONMENT: ' + problems.join(' · ') + ' / CONFIG ONLY', 'bad');
     }
+    applyAllocation();
     return supported;
   }
   async function loadEnvironment(){
@@ -1039,9 +1359,19 @@ THANKS | THANKS FOR WATCHING</textarea>
       applyEnvironmentGuard(data);
     } catch (e) { setRenderStatus('ENVIRONMENT CHECK FAILED: ' + e.message, 'bad'); }
   }
+  async function loadPlanInfo(){
+    try {
+      var cfg = collectConfig();
+      var data = await renderApi('/api/render/plan', { config:cfg, outRoot:cfg.paths.outputRoot });
+      applyPlanInfo(data);
+    } catch (e) { /* plan summary stays at defaults */ }
+  }
   async function applyDefaultsOnce(){
     try {
-      if (window.sessionStorage && sessionStorage.getItem('unicode.video.defaults.v1')) return;
+      if (window.sessionStorage && sessionStorage.getItem('unicode.video.defaults.v1')) {
+        await loadPlanInfo();
+        return;
+      }
       await autoTune(true);
       if (window.sessionStorage) sessionStorage.setItem('unicode.video.defaults.v1','1');
       setStatus('DEFAULT PARAMETERS APPLIED FROM THIS COMPUTER', 'good');
@@ -1050,6 +1380,9 @@ THANKS | THANKS FOR WATCHING</textarea>
   function cliDefaults(name){
     var map = {
       'out-root':val('outRoot') || 'build',
+      'old-root':val('outRoot') || 'build',
+      'new-root':joinOut('notesfix'),
+      list:'', cps:'', limit:'',
       out:joinOut('build'),
       output:mainVideoPath(),
       fps:num('fps',10), batch:num('batch',6000), crf:num('crf',18), preset:val('preset') || 'veryfast',
@@ -1169,12 +1502,33 @@ THANKS | THANKS FOR WATCHING</textarea>
   $('outRoot').addEventListener('change', applyOutputPaths);
   $('startBtn').addEventListener('click', startRender);
   $('resumeBtn').addEventListener('click', startRender);
+  $('resumeKeepBtn').addEventListener('click', function(){ resolveResumeChoice('reuse'); });
+  $('resumeCleanBtn').addEventListener('click', function(){ resolveResumeChoice('clean'); });
+  $('resumeCancelBtn').addEventListener('click', function(){
+    hideResumeModal();
+    pendingStartBody = null;
+    setRenderStatus('START CANCELLED / OLD DATA UNCHANGED', 'good');
+  });
+  Array.prototype.forEach.call($('resumePolicyRow').querySelectorAll('button'), function(btn){
+    btn.addEventListener('click', function(){ paintResumePolicy(btn.getAttribute('data-policy')); refresh(); });
+  });
+  $('freezeBtn').addEventListener('click', function(){ setFreeze({ frozen:true }); });
+  $('thawBtn').addEventListener('click', function(){ setFreeze({ frozen:false, frozenShards:[] }); });
+  $('autoFreezeToggle').addEventListener('click', function(){
+    setOn('autoFreezeToggle', !isOn('autoFreezeToggle'));
+    setFreeze({ autoFreeze:isOn('autoFreezeToggle') });
+  });
   $('stopBtn').addEventListener('click', stopRender);
+  $('invalidateBtn').addEventListener('click', invalidateSegmentTask);
   $('discardBtn').addEventListener('click', discardTask);
   $('cleanBtn').addEventListener('click', cleanTemp);
   $('refreshBtn').addEventListener('click', pollState);
   $('autoTuneBtn').addEventListener('click', function(){ autoTune(false); });
+  Array.prototype.forEach.call($('computeModeRow').querySelectorAll('button'), function(btn){
+    btn.addEventListener('click', function(){ setComputeMode(btn.getAttribute('data-mode')); });
+  });
   $('preflightBtn').addEventListener('click', showPreflight);
+  $('copyEnvBtn').addEventListener('click', copyEnvironmentReport);
   $('tierRow').addEventListener('click', function(e){
     var btn = e.target.closest('button[data-tier]');
     if (btn) setTier(btn.getAttribute('data-tier'));
@@ -1209,25 +1563,26 @@ THANKS | THANKS FOR WATCHING</textarea>
     $(id).addEventListener('input', function(){ if (id === 'collectorVideo') syncMainVideoName(); refresh(); });
     $(id).addEventListener('change', function(){ if (id === 'collectorVideo') syncMainVideoName(); refresh(); });
   });
+  ['shards','parallel','encoderConcurrent','staggerSec','needMb'].forEach(function(id){
+    $(id).addEventListener('input', markCustomMode);
+    $(id).addEventListener('change', markCustomMode);
+  });
   ['keepFrames','splitOutput','noAudio','aac','renderIntro','renderMux','resumeToggle','gcToggle'].forEach(function(id){
     $(id).addEventListener('click', function(){ setOn(id, !isOn(id)); refresh(); });
   });
   function setParam(id, value){ $(id).value = value; }
   $('presetRecommended').addEventListener('click', function(){
-    setParam('fps',10); setParam('batch',6000); setParam('shards',0); setParam('parallel',0);
-    setParam('encoderConcurrent',0); setParam('staggerSec',0); setParam('needMb',0); setParam('crf',18); $('preset').value = 'veryfast';
+    setParam('fps',10); setParam('batch',6000); setParam('crf',18); $('preset').value = 'veryfast';
     setOn('splitOutput', true); setParam('segmentMaxHours',9.9);
-    refresh(); setStatus('RECOMMENDED DEFAULTS APPLIED', 'good');
+    setComputeMode('smart').then(function(){ setStatus('SMART MODE APPLIED', 'good'); });
   });
   $('presetSerial').addEventListener('click', function(){
-    setParam('batch',1000); setParam('shards',1); setParam('parallel',1);
-    setParam('encoderConcurrent',1); setParam('staggerSec',0); setParam('needMb',-1); setParam('crf',23); $('preset').value = 'veryfast';
-    refresh(); setStatus('SERIAL LOW MEMORY APPLIED', 'good');
+    setParam('fps',10); $('preset').value = 'veryfast';
+    setComputeMode('single').then(function(){ setStatus('SINGLE MODE APPLIED', 'good'); });
   });
   $('presetParallel').addEventListener('click', function(){
-    setParam('batch',6000); setParam('shards',8); setParam('parallel',8);
-    setParam('encoderConcurrent',4); setParam('staggerSec',45); setParam('needMb',0); setParam('crf',18); $('preset').value = 'veryfast';
-    refresh(); setStatus('HIGH MEMORY 8+4 PARALLEL APPLIED', 'good');
+    setParam('fps',10); $('preset').value = 'veryfast';
+    setComputeMode('multi').then(function(){ setStatus('MULTI MODE APPLIED', 'good'); });
   });
   $('noSplit').addEventListener('click', function(){
     setOn('splitOutput', false); setParam('segmentMaxHours',0);
@@ -1308,6 +1663,7 @@ THANKS | THANKS FOR WATCHING</textarea>
     pollState();
     loadEnvironment();
     loadStorageEstimate();
+    loadEnvironmentReport();
     applyDefaultsOnce();
     loadCliCatalog();
     stateTimer = window.setInterval(pollState, 2000);

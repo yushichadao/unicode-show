@@ -1,5 +1,6 @@
 18.0.0/
 build/
+archive/
 bgm/
 *.mp4
 *.bak*
@@ -11,5 +12,8 @@ node_modules/
 .playwright-cli/
 chart-glyphs-*.js
 !chart-glyphs-loader.js
+.render-state.json
+manifest.json
+render.log
 
 pdf-*.woff2

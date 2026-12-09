@@ -46,14 +46,14 @@ Use `npm run start:viewer` or `npm run start:gui` if you only need one of them. 
 Client-ready configs are included:
 
 ```bash
-# Full Unicode atlas with intro/outro, split into 4 parts; raw frame files are NOT kept
-node tools/render-video.mjs --config video-config.full-keepframes.json
+# Full Unicode atlas with intro/outro, split into 4 parts; raw frame files are kept
+node tools/render-video.mjs --config video-config.full-atlas.json
 
 # Unicode 18.0 newly assigned characters (13,007 code points in 51 ranges), one video
 node tools/render-video.mjs --config video-config.unicode18-new.json
 ```
 
-Both configs resolve `ffmpeg` and `ffprobe` automatically from `PATH`, package-manager install locations or explicit absolute paths. `collector.keepFrames` is now `false`: raw frame files are deleted after each segment is encoded. To keep them, open `ADVANCED` in the GUI and enable `KEEP FRAMES / ADVANCED ONLY`, or set `collector.keepFrames: true` in the JSON. The full config uses `segmentMaxHours: 9.9`, which produces four parts at 10 FPS; the new-character config disables splitting. Keeping 1,114,112 PNG frames can require well over 100 GB; set `environment.jpeg: true` to store JPEG frames instead.
+Both configs resolve `ffmpeg` and `ffprobe` automatically from `PATH`, package-manager install locations or explicit absolute paths. The full config uses `collector.keepFrames: true` and `segmentMaxHours: 9.9`, which keeps all raw frames and produces four parts at 10 FPS. The new-character config disables splitting and intentionally does not keep raw frames. Keeping 1,114,112 PNG frames needs tens of GB; set `environment.jpeg: true` to store JPEG frames instead. To change retention, open `ADVANCED` in the GUI and toggle `KEEP FRAMES / ADVANCED ONLY`, or edit `collector.keepFrames` in the JSON.
 
 In the GUI: set `SAVE LOCATION`, click `APPLY PATHS TO ALL OUTPUTS`, choose the code-point range, adjust parameters or click `AUTO TUNE`, then click `CHECK ENVIRONMENT` and `START TASK`. `06 / RENDER CONTROL` now shows free disk space, projected peak usage, elapsed time, estimated remaining time and the active capturer count. Capturers run in parallel and are auto-sized from CPU, available memory and disk headroom; the ffmpeg compositor is intentionally fixed to one serial encoder to avoid resource exhaustion. A low-space warning appears when free space falls below the projected peak plus safety margin. Use `STOP` + `RESUME INTERRUPTED` to continue later, or `DISCARD TASK` to throw the interrupted task away. Only one task can run at a time. `07 / CLI PARITY` exposes every CLI option and can preview or run the exact command.
 
@@ -69,7 +69,43 @@ npm run config:check
 npm test
 ```
 
-State files live in the save location: `.render-state.json` (progress), `.render-task.lock` (single-task lock), `render.log` or `cli-<command>.log` (logs). Collector segments are merged into `unicode-full.mp4`; the final split step only cuts `build/unicode-final.mp4` into parts and never merges the parts back. The viewer's H-zone layout is intentionally at its original position; do not re-tighten it.
+Quality checks (usable without running a full render):
+
+```bash
+# Verify that every selected code point has a usable PDF chart glyph path.
+npm run check:glyphs -- --config video-config.unicode18-new.json
+
+# Verify that no rendered frame has a blank centre; exits non-zero with code points listed.
+npm run audit:video -- --config video-config.unicode18-new.json --video build/unicode18-new-final.mp4
+```
+
+`render-video.mjs` runs the glyph coverage check automatically before collecting frames; pass `--skip-glyph-check` only when you knowingly accept missing glyphs. MUX now probes intro, main video, outro and the final output, and fails if their frame counts or video geometry disagree. Every completed render writes `manifest.json` beside the state files, containing the config hash, git commit, selection ranges, render plan and output file sizes, so two similarly named MP4s can be told apart. Resource paths such as BGM are resolved from the output root, repository root and config directory in order; if all fail, the error lists every searched path.
+
+State files live in the save location: `.render-state.json` (progress), `.render-task.lock` (single-task lock), `manifest.json` (build provenance), `render.log` or `cli-<command>.log` (logs). Collector segments are merged into `unicode-full.mp4`; the final split step only cuts `build/unicode-final.mp4` into parts and never merges the parts back. The viewer's H-zone layout is intentionally at its original position; do not re-tighten it.
+
+### Delivered videos, notes patch and frame archive
+
+The corrected videos are installed at the canonical delivery paths:
+
+```text
+build/full-atlas/unicode-full-atlas.mp4          # 1,114,112 frames
+build/full-atlas/unicode-final-atlas.mp4         # 1,114,362 frames
+build/full-atlas/unicode-final-atlas-part-000.mp4 ... -part-003.mp4
+build/unicode18-new.mp4                          # 13,007 frames
+build/unicode18-new-final.mp4                    # 13,257 frames
+build/unicode18-new-final-v2.mp4                 # same corrected final
+```
+
+The complete 1,114,112-frame raw frame archive stays in `build/full-atlas/frames`; affected frames there were overwritten with the corrected renders. Windows refused a whole-directory rename with `EPERM`, so the frames are archived in place and described by `archive/ARCHIVE-MANIFEST.md` instead of being physically moved. Pre-patch video copies are in `archive/videos-pre-notesfix-2026-12-09/`. The working roots `build/full-atlas-notesfix/` and `build/unicode18-notesfix/` are retained for provenance and contain the reports and intermediate artifacts.
+
+If `chart-notes.js` changes again, patch only the affected frames instead of rerendering the whole atlas:
+
+```bash
+npm run notesfix:full
+npm run notesfix:18
+```
+
+Both commands derive their affected code-point lists from `chart-notes.js` and the corresponding config. `tools/notesfix-capture.mjs` is also exposed in the GUI under `07 / CLI PARITY` as `NOTES FIXTURE CAPTURE`, with `--old-root`, `--new-root`, `--list`, `--cps`, `--extract-frames` and `--capture-only` options. It reuses unaffected frames/segments by hard link and only re-encodes affected segments.
 
 ## 不想敲命令
 
@@ -116,6 +152,9 @@ npm run fonts          # 完整 PDF 字形
 | release / tag | 发布版 / 版本标记 |
 | PATH | 系统查找命令的路径列表 |
 | environment variable | 环境变量，例如 `FFMPEG` |
+| computeMode | 算力档位：`smart` / `single` / `multi` / `extreme` / `custom` |
+| resumePolicy | 旧片段处理策略：`ask` / `reuse` / `clean` |
+| freeze / thaw | 冻结 / 解冻运行中的采集进程，暂停而不是终止 |
 | dependency | 依赖，也就是需要安装的包 |
 | missing / not found | 找不到 |
 | failed / error | 失败 / 错误 |
@@ -190,7 +229,12 @@ GUI 可以自由写配置：选择全码位、非私用区、Unicode 区块或�
 - `START TASK` 启动任务，进度、日志尾、当前分段和状态每 2 秒刷新；同一时刻只允许一个任务，重复启动会直接拒绝。
 - `STOP` 会中断任务并记为 `interrupted`；下次点 `RESUME INTERRUPTED` 会从已完成的分段和帧继续。`DISCARD TASK` 则清掉该任务的临时帧、分段和锁，重新来过。
 - 切换到不同任务时，默认回收上一个任务的临时数据，保留已导出的成片；在高级 JSON 里把 `runtime.gcOnSwitch` 设为 `false` 可关闭。
-- `AUTO TUNE` 与状态里的 `plan` 会按环境分配四类组件：截帧器（`shards` / `parallel` / `cdpBatch` / JPEG，自动最多 8 个）、合帧器（`environment.encoderConcurrent` 控制并发编码，最多 4 个；每个 ffmpeg 的 `threads` 会相应下调）、多段合并器（stream-copy + faststart + 帧数校验）、音画合成器（copy / AAC / 无声按 BGM 情况选择）。低磁盘空间时截帧与编码仍会退回单并发。
+- `AUTO TUNE` 与状态里的 `plan` 会按环境分配四类组件：截帧器（`shards` / `parallel` / `cdpBatch` / JPEG，自动最多 8 个）、合帧器（`environment.videoEncoder` 可选 `libx264` / `h264_qsv` / `h264_nvenc`，`environment.encoderConcurrent` 控制并发，自动最多 4 个；显式配置可到 16 采集 / 8 编码）、多段合并器（stream-copy + faststart + 帧数校验）、音画合成器（copy / AAC / 无声按 BGM 情况选择）。低磁盘空间时截帧与编码仍会退回单并发。`cdpPipeline` 批量截图会打乱帧序，现已硬禁用，渲染只走逐帧截图以保证码位一一对应。
+- 全码位交付配置把 Chromium 钉在高性能 GPU（`--force_high_performance_gpu`，本机为 RTX 5070 Laptop）做逐帧截图，编码走 Intel QSV（`h264_qsv -low_power 1`）占用核显，CPU 只负责调度和 stream-copy，系统保持可用。RTX 的 NVENC 需要 610+ 驱动；当前 591.91 不满足，配置不会启用它。
+- `COMPUTE MODE` 把算力选择交给使用者：`SMART` 按 CPU / 内存 / 磁盘自动推导且仍尊重手工值；`SINGLE` 固定 1 worker / 1 encoder / 1 thread；`MULTI` 走均衡并发；`EXTREME` 在安全上限内提高 worker / shard 数，并在 Windows 检测到 `h264_qsv` 时优先走 GPU 编码；手工改高级并发字段会自动切到 `CUSTOM`。
+- `SMART ALLOCATION TABLE` 实时显示环境参数如何落到当前计划：CPU 核数、总/可用内存、输出盘剩余空间、可用 GPU 编码器、worker/shard、编码并发/线程、batch/stagger/CRF、续跑策略和已冻结进程。运行中切换档位会写 `.render-control.json`，监督器在下一段采集、编码器在下一批任务生效，不会强杀正在写的文件。
+- 启动前若发现旧片段，会弹对话框让人选择 `RESUME OLD PARTS` 或 `DELETE OLD PARTS`，并显示智能推荐：同任务且有半成品推荐续用；配置变了、有 stale 段或任务已完成推荐清理。也可把 `RESUME POLICY` 固定为 `ASK` / `REUSE` / `CLEAN`；关闭 `RESUME ON START` 等价于 `CLEAN`。
+- 运行中环境吃紧时可点 `FREEZE WORKERS` / `THAW WORKERS`，或保持 `AUTO FREEZE ON LOW MEMORY`：低内存时监督器先冻结一半采集进程，恢复后再解冻；冻结是暂停而非删除，已写出的帧和片段不会丢失。
 
 `07 / CLI PARITY` 把命令行参数也镜像到界面：可选择 `render-video`、`capture-unicode`（`sample / segment / all / concat / probe / watch`）、`supervise-render`、`capture-intro-outro`、`mux-video`、`split-video` 和 `encode-frames`，逐项填写参数后可以 `PREVIEW COMMAND`、复制命令或 `RUN CLI`。执行走白名单脚本和数组参数，不经过 shell；同样受“一次一个任务”约束，日志写到输出目录的 `cli-<command>.log`。这样 CLI 有的参数，GUI 也能直接用。
 
@@ -208,6 +252,8 @@ GUI 可以自由写配置：选择全码位、非私用区、Unicode 区块或�
 | Audio + video mux only | `07 / CLI PARITY` → `mux-video` | `node tools/mux-video.mjs --config video-config.json` |
 | Split the final video only | `07 / CLI PARITY` → `split-video` | `node tools/split-video.mjs --config video-config.json` |
 | Recover encoder | `07 / CLI PARITY` → `encode-frames` | `node tools/encode-frames.mjs build` |
+| Check glyph coverage | `07 / CLI PARITY` → `quality-audit` → `glyphs` | `npm run check:glyphs -- --config <config>` |
+| Audit blank frames | `07 / CLI PARITY` → `quality-audit` → `frames` | `npm run audit:video -- --config <config> --video <file>` |
 | Continue interrupted task | `RESUME INTERRUPTED` | Start the same task again; completed segments/frames are reused |
 | Drop interrupted task | `DISCARD TASK` | Remove `.render-state.json`, frames, segments and lock manually |
 | Watch progress | `06 / RENDER CONTROL` | stdout, `build/logs/shardN.log`, `.render-state.json` |
@@ -573,6 +619,8 @@ npm test
 | 渲染报 `REQUIRED FONTS MISSING` 或 `REQUIRED FONTS NOT INSTALLED/LOADED` | 视频任务禁止系统字体回退，四个必需字体未全部就位 | 运行 `npm run fonts`，必要时先 `npm run setup`，然后用 `npm run check:env` 复查 |
 | `render:supervise` 报 `ffmpeg not found` 或找不到作者本机路径 | 渲染脚本只认 `FFMPEG` 环境变量或 `PATH` | 设置 `FFMPEG=/path/to/ffmpeg`，或把 `ffmpeg` 放进 `PATH`；不要用写死的绝对路径 |
 | `render:mux` 报 `missing BGM` | `bgm/UFM.mp3` 不随仓库分发 | 先跑 `npm run bgm:fetch`；也可用 `--bgm` 指向自备音频，或用 `--no-audio`；详见 `THIRD_PARTY_NOTICES.md` |
+| 续跑后的某段仍有旧加载框或旧画面 | `KEEP FRAMES` 保留了旧截图，片段 MP4 又只按存在性和帧数判定有效 | 在 GUI 渲染控制填 `seg_0000000_0006000` 这样的段名并点 `REBUILD SEGMENT`，或调用 `POST /api/render/invalidate-segment`；它只删除该段 MP4/帧并标记失效，其他段保留 |
+| 4 编码并发卡住且 `encode.lock.0~3` 不消失 | 进程被强杀后留下不含 PID 的僵死锁文件 | 当前锁会写入 PID 并自动清理无主锁；旧版本任务可直接删除这些锁文件，无需清空片段 |
 | 生成字形后页面仍是系统字体 | `CHUNK_VERSION` 与页面 `?v=` 不一致，不可变缓存未更新 | 同步 `tools/export-codecharts.py` 的 `CHUNK_VERSION`、`chart-glyphs-loader.js` 和 `index.html` 里的 `?v=`；当前字形分片为 `182`，数据层为 `171` |
 | 双击 `.bat` 后提示 `is not recognized as an internal or external command`，或中文提示变成乱码 | 旧版 Release ZIP 的 `.bat` 是 LF 换行，中文全角标点在 cmd 的 DBCS 代码页下会被误拆；当前 `v1.0.0` 已修复 | 重新下载 Release `v1.0.0` 的 Source code (ZIP)；暂不重下时按“不想敲命令”里的 PowerShell 步骤启动 |
 

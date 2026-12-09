@@ -25,6 +25,8 @@
     "gui": "node tools/render-gui.mjs",
     "render:gui": "node tools/render-gui.mjs",
     "check:env": "node tools/render-gui.mjs --preflight",
+    "check:glyphs": "node tools/quality-audit.mjs glyphs",
+    "audit:video": "node tools/quality-audit.mjs frames",
     "config:check": "node tools/render-video.mjs --dry-run",
     "render:probe": "node tools/capture-unicode.mjs probe",
     "render:sample": "node tools/capture-unicode.mjs sample",
@@ -35,9 +37,15 @@
     "render:intro": "node tools/capture-intro-outro.mjs",
     "render:mux": "node tools/mux-video.mjs",
     "render:split": "node tools/split-video.mjs",
-    "render:config": "node tools/render-video.mjs --config video-config.json"
+    "render:config": "node tools/render-video.mjs --config video-config.json",
+    "notesfix": "node tools/notesfix-capture.mjs",
+    "notesfix:full": "node tools/notesfix-capture.mjs --config video-config.full-atlas.json --old-root build/full-atlas --new-root build/full-atlas-notesfix --list build/full-atlas/notesfix-affected-cps.json",
+    "notesfix:18": "node tools/notesfix-capture.mjs --config video-config.unicode18-new.json --old-root build --new-root build/unicode18-notesfix --list build/unicode18-notesfix-affected-cps.json --extract-frames"
   },
   "devDependencies": {
     "playwright": ">=1.50.0 <2"
+  },
+  "optionalDependencies": {
+    "systeminformation": "^5.33.32"
   }
 }

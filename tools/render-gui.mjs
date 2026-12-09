@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
 import {
   ROOT,
   loadConfig,
@@ -14,7 +15,9 @@ import {
   resolveRanges,
   validateConfig,
   resolveOutput,
-  applyEnvironment
+  applyEnvironment,
+  normalizeResumePolicy,
+  normalizeComputeMode
 } from './video-config.mjs';
 import {
   taskId,
@@ -26,12 +29,20 @@ import {
   cleanupTemp,
   preflight,
   autoTune,
+  COMPUTE_MODE_INFO,
   buildRenderPlan,
   estimateStorage,
   estimateEta,
   tailFile,
   isAlive,
-  killProcessTree
+  killProcessTree,
+  invalidateSegment,
+  readStaleSegments,
+  resumeDecision,
+  clearRenderControl,
+  readRenderControl,
+  writeRenderControl,
+  environmentReport
 } from './render-runtime.mjs';
 
 const argv = process.argv.slice(2);
@@ -75,7 +86,8 @@ const CLI_COMMANDS = {
     script: 'tools/render-video.mjs',
     label: 'FULL PIPELINE',
     options: [V('config'), V('out-root'), V('out'), V('output'), V('fps', 'number'), V('batch', 'number'),
-      V('capturers', 'number'), F('dry-run'), F('skip-collector'), F('skip-intro'), F('skip-mux'), F('skip-split'), F('no-resume'), F('resume')]
+      V('capturers', 'number'), F('dry-run'), F('skip-collector'), F('skip-intro'), F('skip-mux'), F('skip-split'),
+      F('skip-glyph-check'), F('no-resume'), F('resume')]
   },
   'capture-unicode': {
     script: 'tools/capture-unicode.mjs',
@@ -114,6 +126,19 @@ const CLI_COMMANDS = {
     label: 'FRAME RECOVERY ENCODER',
     positional: { name: 'out', default: 'build' },
     options: []
+  },
+  'quality-audit': {
+    script: 'tools/quality-audit.mjs',
+    label: 'QUALITY AUDIT',
+    subcommands: ['glyphs', 'frames'],
+    options: [V('config'), V('out-root'), V('video'), V('fps', 'number'), V('intro-frames', 'number'),
+      V('crop'), V('scale'), F('allow-missing'), F('allow-blank')]
+  },
+  'notesfix-capture': {
+    script: 'tools/notesfix-capture.mjs',
+    label: 'NOTES FRAME PATCH',
+    options: [V('config'), V('old-root'), V('new-root'), V('list'), V('cps'), V('limit', 'number'),
+      F('extract-frames'), F('capture-only')]
   }
 };
 
@@ -202,14 +227,20 @@ function stateResponse(outRoot) {
   const state = readState(outRoot) || { status: 'idle', taskId: '', outRoot };
   const lock = JSON.parse((() => { try { return fs.readFileSync(taskLockPath(outRoot), 'utf8'); } catch { return '{}'; } })());
   const alive = !!current && current.outRoot === outRoot && isAlive(current.pid);
+  const lockAlive = !!(lock?.pid && isAlive(lock.pid));
+  const running = alive || lockAlive;
+  const visibleState = state.status === 'running' && !running
+    ? { ...state, status: 'interrupted', message: state.message ? state.message + ' (process gone)' : 'render process gone' }
+    : state;
   const configFile = configPathFor(outRoot);
   const config = fs.existsSync(configFile) ? loadConfig(configFile) : null;
   return {
-    state,
-    running: alive,
+    state: visibleState,
+    running,
     currentPid: alive ? current.pid : null,
     lockPid: lock?.pid || null,
-    eta: estimateEta(state),
+    staleSegments: readStaleSegments(outRoot),
+    eta: estimateEta(visibleState),
     storage: config ? estimateStorage(config, outRoot) : null,
     log: tailFile(state.logPath || path.join(outRoot, 'render.log'), 120)
   };
@@ -350,11 +381,17 @@ async function startTask(body) {
   const configFile = configPathFor(outRoot);
   const raw = body.config || {};
   raw.paths = { ...(raw.paths || {}), outputRoot: outRoot };
+  const resumePolicy = normalizeResumePolicy(body.resumePolicy || raw.runtime?.resumePolicy);
   raw.runtime = {
     taskName: body.taskName || raw.runtime?.taskName || 'unicode-atlas',
-    resume: body.resume !== false && raw.runtime?.resume !== false,
+    resumePolicy,
+    resume: resumePolicy === 'clean' ? false : (body.resume !== false && raw.runtime?.resume !== false),
     gcOnSwitch: body.gcOnSwitch !== false && raw.runtime?.gcOnSwitch !== false
   };
+  clearRenderControl(outRoot);
+  if (resumePolicy === 'clean') {
+    cleanupTemp(outRoot, { frames: true, segments: true, logs: false });
+  }
   fs.writeFileSync(configFile, JSON.stringify(raw, null, 2) + '\n');
   const config = loadConfig(configFile);
   const ranges = resolveRanges(config);
@@ -362,6 +399,9 @@ async function startTask(body) {
   const envInfo = guardEnvironment(config);
   const plan = buildRenderPlan(config, envInfo);
   process.env.UNICODE_CAPTURERS = String(plan.capturer.parallel);
+  process.env.UNICODE_ENCODER_CONCURRENT = String(plan.merger.concurrent);
+  process.env.UNICODE_VIDEO_ENCODER = plan.merger.mode;
+  process.env.UNICODE_COMPUTE_MODE = plan.compute.mode;
   const id = taskId(config, ['--out-root', outRoot]);
   assertSingleTask(outRoot, id, raw.runtime.gcOnSwitch);
   return launchProcess({
@@ -438,6 +478,10 @@ const server = http.createServer(async (req, res) => {
       sendJson(res, 200, preflight());
       return;
     }
+    if (req.method === 'GET' && pathname === '/api/render/modes') {
+      sendJson(res, 200, { modes: COMPUTE_MODE_INFO });
+      return;
+    }
     if (req.method === 'GET' && pathname === '/api/render/state') {
       const outRoot = resolveOutRoot(url.searchParams.get('outRoot'));
       sendJson(res, 200, stateResponse(outRoot));
@@ -467,13 +511,103 @@ const server = http.createServer(async (req, res) => {
       sendJson(res, 200, startCli(body));
       return;
     }
+    if (req.method === 'POST' && pathname === '/api/render/inspect') {
+      const body = await jsonBody(req);
+      const outRoot = resolveOutRoot(body.outRoot || body.config?.paths?.outputRoot || ROOT);
+      const config = body.config && Object.keys(body.config).length
+        ? body.config
+        : (fs.existsSync(configPathFor(outRoot)) ? loadConfig(configPathFor(outRoot)) : { paths: { outputRoot: outRoot } });
+      sendJson(res, 200, resumeDecision(outRoot, config));
+      return;
+    }
+    if (req.method === 'POST' && pathname === '/api/render/retune') {
+      const body = await jsonBody(req);
+      const outRoot = resolveOutRoot(body.outRoot || body.config?.paths?.outputRoot || ROOT);
+      const configFile = configPathFor(outRoot);
+      const config = body.config && Object.keys(body.config).length
+        ? body.config
+        : (fs.existsSync(configFile) ? loadConfig(configFile) : { paths: { outputRoot: outRoot } });
+      if (body.computeMode) {
+        config.environment = { ...(config.environment || {}), computeMode: normalizeComputeMode(body.computeMode) };
+      }
+      const plan = buildRenderPlan(config, preflight());
+      const control = writeRenderControl(outRoot, {
+        computeMode: plan.compute.mode,
+        label: plan.compute.label,
+        reasons: plan.compute.reasons,
+        capturers: plan.capturer.capturers,
+        shards: plan.capturer.shards,
+        staggerSec: plan.capturer.staggerSec,
+        encoderConcurrent: plan.merger.concurrent,
+        threads: plan.merger.threads,
+        videoEncoder: plan.merger.mode,
+        requestedBy: 'gui'
+      });
+      updateState(outRoot, {
+        message: 'RETUNE APPLIED / ' + plan.compute.label + ' / ' + plan.capturer.capturers + ' WORKERS / ' +
+          plan.merger.concurrent + ' ENCODERS',
+        capturers: plan.capturer.capturers,
+        compositors: plan.merger.concurrent
+      });
+      sendJson(res, 200, { control, plan: { ...config, plan }, recommended: autoTune(preflight(), { config, outRoot }) });
+      return;
+    }
+    if (req.method === 'POST' && pathname === '/api/render/freeze') {
+      const body = await jsonBody(req);
+      const outRoot = resolveOutRoot(body.outRoot || ROOT);
+      const patch = {};
+      if (typeof body.frozen === 'boolean') patch.frozen = body.frozen;
+      if (Array.isArray(body.frozenShards)) {
+        patch.frozenShards = body.frozenShards.map(Number).filter((n) => Number.isFinite(n) && n >= 0);
+      }
+      if (typeof body.autoFreeze === 'boolean') patch.autoFreeze = body.autoFreeze;
+      if (body.freezeBelowMB != null && Number.isFinite(Number(body.freezeBelowMB))) {
+        patch.freezeBelowMB = Math.max(512, Math.floor(Number(body.freezeBelowMB)));
+      }
+      const control = writeRenderControl(outRoot, patch);
+      updateState(outRoot, {
+        message: patch.frozen === true ? 'WORKERS FROZEN BY USER'
+          : patch.frozen === false ? 'WORKERS THAWED BY USER' : 'FREEZE POLICY UPDATED'
+      });
+      sendJson(res, 200, { control });
+      return;
+    }
     if (req.method === 'POST' && pathname === '/api/render/plan') {
       const body = await jsonBody(req);
       const outRoot = resolveOutRoot(body.outRoot || body.config?.paths?.outputRoot || ROOT);
       const config = body.config && Object.keys(body.config).length ? body.config : loadConfig(configPathFor(outRoot));
       const info = preflight();
       const patch = autoTune(info, { config, outRoot });
-      sendJson(res, 200, { plan: buildRenderPlan(config, info), recommended: patch });
+      sendJson(res, 200, {
+        modes: COMPUTE_MODE_INFO,
+        plan: buildRenderPlan(config, info),
+        recommended: patch
+      });
+      return;
+    }
+    if (req.method === 'POST' && pathname === '/api/render/environment') {
+      const body = await jsonBody(req);
+      const outRoot = resolveOutRoot(body.outRoot || body.config?.paths?.outputRoot || ROOT);
+      const config = body.config && Object.keys(body.config).length
+        ? body.config
+        : (fs.existsSync(configPathFor(outRoot)) ? loadConfig(configPathFor(outRoot)) : { paths: { outputRoot: outRoot } });
+      const info = preflight();
+      const plan = buildRenderPlan(config, info);
+      const control = readRenderControl(outRoot);
+      let optional = null;
+      try {
+        const si = createRequire(path.join(ROOT, 'package.json'))('systeminformation');
+        const [osInfo, cpuInfo, memInfo] = await Promise.all([si.osInfo(), si.cpu(), si.mem()]);
+        optional = {
+          os: osInfo?.distro || osInfo?.platform || null,
+          release: osInfo?.release || null,
+          cpuModel: [cpuInfo?.manufacturer, cpuInfo?.brand].filter(Boolean).join(' ') || null,
+          physicalCores: cpuInfo?.physicalCores ?? null,
+          totalMB: Math.round((Number(memInfo?.total) || 0) / 1048576),
+          freeMB: Math.round((Number(memInfo?.available) || 0) / 1048576)
+        };
+      } catch { /* optional probe is advisory */ }
+      sendJson(res, 200, environmentReport(info, plan, control, optional));
       return;
     }
     if (req.method === 'POST' && pathname === '/api/render/start') {
@@ -488,6 +622,17 @@ const server = http.createServer(async (req, res) => {
         updateState(outRoot, { status: 'interrupted', stage: 'interrupted', message: 'render interrupted by user', pid: null });
       }
       sendJson(res, 200, { stopped });
+      return;
+    }
+    if (req.method === 'POST' && pathname === '/api/render/invalidate-segment') {
+      const body = await jsonBody(req);
+      const outRoot = resolveOutRoot(body.outRoot || current?.outRoot || ROOT);
+      const lock = JSON.parse((() => { try { return fs.readFileSync(taskLockPath(outRoot), 'utf8'); } catch { return '{}'; } })());
+      if (lock?.pid && isAlive(lock.pid)) {
+        throw Object.assign(new Error('TASK_ALREADY_RUNNING: pid ' + lock.pid + ' is still active in ' + outRoot), { status: 409 });
+      }
+      const result = invalidateSegment(outRoot, body.segment || body.segmentName);
+      sendJson(res, 200, result);
       return;
     }
     if (req.method === 'POST' && pathname === '/api/render/discard') {

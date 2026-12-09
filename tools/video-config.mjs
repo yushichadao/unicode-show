@@ -24,6 +24,19 @@ const PUA_RANGES = [
 
 export const FIXED_TOOL = 'Yushichadao VIDEO CONFIG';
 
+export const COMPUTE_MODES = ['smart', 'single', 'multi', 'extreme', 'custom'];
+export const RESUME_POLICIES = ['ask', 'reuse', 'clean'];
+
+export function normalizeResumePolicy(value) {
+  const policy = String(value ?? '').trim().toLowerCase();
+  return RESUME_POLICIES.includes(policy) ? policy : 'ask';
+}
+
+export function normalizeComputeMode(value) {
+  const mode = String(value ?? '').trim().toLowerCase();
+  return COMPUTE_MODES.includes(mode) ? mode : 'smart';
+}
+
 export const DEFAULT_CONFIG = {
   schemaVersion: 2,
   paths: {
@@ -37,12 +50,21 @@ export const DEFAULT_CONFIG = {
     cdpPipeline: false,
     cdpBatch: 16,
     threads: 2,
-    encoderConcurrent: 1
+    encoderConcurrent: 1,
+    videoEncoder: 'libx264',
+    computeMode: 'smart'
   },
   runtime: {
     taskName: 'unicode-atlas',
     resume: true,
-    gcOnSwitch: true
+    resumePolicy: 'ask',
+    gcOnSwitch: true,
+    calibrate: true,
+    governor: true,
+    governorCooldownMs: 60000,
+    governorMaxWorkers: 0,
+    governorMaxEncoders: 0,
+    governorMaxThreads: 0
   },
   video: {
     title: 'FULL CHARACTER ATLAS',
@@ -258,10 +280,13 @@ export function applyEnvironment(config) {
   if (Number.isFinite(batch) && batch > 0) process.env.UNICODE_CDP_BATCH = String(Math.floor(batch));
   const capturers = Number(config?.collector?.capturers || 0);
   if (Number.isFinite(capturers) && capturers > 0) process.env.UNICODE_CAPTURERS = String(Math.floor(capturers));
+  process.env.UNICODE_COMPUTE_MODE = normalizeComputeMode(env.computeMode);
+  process.env.UNICODE_RESUME_POLICY = normalizeResumePolicy(config?.runtime?.resumePolicy);
   const encoderConcurrent = Number(env.encoderConcurrent || 0);
   if (Number.isFinite(encoderConcurrent) && encoderConcurrent > 0) {
     process.env.UNICODE_ENCODER_CONCURRENT = String(Math.floor(encoderConcurrent));
   }
+  process.env.UNICODE_VIDEO_ENCODER = String(env.videoEncoder || 'libx264');
   return process.env;
 }
 
@@ -321,6 +346,8 @@ export function loadConfig(file) {
   }
   const config = merge(DEFAULT_CONFIG, parsed);
   config.video.tool = FIXED_TOOL;
+  config.environment.computeMode = normalizeComputeMode(config.environment?.computeMode);
+  config.runtime.resumePolicy = normalizeResumePolicy(config.runtime?.resumePolicy);
   linkCollectorOutput(config);
   try {
     config.video.runtime = autoRuntime(config);
@@ -501,6 +528,13 @@ export function validateConfig(config, ranges = resolveRanges(config)) {
   const runtime = config.runtime || {};
   if (runtime.resume !== undefined && typeof runtime.resume !== 'boolean') errors.push('runtime.resume must be a boolean');
   if (runtime.gcOnSwitch !== undefined && typeof runtime.gcOnSwitch !== 'boolean') errors.push('runtime.gcOnSwitch must be a boolean');
+  if (runtime.calibrate !== undefined && typeof runtime.calibrate !== 'boolean') errors.push('runtime.calibrate must be a boolean');
+  if (runtime.governor !== undefined && typeof runtime.governor !== 'boolean') errors.push('runtime.governor must be a boolean');
+  for (const key of ['governorCooldownMs', 'governorMaxWorkers', 'governorMaxEncoders', 'governorMaxThreads']) {
+    if (runtime[key] === undefined) continue;
+    const n = Number(runtime[key]);
+    if (!Number.isFinite(n) || n < 0) errors.push('runtime.' + key + ' must be a non-negative number');
+  }
   if (errors.length) throw new Error('invalid config:\n  - ' + errors.join('\n  - '));
   return config;
 }

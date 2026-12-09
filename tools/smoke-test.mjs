@@ -10,9 +10,24 @@ import {
   resolveRanges,
   rangeCount,
   parseRangeSpec,
-  mergeRanges
+  mergeRanges,
+  RESUME_POLICIES,
+  normalizeResumePolicy
 } from './video-config.mjs';
-import { estimateStorage, estimateEta, buildRenderPlan } from './render-runtime.mjs';
+import {
+  estimateStorage,
+  estimateEta,
+  taskId,
+  autoTune,
+  COMPUTE_MODE_INFO,
+  buildRenderPlan,
+  invalidateSegment,
+  isSegmentStale,
+  scanSegments,
+  resumeDecision,
+  readRenderControl,
+  writeRenderControl
+} from './render-runtime.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
@@ -47,7 +62,10 @@ for (const name of [
   'tools/video-config.mjs',
   'tools/render-video.mjs',
   'tools/capture-unicode.mjs',
-  'tools/capture-intro-outro.mjs'
+  'tools/capture-intro-outro.mjs',
+  'tools/supervise-render.mjs',
+  'tools/mux-video.mjs',
+  'tools/quality-audit.mjs'
 ]) requireFile(name);
 
 globalThis.window = {};
@@ -66,6 +84,32 @@ const { S, D, B } = data;
 check(D.length === 312389, `unexpected assigned code point count: ${D.length}`);
 check(B.length === 353, `unexpected block count: ${B.length}`);
 check(S.length >= 49705, `unexpected string table size: ${S.length}`);
+
+new Function(fs.readFileSync(path.join(ROOT, 'chart-notes.js'), 'utf8'))();
+const chartNotes = globalThis.window.CHART_NOTES || {};
+const hasNote = (key, kind, text) => (chartNotes[key] || []).some((entry) => entry[0] === 'nl' && entry[1] === kind && entry[2] === text);
+const hasNoteTextAny = (key, text) => (chartNotes[key] || []).some((entry) => {
+  if (entry[0] === 'nl') return entry[2] === text;
+  const segs = entry[0] === 'r' ? entry[2] : entry[1];
+  return Array.isArray(segs) && segs.some((seg) => seg[0] === 't' && seg[1] === text);
+});
+check(hasNoteTextAny('13E65', '4000'), 'chart-notes.js: note for U+13E65 missing');
+check(hasNote('13E66', '*', 'phonemogram : wꜣḏ'), 'chart-notes.js: NamesList phonogram note for U+13E66 missing');
+check(hasNote('13E84', '*', 'phonemogram : ꞽ'), 'chart-notes.js: NamesList phonogram note missing');
+check(hasNote('13070', '*', 'classifier Ptah : ptḥ'), 'chart-notes.js: Egyptian transliteration note lost to ASCII-only dedup');
+check(hasNote('132A4', '*', 'phonemogram : ḫrw'), 'chart-notes.js: Egyptian h- transliteration note lost to ASCII-only dedup');
+const hasPdfNote = (key, text) => (chartNotes[key] || []).some((entry) =>
+  entry[0] === 'n' && (entry[1] || []).some((seg) => seg[0] === 't' && seg[1].includes(text)));
+check(hasPdfNote('13700', 'logogram (to be noble) : šps'),
+  'chart-notes.js: inline code-point/name lines must not drop PDF notes');
+check(Object.values(chartNotes).filter((rows) => rows.some((row) => row[0] !== 'nl')).length > 9000,
+  'chart-notes.js: PDF note extraction lost most chart annotations');
+check(!Object.values(chartNotes).some((rows) => rows.some((row) => row[0] === 'nl' && row[1] === 's')),
+  'chart-notes.js: NamesList section markers must not be emitted');
+check(!(chartNotes['003A'] || []).some((row) => row[0] === 'nl'),
+  'chart-notes.js: duplicate NamesList notes for U+003A must be removed');
+check(Object.values(chartNotes).reduce((sum, rows) => sum + rows.filter((row) => row[0] === 'nl').length, 0) > 10000,
+  'chart-notes.js: NamesList annotations missing');
 
 const assigned = new Set();
 for (const row of D) {
@@ -124,8 +168,8 @@ check(/font-family:"PDFUnihanInfo"/.test(atlasCss), 'atlas.css: PDF font face mi
 check(/\['J', 'NOTES', '#jmap'\]/.test(atlasJs), 'atlas.js: J region guide missing');
 check(/function renderNotes\(/.test(atlasJs) && /renderNotes\(cp\)/.test(atlasJs),
   'atlas.js: J region notes not rendered');
-check(atlasJs.includes('CHART NOTES:') && !atlasJs.includes('CHART NOTES：') && !atlasJs.includes('J / CHART NOTES'),
-  'atlas.js: J region title must use a pixel-font ASCII colon');
+check(atlasJs.includes('class="jhead">CHART NOTES:</div>'),
+  'atlas.js: J region CHART NOTES header missing');
 check(/function percent\(value\)\s*\{\s*return value\.toFixed\(4\) \+ '%';/.test(atlasJs),
   'atlas.js: progress percent must keep four decimals');
 check(!/PDFChartNotes|pdf-chart-notes\.woff2/.test(atlasCss), 'atlas.css: note glyph font must not be referenced');
@@ -133,10 +177,48 @@ check(!/PDFChartNotes|pdf-chart-notes\.woff2/.test(atlasJs), 'atlas.js: note gly
 check(!/systemGlyphMarkup|SYSTEM FONT FALLBACK/.test(atlasJs), 'atlas.js: system font fallback must be disabled');
 check(!/\.sysglyph|system-ui|font-family:serif/.test(atlasCss), 'atlas.css: system font fallback must be removed');
 check(/__FONT_READY/.test(atlasJs), 'atlas.js: required font gate missing');
+check(atlasJs.includes('window.__NOTE_READY') && atlasJs.includes('window.__NOTE_CP'),
+  'atlas.js: note render readiness gate missing');
 check(/REQUIRED FONTS NOT INSTALLED\/LOADED/.test(fs.readFileSync(path.join(ROOT, 'tools', 'capture-unicode.mjs'), 'utf8')),
   'capture-unicode.mjs: required font gate missing');
-check(/--font/.test(fs.readFileSync(path.join(ROOT, 'tools', 'build-chart-notes.py'), 'utf8')),
-  'build-chart-notes.py: note font generation missing');
+check(fs.readFileSync(path.join(ROOT, 'tools', 'capture-unicode.mjs'), 'utf8').includes('async function ensureNotesReady('),
+  'capture-unicode.mjs: note readiness gate missing');
+const buildNotesPy = fs.readFileSync(path.join(ROOT, 'tools', 'build-chart-notes.py'), 'utf8');
+check(/--font/.test(buildNotesPy), 'build-chart-notes.py: note font generation missing');
+check(buildNotesPy.includes('def nameslist_notes(') && buildNotesPy.includes("['nl', 's', section]"),
+  'build-chart-notes.py: NamesList annotation merge missing');
+check(buildNotesPy.includes('def merge_nameslist_notes(') && buildNotesPy.includes('skipped duplicate/section'),
+  'build-chart-notes.py: NamesList duplicate annotation filtering missing');
+check(buildNotesPy.includes('unicodedata.normalize') && buildNotesPy.includes("unicodedata.category(ch)[0] in ('L', 'N', 'M')"),
+  'build-chart-notes.py: duplicate skeleton must preserve Unicode transliteration letters');
+check(buildNotesPy.includes("'ucs': ucs") && buildNotesPy.includes("return ['g', glyph_uses[key][0], ratio, dy, ucs]"),
+  'build-chart-notes.py: note glyph segments must carry the real PDF Unicode');
+check(buildNotesPy.includes('def _page_font_bounds(') && buildNotesPy.includes('ProcessPoolExecutor(max_workers=workers)'),
+  'build-chart-notes.py: font bounds cache must use worker processes');
+check(buildNotesPy.includes("raw_chars.append(") && buildNotesPy.includes("line.get('raw_chars', [])"),
+  'build-chart-notes.py: glyph Unicode must be matched from PDF rawdict chars');
+check(atlasJs.includes('function noteEmbeddedUcs(seg)') &&
+  atlasJs.includes('const embedded = noteEmbeddedUcs(seg);') &&
+  atlasJs.includes('NOTE_REPLACEMENT_UCS'),
+  'atlas.js: note glyph rendering must prefer valid embedded Unicode');
+check(atlasJs.includes('Object.keys(byTag).forEach((tag) => { if (!tags.includes(tag)) tags.push(tag); });'),
+  'atlas.js: rare PDF source tags must not be filtered out');
+check(atlasJs.includes('function namesListBlockMarkup(') && atlasJs.includes('NAMESLIST_MARKERS') &&
+  atlasJs.includes('class="jrow jnote"') && !atlasJs.includes('class="nlcode"') &&
+  !atlasJs.includes('class="nlsection"'),
+  'atlas.js: NamesList annotations must render as note rows only');
+check(atlasJs.includes('function namesListNoteCodePoints(') &&
+  atlasJs.includes("entry[0] === 'nl' ? namesListNoteCodePoints(entry) : noteEntryCodePoints(entry)"),
+  'atlas.js: NamesList note glyph shards must be prefetched');
+check(atlasJs.includes("'nlchartglyph'") && atlasJs.includes('const target = base * 1.15;') &&
+  !atlasJs.includes('nlheadglyph'),
+  'atlas.js: NamesList inline glyph sizing missing');
+check(!atlasJs.includes('jcombining') && atlasJs.includes('dotted-circle placeholder as a separate glyph') &&
+  atlasJs.includes("combiningNoteCps.has(noteEmbeddedUcs(list[i + 1]))"),
+  'atlas.js: note combining marks must not duplicate the dotted-circle base');
+check(atlasJs.includes("line('ALIAS:', dash(strings[row[12]] || strings[row[11]] || ''))") &&
+  atlasJs.includes("line('DECOMPOSITION:', dash(strings[row[9]] || ''))"),
+  'atlas.js: alias/decomposition must read UnicodeData case and decomposition fields');
 
 const loader = fs.readFileSync(path.join(ROOT, 'chart-glyphs-loader.js'), 'utf8');
 const shards = [...loader.matchAll(/chart-glyphs-\d+\.js/g)].map((m) => m[0]);
@@ -204,11 +286,116 @@ check(renderPlan.capturer.parallel >= 1 && renderPlan.capturer.parallel <= 4 &&
 check(config.paths.outputRoot === '' && config.environment.threads === 2 && config.runtime.resume === true,
   'video config: cross-platform path/environment/runtime defaults missing');
 check(config.collector.keepFrames === false, 'video config: raw frame retention must default to off');
+check(config.environment.computeMode === 'smart' && config.runtime.resumePolicy === 'ask' &&
+  RESUME_POLICIES.join(',') === 'ask,reuse,clean' && normalizeResumePolicy('CLEAN') === 'clean',
+  'video config: compute mode and resume policy defaults missing');
+check(COMPUTE_MODE_INFO.map((item) => item.id).join(',') === 'smart,single,multi,extreme,custom',
+  'render runtime: compute mode metadata missing');
+const planHardware = {
+  cpus: 16,
+  totalMB: 32768,
+  freeMB: 12288,
+  bgm: true,
+  encoders: { qsv: true, nvenc: false },
+  encoderProbes: {
+    qsv: { codec: 'h264_qsv', ok: true, skipped: false, detail: 'PROBE OK' },
+    nvenc: { codec: 'h264_nvenc', ok: false, skipped: true, detail: 'PROBE SKIPPED' }
+  }
+};
+function planForMode(mode) {
+  const planned = JSON.parse(JSON.stringify(config));
+  planned.selection = { mode: 'ranges', ranges: ['U+0000-U+007F'] };
+  planned.environment.computeMode = mode;
+  planned.environment.encoderConcurrent = 0;
+  delete planned.environment.videoEncoder;
+  planned.collector.capturers = 0;
+  planned.collector.parallel = 1;
+  planned.collector.shards = 0;
+  return buildRenderPlan(planned, planHardware);
+}
+const singlePlan = planForMode('single');
+const multiPlan = planForMode('multi');
+const extremePlan = planForMode('extreme');
+check(singlePlan.compute.mode === 'single' && singlePlan.capturer.capturers === 1 &&
+  singlePlan.capturer.shards === 1 && singlePlan.merger.concurrent === 1 && singlePlan.merger.threads === 1,
+  'render runtime: SINGLE mode must force one worker, one encoder and one thread');
+check(multiPlan.compute.mode === 'multi' && multiPlan.capturer.capturers >= 2 &&
+  multiPlan.merger.concurrent >= 2 && multiPlan.capturer.auto === true,
+  'render runtime: MULTI mode must allocate parallel workers and encoders');
+check(extremePlan.compute.mode === 'extreme' && extremePlan.capturer.capturers >= multiPlan.capturer.capturers &&
+  extremePlan.merger.mode === 'h264_qsv' && extremePlan.capturer.staggerSec === 0,
+  'render runtime: EXTREME mode must raise the budget and prefer the available GPU encoder');
+const tuned = autoTune(planHardware, { config: { environment: { computeMode: 'single' } } });
+check(tuned.mode === 'single' && tuned.crf === 23 && tuned.reasons.some((text) => text.includes('MODE SINGLE')),
+  'render runtime: auto tune must expose a mode-specific budget and reasons');
+const resumeTemp = fs.mkdtempSync(path.join(os.tmpdir(), 'unicode-resume-'));
+try {
+  const resumeConfig = JSON.parse(JSON.stringify(config));
+  resumeConfig.paths.outputRoot = resumeTemp;
+  fs.mkdirSync(path.join(resumeTemp, 'segments'), { recursive: true });
+  fs.writeFileSync(path.join(resumeTemp, 'segments', 'seg_0000000_0006000.mp4'), 'old');
+  const resumeId = taskId(resumeConfig, ['--out-root', resumeTemp]);
+  fs.writeFileSync(path.join(resumeTemp, '.render-state.json'), JSON.stringify({
+    taskId: resumeId, status: 'interrupted', doneSegments: 1, framesDone: 6000
+  }));
+  const partialDecision = resumeDecision(resumeTemp, resumeConfig);
+  check(partialDecision.needsChoice && partialDecision.recommendation === 'resume' &&
+    partialDecision.taskMatches && partialDecision.segments === 1,
+    'resume decision: matching interrupted task must recommend reuse');
+  const changedConfig = JSON.parse(JSON.stringify(resumeConfig));
+  changedConfig.collector.fps = 20;
+  check(resumeDecision(resumeTemp, changedConfig).recommendation === 'clean',
+    'resume decision: changed config must recommend cleaning old parts');
+  fs.writeFileSync(path.join(resumeTemp, '.stale-segments.json'), JSON.stringify(['seg_0000000_0006000.mp4']));
+  check(resumeDecision(resumeTemp, resumeConfig).recommendation === 'clean',
+    'resume decision: stale segments must recommend cleaning old parts');
+  const control = writeRenderControl(resumeTemp, { capturers: 2, frozen: true, encoderConcurrent: 4 });
+  const reread = readRenderControl(resumeTemp);
+  check(control.capturers === 2 && reread.frozen === true && reread.encoderConcurrent === 4,
+    'render control: mid-run allocation and freeze patch must be readable');
+} finally {
+  fs.rmSync(resumeTemp, { recursive: true, force: true });
+}
 for (const name of ['video-config.full-atlas.json', 'video-config.full-keepframes.json', 'video-config.unicode18-new.json']) {
   const clientConfig = JSON.parse(fs.readFileSync(path.join(ROOT, name), 'utf8'));
-  check(clientConfig.collector.keepFrames === false, name + ': raw frame retention must default to off');
+  check(clientConfig.collector.keepFrames === (name === 'video-config.full-atlas.json'),
+    name + ': frame retention must follow the delivery config');
   check(path.basename(clientConfig.compositor.video) === path.basename(clientConfig.collector.output),
     name + ': mux input must follow collector output');
+}
+const fullAtlasConfig = JSON.parse(fs.readFileSync(path.join(ROOT, 'video-config.full-atlas.json'), 'utf8'));
+check(fullAtlasConfig.collector.fps === 10 && fullAtlasConfig.collector.capturers === 16 &&
+  fullAtlasConfig.collector.shards === 32 && fullAtlasConfig.environment.encoderConcurrent === 4 &&
+  fullAtlasConfig.environment.videoEncoder === 'h264_qsv' &&
+  fullAtlasConfig.environment.computeMode === 'custom' &&
+  fullAtlasConfig.introOutro.introFrames === 150 && fullAtlasConfig.introOutro.outroFrames === 100 &&
+  fullAtlasConfig.compositor.segmentMaxHours === 9.9,
+  'video-config.full-atlas.json: high-parallel capture must keep 10fps delivery timing and QSV encoder');
+const captureSource = fs.readFileSync(path.join(ROOT, 'tools', 'capture-unicode.mjs'), 'utf8');
+check(captureSource.includes('--force_high_performance_gpu') &&
+  fs.readFileSync(path.join(ROOT, 'tools', 'capture-intro-outro.mjs'), 'utf8').includes('--force_high_performance_gpu'),
+  'capture scripts: Chromium must be pinned to the discrete GPU');
+check(captureSource.includes('if (bad || loaded) {') &&
+  captureSource.includes('for(const n of want){if(window.chartShardReady'),
+  'capture-unicode.mjs: lazily loaded shards must be ready before screenshot');
+check(fullAtlasConfig.environment.cdpPipeline === false,
+  'video-config.full-atlas.json: CDP batch pipeline must stay off to keep frame order');
+const staleTemp = fs.mkdtempSync(path.join(os.tmpdir(), 'unicode-stale-'));
+try {
+  const stem = 'seg_0000000_0006000';
+  fs.mkdirSync(path.join(staleTemp, 'segments'), { recursive: true });
+  fs.mkdirSync(path.join(staleTemp, 'frames', stem), { recursive: true });
+  fs.writeFileSync(path.join(staleTemp, 'segments', stem + '.mp4'), 'old');
+  fs.writeFileSync(path.join(staleTemp, 'frames', stem, 'frame_0000001.png'), 'old');
+  fs.writeFileSync(path.join(staleTemp, '.render-state.json'), JSON.stringify({ status: 'running', doneSegments: 1 }));
+  const invalidated = invalidateSegment(staleTemp, stem);
+  check(isSegmentStale(staleTemp, stem + '.mp4'), 'stale segments: invalidated segment must be remembered');
+  check(invalidated.removedVideo && invalidated.removedFrames, 'stale segments: old MP4 and frames must be removed');
+  check(!fs.existsSync(path.join(staleTemp, 'segments', stem + '.mp4')), 'stale segments: MP4 still exists');
+  check(!fs.existsSync(path.join(staleTemp, 'frames', stem)), 'stale segments: frame directory still exists');
+  check(scanSegments(staleTemp) === 0, 'stale segments: invalidated segment must not count as done');
+} finally {
+  fs.rmSync(staleTemp, { recursive: true, force: true });
 }
 const linkedLegacy = linkCollectorOutput({ collector: { output: 'auto-main.mp4' }, compositor: { video: 'old.mp4' } });
 check(linkedLegacy.compositor.video === 'auto-main.mp4',
@@ -231,7 +418,7 @@ check(etaEstimate.remainingSec === 600 && /^0:10:00$/.test(etaEstimate.label),
   'render runtime: remaining-time estimate missing or invalid');
 const guiHtml = fs.readFileSync(path.join(ROOT, 'video-config.html'), 'utf8');
 check(/function syncMainVideoName\(\)\{[\s\S]*?data-cli-name="output"[\s\S]*?data-cli-name="video"/.test(guiHtml) &&
-  /setOn\('renderMux', mx\.renderMux !== false\);\s*syncMainVideoName\(\);/.test(guiHtml),
+  /setOn\('renderMux'[\s\S]*?syncMainVideoName\(\);/.test(guiHtml),
   'video-config.html: main video name must auto-follow collector source in compositor and CLI');
 check(guiHtml.includes('id="tool"'), 'video-config.html: TOOL field missing');
 check(/id="tool"[^>]*readonly/.test(guiHtml), 'video-config.html: TOOL field must be readonly');
@@ -249,9 +436,22 @@ check(guiHtml.includes('id="parallel"') && guiHtml.includes('CAPTURERS / 0=AUTO'
   guiHtml.includes('id="presetRecommended"'), 'video-config.html: capturer/split controls missing');
 check(guiHtml.includes('id="concurrencyCapturers"') && guiHtml.includes('id="concurrencyCompositor"') &&
   guiHtml.includes('1 / SERIAL'), 'video-config.html: serial compositor summary missing');
+check(guiHtml.includes('id="computeModeRow"') && guiHtml.includes('data-mode="extreme"') &&
+  guiHtml.includes('id="allocationTable"') && guiHtml.includes('id="allocFrozen"'),
+  'video-config.html: compute mode selector or smart allocation table missing');
+check(guiHtml.includes('id="resumePolicyRow"') && guiHtml.includes('id="resumeModal"') &&
+  guiHtml.includes('id="resumeKeepBtn"') && guiHtml.includes('id="resumeCleanBtn"') &&
+  guiHtml.includes('/api/render/inspect'),
+  'video-config.html: old-segment reuse/clean dialog missing');
+check(guiHtml.includes('id="freezeBtn"') && guiHtml.includes('id="thawBtn"') &&
+  guiHtml.includes('id="autoFreezeToggle"') && guiHtml.includes('/api/render/freeze'),
+  'video-config.html: mid-run freeze controls missing');
 check(guiHtml.includes('id="outRoot"') && guiHtml.includes('id="startBtn"') &&
   guiHtml.includes('id="discardBtn"') && guiHtml.includes('id="renderFill"'),
   'video-config.html: render control panel missing');
+check(guiHtml.includes('id="invalidateSegment"') && guiHtml.includes('id="invalidateBtn"') &&
+  guiHtml.includes('/api/render/invalidate-segment'),
+  'video-config.html: targeted segment rebuild control missing');
 check(guiHtml.includes('id="cliCommand"') && guiHtml.includes('id="cliPreviewBtn"') &&
   guiHtml.includes('id="cliRunBtn"') && guiHtml.includes('id="cliFields"'),
   'video-config.html: CLI parity panel missing');
@@ -270,8 +470,15 @@ const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
 check(readme.includes('## Quick start (English)') && readme.includes('### GUI / CLI reference (English)'),
   'README.md: English onboarding docs missing');
 const packageJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-check(packageJson.scripts.gui === 'node tools/render-gui.mjs' && packageJson.scripts['check:env'],
-  'package.json: GUI entry points missing');
+check(packageJson.scripts.gui === 'node tools/render-gui.mjs' && packageJson.scripts['check:env'] &&
+  packageJson.scripts['check:glyphs'] === 'node tools/quality-audit.mjs glyphs' &&
+  packageJson.scripts['audit:video'] === 'node tools/quality-audit.mjs frames',
+  'package.json: GUI and quality-audit entry points missing');
+check(fs.readFileSync(path.join(ROOT, 'tools', 'render-video.mjs'), 'utf8').includes('quality-audit.mjs') &&
+  fs.readFileSync(path.join(ROOT, 'tools', 'render-video.mjs'), 'utf8').includes('skip-glyph-check'),
+  'render-video.mjs: glyph coverage preflight missing');
+check(fs.readFileSync(path.join(ROOT, 'tools', 'mux-video.mjs'), 'utf8').includes('MUX_FRAME_MISMATCH'),
+  'mux-video.mjs: output frame validation missing');
 const bootstrapJs = fs.readFileSync(path.join(ROOT, 'tools/bootstrap.mjs'), 'utf8');
 check(bootstrapJs.includes('WHAT THIS DOES') && bootstrapJs.includes('STEP 1/4') &&
   bootstrapJs.includes('STEP 4/4') && bootstrapJs.includes('Gyan.FFmpeg'),
@@ -281,19 +488,32 @@ check(/\/api\/render\/state/.test(guiServerJs) && /\/api\/render\/discard/.test(
   /\/api\/cli\/options/.test(guiServerJs) && /\/api\/cli\/run/.test(guiServerJs) &&
   /\/api\/storage\/estimate/.test(guiServerJs) && /estimateEta/.test(guiServerJs) &&
   /TASK_ALREADY_RUNNING/.test(guiServerJs) && /UNSUPPORTED_ENVIRONMENT/.test(guiServerJs) &&
-  /MIN_TOTAL_MB/.test(guiServerJs) && /guardEnvironment/.test(guiServerJs),
-  'render-gui.mjs: single-task, CLI or hardware guard APIs missing');
+  /MIN_TOTAL_MB/.test(guiServerJs) && /guardEnvironment/.test(guiServerJs) &&
+  /\/api\/render\/invalidate-segment/.test(guiServerJs) && /quality-audit/.test(guiServerJs) &&
+  /\/api\/render\/inspect/.test(guiServerJs) && /\/api\/render\/retune/.test(guiServerJs) &&
+  /\/api\/render\/freeze/.test(guiServerJs) && /skip-glyph-check/.test(guiServerJs),
+  'render-gui.mjs: single-task, resume, retune, freeze or hardware guard APIs missing');
 const runtimeJs = fs.readFileSync(path.join(ROOT, 'tools/render-runtime.mjs'), 'utf8');
-check(/acquireTaskLock/.test(runtimeJs) && /buildRenderPlan/.test(runtimeJs) && /killProcessTree/.test(runtimeJs),
-  'render-runtime.mjs: lock/plan/process helpers missing');
+check(/acquireTaskLock/.test(runtimeJs) && /buildRenderPlan/.test(runtimeJs) && /killProcessTree/.test(runtimeJs) &&
+  /invalidateSegment/.test(runtimeJs) && /readStaleSegments/.test(runtimeJs) &&
+  /readRenderControl/.test(runtimeJs) && /writeRenderControl/.test(runtimeJs) && /resumeDecision/.test(runtimeJs),
+  'render-runtime.mjs: lock/plan/control/resume helpers missing');
 const renderJs = fs.readFileSync(path.join(ROOT, 'tools/render-video.mjs'), 'utf8');
 check(/'--capturers'/.test(renderJs) && /'--parallel'/.test(renderJs) && /'--need-mb'/.test(renderJs),
   'render-video.mjs: capturer options not forwarded');
 check(/acquireTaskLock/.test(renderJs) && /buildRenderPlan/.test(renderJs) && /RENDER_INTERRUPTED/.test(renderJs) &&
   /no-resume/.test(renderJs), 'render-video.mjs: single-task lock/plan/interrupt support missing');
+check(/!DRY_RUN\s*\n?\s*\?\s*writeRenderManifest/.test(renderJs),
+  'render-video.mjs: manifest must not be written during --dry-run');
+check(/RESUME_POLICY/.test(renderJs) && /clearRenderControl/.test(renderJs) &&
+  /--no-resume/.test(renderJs),
+  'render-video.mjs: resume policy and dynamic control reset missing');
 const captureJs = fs.readFileSync(path.join(ROOT, 'tools/capture-unicode.mjs'), 'utf8');
 check(/existingFrames/.test(captureJs) && /framePattern/.test(captureJs) && /no-resume/.test(captureJs),
   'capture-unicode.mjs: frame-level resume support missing');
+check(/readRenderControl/.test(captureJs) && /encodeLockFiles/.test(captureJs) &&
+  /control\.encoderConcurrent/.test(captureJs),
+  'capture-unicode.mjs: encoder concurrency must follow the live control file');
 const introJs = fs.readFileSync(path.join(ROOT, 'tools/capture-intro-outro.mjs'), 'utf8');
 check(/FIXED_TOOL/.test(introJs), 'capture-intro-outro.mjs: fixed tool import missing');
 check(/autoRuntime/.test(introJs), 'capture-intro-outro.mjs: runtime must be derived');
@@ -302,6 +522,10 @@ const supervisorJs = fs.readFileSync(path.join(ROOT, 'tools/supervise-render.mjs
 check(/DEFAULT_NEED_MB/.test(supervisorJs) && /need-mb/.test(supervisorJs), 'supervise-render.mjs: adaptive memory threshold missing');
 check(/arg\(argv, 'capturers'/.test(supervisorJs) && /buildRenderPlan/.test(supervisorJs) &&
   /compositors: 1/.test(supervisorJs), 'supervise-render.mjs: auto capturer/serial compositor support missing');
+check(/liveControl/.test(supervisorJs) && /applyFreeze/.test(supervisorJs) &&
+  /suspendProcess/.test(supervisorJs) && /dynamic capturers/.test(supervisorJs) &&
+  /frozen: \[\.\.\.frozenShards\]/.test(supervisorJs),
+  'supervise-render.mjs: mid-run retune and process freeze support missing');
 const splitJs = fs.readFileSync(path.join(ROOT, 'tools/split-video.mjs'), 'utf8');
 check(/video_track_timescale=1000/.test(splitJs), 'split-video.mjs: BILIBILI_SAFE timescale missing');
 check(/'-c:a', 'aac'/.test(splitJs) && /'-b:a', '128k'/.test(splitJs), 'split-video.mjs: BILIBILI_SAFE audio settings missing');

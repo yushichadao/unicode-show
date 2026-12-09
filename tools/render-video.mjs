@@ -3,7 +3,7 @@
 // Writes a machine-readable state file so the render GUI can show live progress.
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
   HERE,
@@ -18,7 +18,8 @@ import {
   validateConfig,
   segmentsFromRanges,
   rangeCount,
-  formatRanges
+  formatRanges,
+  normalizeResumePolicy
 } from './video-config.mjs';
 import {
   initState,
@@ -29,7 +30,10 @@ import {
   acquireTaskLock,
   releaseTaskLock,
   cleanupTemp,
-  readState
+  readState,
+  taskId,
+  writeRenderManifest,
+  clearRenderControl
 } from './render-runtime.mjs';
 
 const argv = process.argv.slice(2);
@@ -40,6 +44,11 @@ validateConfig(config, ranges);
 const CONFIG_FILE = arg(argv, 'config', null);
 const DRY_RUN = hasArg(argv, 'dry-run');
 const OUT_ROOT = outputRootOf(config, argv);
+const RESUME_POLICY = normalizeResumePolicy(config.runtime?.resumePolicy);
+if (!DRY_RUN) {
+  clearRenderControl(OUT_ROOT);
+  if (RESUME_POLICY === 'clean') cleanupTemp(OUT_ROOT, { frames: true, segments: true, logs: false });
+}
 const LOG_PATH = path.join(OUT_ROOT, 'render.log');
 const TOTAL_SEGMENTS = segmentsFromRanges(ranges, config.collector.batch).length;
 if (!DRY_RUN) {
@@ -56,9 +65,27 @@ if (MISSING_FONTS.length) {
   console.error('REQUIRED FONTS MISSING: ' + MISSING_FONTS.join(', ') + ' / RUN npm run fonts THEN npm run setup');
   process.exit(2);
 }
+if (!DRY_RUN && !hasArg(argv, 'skip-collector') && !hasArg(argv, 'skip-glyph-check')) {
+  console.log('\nGLYPH COVERAGE CHECK:');
+  const glyphCheck = spawnSync(process.execPath, [path.join(HERE, 'quality-audit.mjs'), 'glyphs', ...sharedArgs()], {
+    stdio: 'inherit', windowsHide: true
+  });
+  if (glyphCheck.error || glyphCheck.status !== 0) {
+    console.error('GLYPH_COVERAGE_FAILED: selected code points have no usable PDF glyph path');
+    process.exit(2);
+  }
+}
 const PLAN = buildRenderPlan(config, ENV_INFO);
 process.env.UNICODE_CAPTURERS = String(PLAN.capturer.parallel);
 process.env.UNICODE_ENCODER_CONCURRENT = String(PLAN.merger.concurrent);
+process.env.UNICODE_VIDEO_ENCODER = PLAN.merger.mode;
+process.env.UNICODE_COMPUTE_MODE = PLAN.compute.mode;
+const PRIOR_STATE = DRY_RUN ? null : readState(OUT_ROOT);
+const CURRENT_TASK_ID = taskId(config, argv);
+if (PRIOR_STATE?.taskId && PRIOR_STATE.taskId !== CURRENT_TASK_ID) {
+  console.warn('CONFIG_CHANGED: previous taskId=' + PRIOR_STATE.taskId + ' current=' + CURRENT_TASK_ID +
+    ' / resume may reuse old segments; use --no-resume or REBUILD SEGMENT from the GUI');
+}
 const STATE = DRY_RUN ? null : initState(OUT_ROOT, config, argv, {
   stage: 'start',
   totalSegments: TOTAL_SEGMENTS,
@@ -90,6 +117,8 @@ function sharedArgs() {
 }
 
 function resumeArgs() {
+  if (RESUME_POLICY === 'clean') return ['--no-resume'];
+  if (RESUME_POLICY === 'reuse') return [];
   return hasArg(argv, 'no-resume') || config.runtime?.resume === false ? ['--no-resume'] : [];
 }
 
@@ -175,7 +204,24 @@ try {
     if (label === 'COLLECTOR' && STATE) scanSegments(OUT_ROOT, TOTAL_SEGMENTS);
   }
   const final = resolveOutput(config, argv, config.compositor.output);
+  const ext = path.extname(final);
+  const partPrefix = path.basename(final, ext) + '-part-';
+  const partsDir = path.dirname(final);
+  const parts = fs.existsSync(partsDir)
+    ? fs.readdirSync(partsDir).filter((name) => name.startsWith(partPrefix) && name.endsWith(ext)).sort()
+      .map((name) => path.join(partsDir, name))
+    : [];
   if (!DRY_RUN && !config.collector.keepFrames) cleanupTemp(OUT_ROOT, { frames: true, segments: false, logs: false });
+  const manifestPath = !DRY_RUN
+    ? writeRenderManifest(OUT_ROOT, config, argv, PLAN, ranges, {
+      collector: collectorVideo(),
+      intro: resolveOutput(config, argv, config.compositor.intro),
+      outro: resolveOutput(config, argv, config.compositor.outro),
+      final,
+      parts
+    })
+    : '(dry-run: no file written)';
+  console.log('MANIFEST', manifestPath);
   if (STATE) updateState(OUT_ROOT, {
     status: 'done',
     stage: 'done',

@@ -91,12 +91,13 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:var(--bg-de
 .regions .src{font:13px/1.3 var(--pixel)}
 .regions .code{font:12px/1.3 var(--pixel);color:var(--fg-soft)}
 .regions .slot.actual .src,.regions .slot.actual .code{color:var(--fg)}
-.jmap{position:absolute;left:var(--pad);top:50%;transform:translateY(-50%);width:620px;max-height:660px;display:grid;row-gap:6px;overflow:hidden;font:var(--data-size)/1.45 var(--pixel);color:var(--fg-soft)}
+.jmap{position:absolute;left:var(--pad);top:50%;transform:translateY(-50%);width:620px;max-height:760px;display:grid;row-gap:6px;overflow:hidden;font:var(--data-size)/1.45 var(--pixel);color:var(--fg-soft)}
 .jmap:empty{display:none}
 .jmap .jhead{font:var(--data-size)/1.45 var(--pixel);color:var(--muted)}
 .jmap .jrow{display:grid;grid-template-columns:18px minmax(0,1fr);column-gap:10px;align-items:baseline}
 .jmap .jmark{justify-self:start;text-align:left;color:var(--accent)}
 .jmap .jvalue{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--fg-soft)}
+.jmap .jsection .jvalue{color:var(--fg)}
 .jmap .jcode{color:var(--muted);margin-right:4px}
 .jmap .jname{color:var(--fg-soft);margin-left:1px}
 .jmap .jref .pdfchar{line-height:0}

@@ -12,6 +12,7 @@ const argv = process.argv.slice(2);
 const config = loadConfigFromArg(argv);
 applyEnvironment(config);
 const OUT_ROOT = outputRootOf(config, argv);
+const CONFIG_FILE = arg(argv, 'config', null);
 
 function withSuffix(file, suffix) {
   if (!suffix) return file;
@@ -20,18 +21,45 @@ function withSuffix(file, suffix) {
 }
 
 function input(name, label) {
-  const target = resolveOutput(config, argv, name);
-  if (!fs.existsSync(target)) {
-    console.error(`missing ${label}: ${target}`);
-    process.exit(1);
+  const candidates = [];
+  const add = (file) => { if (file && !candidates.includes(file)) candidates.push(file); };
+  add(resolveOutput(config, argv, name));
+  if (!path.isAbsolute(String(name))) {
+    add(path.resolve(ROOT, String(name)));
+    if (CONFIG_FILE && CONFIG_FILE !== 'true') {
+      add(path.resolve(path.dirname(path.resolve(ROOT, String(CONFIG_FILE))), String(name)));
+    }
   }
-  return target;
+  for (const candidate of candidates) {
+    if (fs.existsSync(candidate)) return candidate;
+  }
+  console.error(`missing ${label}: ${name}`);
+  console.error('searched: ' + candidates.join(' | '));
+  process.exit(1);
 }
 
 const FFMPEG = process.env.FFMPEG || 'ffmpeg';
+const FFPROBE = process.env.FFPROBE || 'ffprobe';
 if (FFMPEG !== 'ffmpeg' && !fs.existsSync(FFMPEG)) {
   console.error(`FFMPEG not found: ${FFMPEG}`);
   process.exit(1);
+}
+
+function probeVideo(file, label) {
+  const result = spawnSync(FFPROBE, [
+    '-v', 'error', '-select_streams', 'v:0',
+    '-show_entries', 'stream=nb_frames,width,height,r_frame_rate',
+    '-of', 'json', file
+  ], { encoding: 'utf8', windowsHide: true });
+  let stream = null;
+  try { stream = JSON.parse(result.stdout || '{}').streams?.[0] || null; } catch { /* invalid probe output */ }
+  const frames = Number(stream?.nb_frames);
+  if (result.error || result.status !== 0 || !stream || !Number.isFinite(frames) || frames <= 0) {
+    console.error(`cannot probe ${label}: ${file}`);
+    if (result.stderr) console.error(String(result.stderr).trim());
+    process.exit(1);
+  }
+  return { file, label, frames, width: stream.width, height: stream.height, fps: stream.r_frame_rate };
 }
 
 const NOPua = hasArg(argv, 'nopua');
@@ -41,6 +69,16 @@ const outroName = arg(argv, 'outro', null) ?? withSuffix(config.compositor.outro
 const intro = input(introName, 'intro video');
 const video = input(arg(argv, 'video', config.compositor.video), 'main video');
 const outro = input(outroName, 'outro video');
+const inputs = [probeVideo(intro, 'intro video'), probeVideo(video, 'main video'), probeVideo(outro, 'outro video')];
+const expectedFrames = inputs.reduce((sum, item) => sum + item.frames, 0);
+const reference = inputs[0];
+for (const item of inputs.slice(1)) {
+  if (item.width !== reference.width || item.height !== reference.height || item.fps !== reference.fps) {
+    console.error(`MUX_INPUT_MISMATCH: ${item.label} ${item.width}x${item.height} ${item.fps} != ${reference.width}x${reference.height} ${reference.fps}`);
+    process.exit(1);
+  }
+}
+console.log('MUX inputs:', inputs.map((item) => `${item.label}=${item.frames}`).join(' '), '| expected output frames:', expectedFrames);
 const noAudio = hasArg(argv, 'no-audio') || !!config.compositor.noAudio;
 const aacAudio = hasArg(argv, 'aac') || !!config.compositor.aac;
 const bgm = noAudio ? null : input(arg(argv, 'bgm', config.compositor.bgm), 'BGM');
@@ -76,4 +114,9 @@ if (result.status !== 0) {
   console.error('ffmpeg exit ' + result.status);
   process.exit(1);
 }
-console.log('MUX_DONE', out);
+const outputFrames = probeVideo(out, 'mux output').frames;
+if (outputFrames !== expectedFrames) {
+  console.error(`MUX_FRAME_MISMATCH: output=${outputFrames} expected=${expectedFrames}`);
+  process.exit(1);
+}
+console.log('MUX_DONE', out, '| frames:', outputFrames);

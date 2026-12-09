@@ -43,9 +43,33 @@ const FFPROBE = process.env.FFPROBE || (FFMPEG === 'ffmpeg'
   ? 'ffprobe'
   : path.join(path.dirname(FFMPEG), 'ffprobe' + (process.platform === 'win32' ? '.exe' : '')));
 const THREADS = Math.max(1, Number(config.environment?.threads) || 2);
+const VIDEO_ENCODER = String(process.env.UNICODE_VIDEO_ENCODER || 'libx264');
 const FPS = Number(config.collector.fps) || 10;
 const W = 1920;
 const H = 1080;
+
+function encoderArgs() {
+  const crf = Number(config.collector.crf ?? 18);
+  const preset = String(config.collector.preset || 'veryfast');
+  if (VIDEO_ENCODER === 'h264_qsv') {
+    return ['-c:v', 'h264_qsv', '-low_power', '1', '-global_quality', String(crf)];
+  }
+  if (VIDEO_ENCODER === 'h264_nvenc') {
+    return ['-c:v', 'h264_nvenc', '-gpu', '0', '-preset', 'p4', '-tune', 'hq',
+      '-rc', 'constqp', '-qp', String(crf)];
+  }
+  return ['-c:v', 'libx264', '-preset', preset, '-crf', String(crf), '-threads', String(THREADS)];
+}
+
+function pixelFormatArgs() {
+  return VIDEO_ENCODER === 'h264_qsv' ? [] : ['-pix_fmt', 'yuv420p'];
+}
+
+function chromiumGpuArgs() {
+  if (process.platform !== 'win32') return ['--enable-gpu', '--ignore-gpu-blocklist'];
+  return ['--enable-gpu', '--use-gl=angle', '--use-angle=d3d11', '--ignore-gpu-blocklist',
+    '--enable-gpu-rasterization', '--force_high_performance_gpu'];
+}
 
 function loadPlaywright() {
   try {
@@ -324,7 +348,8 @@ async function captureClip(name, clip, out) {
 
   const launchOptions = {
     headless: true,
-    args: ['--no-sandbox', '--force-color-profile=srgb', '--hide-scrollbars', '--font-render-hinting=none']
+    args: ['--no-sandbox', '--force-color-profile=srgb', '--hide-scrollbars', '--font-render-hinting=none',
+      ...chromiumGpuArgs()]
   };
   if (process.env.UNICODE_CHROMIUM_PATH) launchOptions.executablePath = process.env.UNICODE_CHROMIUM_PATH;
   const browser = await chromium.launch(launchOptions);
@@ -375,9 +400,8 @@ async function captureClip(name, clip, out) {
   const res = spawnSync(FFMPEG, [
     '-y', '-loglevel', 'error', '-framerate', String(FPS),
     '-i', path.join(framesDir, 'frame_%07d.png'),
-    '-c:v', 'libx264', '-preset', String(config.collector.preset || 'veryfast'),
-    '-crf', String(config.collector.crf ?? 18), '-threads', String(THREADS),
-    '-pix_fmt', 'yuv420p', '-r', String(FPS), '-movflags', '+faststart', out
+    ...encoderArgs(),
+    ...pixelFormatArgs(), '-r', String(FPS), '-movflags', '+faststart', out
   ], { encoding: 'utf8', windowsHide: true, maxBuffer: 32 * 1024 * 1024 });
   if (res.status !== 0) throw new Error('ffmpeg failed: ' + (res.stderr || '').slice(-1000));
 

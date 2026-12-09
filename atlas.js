@@ -423,7 +423,9 @@
       return prefixes.map((prefix) => ({ tag: prefix, glyph: byPrefix[prefix] || null, source: byPrefix[prefix] || null, fixed: true }));
     }
     if (fixedTags) {
-      return fixedTags.map((tag) => {
+      const tags = fixedTags.slice();
+      Object.keys(byTag).forEach((tag) => { if (!tags.includes(tag)) tags.push(tag); });
+      return tags.map((tag) => {
         const item = byTag[tag] || null;
         return { tag: tag, glyph: item, source: item, fixed: true };
       });
@@ -489,7 +491,10 @@
       const glyph = matched ? chartGlyph(code, '') : null;
       const pathKey = typeof item[2] === 'string' ? item[2] : '';
       const pathGlyph = pathKey ? radicalPaths[pathKey] : null;
-      const fallbackGlyph = !matched && Number.isFinite(code) ? radicalChartGlyph(code) : null;
+      const charCp = Array.from(String(item[0] || ''))[0]?.codePointAt(0);
+      const tokenGlyph = !matched && Number.isFinite(code) ? radicalChartGlyph(code) : null;
+      const charGlyph = Number.isFinite(charCp) ? radicalChartGlyph(charCp) : null;
+      const fallbackGlyph = tokenGlyph || charGlyph;
       const mark = glyph || pathGlyph || fallbackGlyph
         ? '<span class="radical-svg">' + chartSvg(glyph || pathGlyph || fallbackGlyph, size) + '</span>'
         : '<b>' + escapeHtml(item[0]) + '</b>';
@@ -629,8 +634,19 @@
 
   const NOTE_PIXEL_UNICODE = new Set([0x00A0, 0x2022, 0x2192]);
   const NOTE_BASE_GLYPH = 983074;
+  const NOTE_REPLACEMENT_UCS = 0xFFFD;
+  const combiningNoteCps = new Set();
+  records.forEach((row) => {
+    if ((strings[row[2]] || '').charAt(0) === 'M') combiningNoteCps.add(row[0]);
+  });
 
   const NOTE_CODE_RE = /[0-9A-F]{4,6}/g;
+
+  function noteEmbeddedUcs(seg) {
+    return Number.isFinite(seg[4]) && seg[4] > 0 && seg[4] !== NOTE_REPLACEMENT_UCS
+      ? seg[4]
+      : 0;
+  }
 
   function noteCodePoints(segments) {
     const list = typeof segments === 'string' ? [['t', segments]] : (segments || []);
@@ -659,6 +675,7 @@
     notePuaCpMap = new Map();
     Object.keys(chartNotes).forEach((key) => {
       (chartNotes[key] || []).forEach((entry) => {
+        if (entry[0] === 'nl') return;
         const cps = noteEntryCodePoints(entry);
         const segs = entry[0] === 'r' ? entry[2] : entry[1];
         let index = 0;
@@ -672,8 +689,9 @@
     return notePuaCpMap;
   }
 
-  function noteGlyphFromSegment(seg, cp, combining) {
-    const resolved = Number.isFinite(cp) ? cp : notePuaCp().get(seg[1]);
+  function noteGlyphFromSegment(seg, cp) {
+    const embedded = noteEmbeddedUcs(seg);
+    const resolved = embedded || (Number.isFinite(cp) ? cp : notePuaCp().get(seg[1]));
     const glyph = Number.isFinite(resolved) ? chartGlyph(resolved, '') : null;
     return noteChartGlyph(glyph || PDF_PLACEHOLDER.reserved);
   }
@@ -693,18 +711,16 @@
         if (afterGlyph && text && !/^\s/.test(text)) out += ' ';
         out += escapeHtml(text);
         afterGlyph = false;
-      } else if (seg[0] === 'g' && seg[1] === NOTE_BASE_GLYPH && i + 1 < list.length &&
-                 list[i + 1][0] === 'g' && list[i + 1][3]) {
-        // Combining marks are drawn over the dotted-circle placeholder in
-        // Code Charts; inline text would place them beside it.
-        out += noteGlyphFromSegment(seg, 0x25CC);
-        while (i + 1 < list.length && list[i + 1][0] === 'g' && list[i + 1][3]) {
-          i++;
-          out += noteGlyphFromSegment(list[i], pending.shift(), true);
-        }
-        afterGlyph = true;
+      } else if (seg[0] === 'g' && i + 1 < list.length && list[i + 1][0] === 'g' &&
+                 (seg[1] === NOTE_BASE_GLYPH || noteEmbeddedUcs(seg) === 0x24) &&
+                 combiningNoteCps.has(noteEmbeddedUcs(list[i + 1]))) {
+        // Code Charts emit the dotted-circle placeholder as a separate glyph
+        // run, but the chart glyph for the following mark already contains
+        // that dotted circle. Its PDF text layer often maps it to '$', so
+        // recognise it by the following combining mark rather than a fixed PUA.
+        continue;
       } else {
-        out += noteGlyphFromSegment(seg, pending.shift());
+        out += noteGlyphFromSegment(seg, noteEmbeddedUcs(seg) ? undefined : pending.shift());
         afterGlyph = true;
       }
     }
@@ -717,14 +733,34 @@
       const cp = ch.codePointAt(0);
       if (cp === 0x00A0) { out += ' '; continue; }
       if (cp < 128 || NOTE_PIXEL_UNICODE.has(cp)) { out += escapeHtml(ch); continue; }
-      out += noteChartGlyph(chartGlyph(cp, '') || PDF_PLACEHOLDER.reserved);
+      out += noteChartGlyph(chartGlyph(cp, '') || PDF_PLACEHOLDER.reserved, 'nlchartglyph');
     }
     return out;
   }
 
-  function noteChartGlyph(glyph) {
+  function noteChartGlyph(glyph, extraClass) {
     const units = glyph.u || 1000;
-    return '<svg class="jchartglyph" data-units="' + units + '" viewBox="-80 ' + (-units) + ' ' + (units + 160) + ' ' + (units + 160) + '" preserveAspectRatio="xMidYMid meet"><g transform="scale(1,-1)"><path d="' + glyph.p + '" fill="currentColor"/></g></svg>';
+    return '<svg class="jchartglyph' + (extraClass ? ' ' + extraClass : '') + '" data-units="' + units + '" viewBox="-80 ' + (-units) + ' ' + (units + 160) + ' ' + (units + 160) + '" preserveAspectRatio="xMidYMid meet"><g transform="scale(1,-1)"><path d="' + glyph.p + '" fill="currentColor"/></g></svg>';
+  }
+
+  function fitNoteLayout() {
+    const host = el('jmap');
+    if (!host || !host.childElementCount) return;
+    host.style.fontSize = '';
+    host.style.lineHeight = '';
+    host.style.rowGap = '';
+    const rows = host.querySelectorAll('.jrow').length;
+    const gap = rows > 18 ? 2 : 6;
+    let size = parseFloat(getComputedStyle(host).fontSize) || 17;
+    for (; size > 10; size -= 0.5) {
+      host.style.fontSize = size.toFixed(1) + 'px';
+      host.style.lineHeight = size <= 12 ? '1.25' : '1.35';
+      host.style.rowGap = gap + 'px';
+      if (host.scrollHeight <= host.clientHeight) return;
+    }
+    host.style.fontSize = '10px';
+    host.style.lineHeight = '1.2';
+    host.style.rowGap = '0px';
   }
 
   function fitNoteChartGlyphs() {
@@ -737,25 +773,55 @@
       try {
         const b = path.getBBox();
         const units = parseFloat(svg.getAttribute('data-units')) || 1000;
-        const scale = base * 1.5 / units;
+        const nl = svg.classList.contains('nlchartglyph');
         svg.setAttribute('viewBox', [b.x, -(b.y + b.height), b.width, b.height].join(' '));
-        svg.style.width = (b.width * scale).toFixed(2) + 'px';
-        svg.style.height = (b.height * scale).toFixed(2) + 'px';
-        svg.style.verticalAlign = (b.y * scale).toFixed(2) + 'px';
+        if (nl) {
+          const target = base * 1.15;
+          const descent = 1 - (b.y + b.height) / b.height;
+          svg.style.width = (target * b.width / b.height).toFixed(2) + 'px';
+          svg.style.height = target.toFixed(2) + 'px';
+          svg.style.verticalAlign = (-target * descent).toFixed(2) + 'px';
+        } else {
+          const scale = base * 1.5 / units;
+          const width = b.width * scale;
+          svg.style.width = width.toFixed(2) + 'px';
+          svg.style.height = (b.height * scale).toFixed(2) + 'px';
+          svg.style.verticalAlign = (b.y * scale).toFixed(2) + 'px';
+        }
         svg.style.lineHeight = '0';
       } catch (_) {}
     });
   }
 
+  const NAMESLIST_MARKERS = { '*': '•', 'x': '→', '#': '≈', '=': '=', ':': '≡', '~': '~', '%': '※', '@+': '•' };
+  function namesListNoteCodePoints(entry) {
+    const out = [];
+    for (const ch of String(entry[2] || '')) {
+      const cp = ch.codePointAt(0);
+      if (cp > 127 && !NOTE_PIXEL_UNICODE.has(cp) && !out.includes(cp)) out.push(cp);
+    }
+    return out;
+  }
+  function namesListBlockMarkup(cp, entries) {
+    return entries.filter((entry) => entry[1] !== 's').map((entry) => {
+      const mark = NAMESLIST_MARKERS[entry[1]] || '•';
+      return '<div class="jrow jnote"><span class="jmark">' + escapeHtml(mark) + '</span><span class="jvalue">' + noteTextMarkup(entry[2]) + '</span></div>';
+    }).join('');
+  }
+
   let noteRenderToken = 0;
   function renderNotes(cp) {
     const token = ++noteRenderToken;
+    window.__NOTE_CP = cp;
+    window.__NOTE_READY = false;
     const key = cp.toString(16).toUpperCase().padStart(4, '0');
     const entries = chartNotes[key] || [];
     const paint = () => {
       if (token !== noteRenderToken) return;
-      if (!entries.length) { el('jmap').innerHTML = ''; return; }
-      const rows = entries.map((entry) => {
+      if (!entries.length) { el('jmap').innerHTML = ''; window.__NOTE_READY = true; return; }
+      const pdfEntries = entries.filter((entry) => entry[0] !== 'nl');
+      const nlEntries = entries.filter((entry) => entry[0] === 'nl');
+      const rows = pdfEntries.map((entry) => {
         if (entry[0] === 'r') {
           const refCp = /^[0-9A-F]{4,6}$/.test(entry[1]) ? parseInt(entry[1], 16) : NaN;
           const eGlyph = Number.isFinite(refCp) ? chartGlyph(refCp, '') : null;
@@ -773,12 +839,17 @@
         const split = splitNoteMarker(entry[1]);
         return '<div class="jrow jnote"><span class="jmark">' + escapeHtml(split[0]) + '</span><span class="jvalue">' + noteSegmentsMarkup(split[1]) + '</span></div>';
       }).join('');
-      el('jmap').innerHTML = '<div class="jhead">CHART NOTES:</div>' + rows;
+      const noteRows = rows + namesListBlockMarkup(cp, nlEntries);
+      el('jmap').innerHTML = noteRows ? '<div class="jhead">CHART NOTES:</div>' + noteRows : '';
       fitNoteChartGlyphs();
+      fitNoteLayout();
+      fitNoteChartGlyphs();
+      window.__NOTE_READY = true;
     };
     const noteCps = [];
     entries.forEach((entry) => {
-      noteEntryCodePoints(entry).forEach((cp) => {
+      const cps = entry[0] === 'nl' ? namesListNoteCodePoints(entry) : noteEntryCodePoints(entry);
+      cps.forEach((cp) => {
         if (noteCps.indexOf(cp) === -1) noteCps.push(cp);
       });
     });
@@ -913,8 +984,8 @@
 
     el('meta').innerHTML =
       line('VERSION:', age ? readable('UNICODE ' + age) : '-') +
-      line('ALIAS:', dash(strings[row[12]] || strings[row[9]] || '')) +
-      line('DECOMPOSITION:', dash(strings[row[10]] || '')) +
+      line('ALIAS:', dash(strings[row[12]] || strings[row[11]] || '')) +
+      line('DECOMPOSITION:', dash(strings[row[9]] || '')) +
       line('FONT:', placeholder ? 'SpecialsUC6' : glyph ? glyph.f : hasChartLayer() ? 'PDF CHART REFERENCE' : 'PDF DATA UNAVAILABLE');
 
     const span = blockSpan[row[3]] || { first: cp, last: cp };

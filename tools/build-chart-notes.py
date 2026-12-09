@@ -6,20 +6,39 @@ import json
 import os
 import re
 import sys
+import unicodedata
+from concurrent.futures import ProcessPoolExecutor
 
 import pymupdf
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_ROOT = os.path.dirname(HERE)
-DEFAULT_PDF = os.path.join(DEFAULT_ROOT, '18.0.0', 'charts', 'CodeCharts.pdf')
+PARENT_ROOT = os.path.dirname(DEFAULT_ROOT)
+
+
+def _data_path(*parts):
+    """Resolve UCD inputs from the app root or its parent workspace."""
+    for base in (DEFAULT_ROOT, PARENT_ROOT):
+        candidate = os.path.join(base, *parts)
+        if os.path.exists(candidate):
+            return candidate
+    return os.path.join(DEFAULT_ROOT, *parts)
+
+
+DEFAULT_PDF = _data_path('18.0.0', 'charts', 'CodeCharts.pdf')
+DEFAULT_NAMESLIST = _data_path('18.0.0', 'ucd', 'NamesList.txt')
 PDF_NOTE_FONT = os.path.join(DEFAULT_ROOT, 'pdf-chart-notes.woff2')
 CP_LINE = re.compile(r'^[0-9A-F]{4,6}$')
+# Some chart pages put the glyph/name on the same line as the code point,
+# and others put only a glyph symbol after it. Both were being skipped.
+INLINE_CP_NAMED = re.compile(r'^([0-9A-F]{4,6})\b.*-\1\b')
+CP_GLYPH_ONLY = re.compile(r'^([0-9A-F]{4,6})\s*[^\s0-9A-Za-z]+$')
 NOTE_MARKERS = ('•', '→', '⁓', '=', '≈', '≡', '~')
 REF_SPLIT = re.compile(r'^([0-9A-F]{4,6})\s+(.+)$')
 REF_LINE = re.compile(r'^[0-9A-F]{4,6}\s+\S\s+[A-Z]')
 PIXEL_NOTE_CPS = {0x00A0, 0x2022, 0x2192}
 PUA_BASE = 0xF0000
-PROSE_FONT = re.compile(r'^(MyriadPro-|UCSMyriadPro|UCSSTIX|ArialNarrow$|Arial$)', re.I)
+PROSE_FONT = re.compile(r'^(MyriadPro-|UCSMyriadPro|ArialNarrow$|Arial$)', re.I)
 
 
 def is_prose_font(family):
@@ -166,6 +185,59 @@ def _page_xrefs(page):
     return mapping
 
 
+def _page_font_bounds(pdf_path, page_no):
+    """Compute (family, gid) bounds for one page; runs in a worker process."""
+    from fontTools.pens.boundsPen import BoundsPen
+
+    doc = pymupdf.open(pdf_path)
+    try:
+        page = doc[page_no]
+        pairs = set()
+        for trace in page.get_texttrace():
+            trace_fam = fam(trace['font'])
+            if is_prose_font(trace_fam):
+                continue
+            for char in trace['chars']:
+                if char[1] >= 0:
+                    pairs.add((trace_fam, char[1]))
+        if not pairs:
+            return {}
+        page_fonts = {}
+        for item in page.get_fonts(full=True):
+            fam_name = fam(item[3])
+            try:
+                ft = fontToolsFont(doc, item[0])
+                if ft:
+                    page_fonts[item[0]] = (ft, fam_name)
+            except Exception:
+                pass
+        result = {}
+        for trace_fam, gid in pairs:
+            for ft, fam_name in page_fonts.values():
+                if fam_norm(fam_name) != fam_norm(trace_fam) and fam_name != trace_fam:
+                    continue
+                try:
+                    order = ft.getGlyphOrder()
+                    if gid >= len(order):
+                        continue
+                    glyph_set = ft.getGlyphSet()
+                    pen = BoundsPen(glyph_set)
+                    try:
+                        glyph_set[order[gid]].draw(pen)
+                    except Exception:
+                        continue
+                    units = font_units(ft) or 2048
+                    if pen.bounds:
+                        result[(trace_fam, gid)] = (
+                            pen.bounds[0], pen.bounds[1], pen.bounds[2], pen.bounds[3], units)
+                    break
+                except Exception:
+                    continue
+        return result
+    finally:
+        doc.close()
+
+
 def _layout_lines(page):
     """Rebuild a page's lines from rawdict prose runs plus the PDF glyph draws."""
     raw = page.get_text('rawdict')
@@ -176,6 +248,7 @@ def _layout_lines(page):
             runs = []
             sizes = []
             full = ''
+            raw_chars = []
             for span in line.get('spans', []):
                 family = fam(span.get('font', ''))
                 size = float(span.get('size') or 0)
@@ -183,6 +256,7 @@ def _layout_lines(page):
                 for char in span.get('chars', []):
                     ch = ' ' if char['c'] == '\xa0' else char['c']
                     full += ch
+                    raw_chars.append((char['bbox'], ord(char['c']) if len(char['c']) == 1 else 0))
                     if not prose:
                         continue
                     runs.append({'kind': 't', 'text': ch, 'x': char['bbox'][0],
@@ -191,7 +265,7 @@ def _layout_lines(page):
                                  'origin': char.get('origin', (char['bbox'][0], char['bbox'][3]))[1]})
                     sizes.append(size)
             lines.append({'bbox': line['bbox'], 'runs': runs, 'sizes': sizes,
-                          'raw': full})
+                          'raw': full, 'raw_chars': raw_chars})
 
     buckets = {}
     for line in lines:
@@ -256,8 +330,21 @@ def _layout_lines(page):
             line = line_for(bbox)
             if line is None:
                 continue
+            ucs = char[0]
+            if not ucs:
+                best_cp = 0
+                best_score = 1e9
+                for char_bbox, char_cp in line.get('raw_chars', []):
+                    score = (abs(char_bbox[0] - bbox[0]) + abs(char_bbox[1] - bbox[1]) +
+                             abs((char_bbox[2] - char_bbox[0]) - (bbox[2] - bbox[0])) +
+                             abs((char_bbox[3] - char_bbox[1]) - (bbox[3] - bbox[1])))
+                    if score < best_score:
+                        best_score = score
+                        best_cp = char_cp
+                if best_score <= 6.0:
+                    ucs = best_cp
             line['runs'].append({'kind': 'g', 'family': family, 'size': size, 'xref': xref,
-                                 'gid': char[1], 'x': bbox[0], 'bbox': bbox,
+                                 'gid': char[1], 'x': bbox[0], 'bbox': bbox, 'ucs': ucs,
                                  'origin': char[2][1]})
 
     for line in lines:
@@ -313,7 +400,10 @@ def _line_segments(line, page_no, glyph_uses, font_bounds_cache=None):
             dy = round((ascent / base) - 1.0, 4)
             if abs(dy) < 0.05:
                 dy = 0.0
-        return ['g', glyph_uses[key][0], ratio, dy]
+        ucs = run.get('ucs') or 0
+        if ucs == 32 or ucs < 0 or ucs > 0x10FFFF:
+            ucs = 0
+        return ['g', glyph_uses[key][0], ratio, dy, ucs]
 
     def flush():
         nonlocal cluster
@@ -416,7 +506,117 @@ def _trim_segments(segments):
 
 
 def _skeleton(text):
-    return re.sub(r'[^0-9A-Za-z]+', '', clean(text))
+    """Normalise for duplicate detection without erasing transliteration letters."""
+    value = unicodedata.normalize('NFKC', clean(text)).casefold()
+    return ''.join(ch for ch in value if unicodedata.category(ch)[0] in ('L', 'N', 'M'))
+
+
+def _note_text(entry):
+    if entry[0] == 'nl':
+        return str(entry[2] or '')
+    segments = entry[2] if entry[0] == 'r' else entry[1]
+    return ''.join(seg[1] for seg in (segments or []) if seg[0] == 't')
+
+
+def _pdf_note_keys(entries):
+    skeletons = set()
+    refs = set()
+    for entry in entries or []:
+        if entry[0] == 'r':
+            refs.add(str(entry[1]).upper())
+        if entry[0] in ('n', 'r'):
+            skeleton = _skeleton(_note_text(entry))
+            if skeleton:
+                skeletons.add(skeleton)
+    return skeletons, refs
+
+
+def merge_nameslist_notes(notes, nameslist):
+    added = 0
+    skipped = 0
+    for key, entries in nameslist.items():
+        skeletons, refs = _pdf_note_keys(notes.get(key, []))
+        kept = []
+        for entry in entries:
+            if entry[1] == 's':
+                skipped += 1
+                continue
+            text = str(entry[2] or '')
+            if entry[1] == 'x':
+                ref = re.search(r'\b([0-9A-F]{4,6})\b', text.upper())
+                if ref and ref.group(1) in refs:
+                    skipped += 1
+                    continue
+            skeleton = _skeleton(text)
+            if skeleton and skeleton in skeletons:
+                skipped += 1
+                continue
+            if skeleton:
+                skeletons.add(skeleton)
+            kept.append(entry)
+            added += 1
+        if kept:
+            notes.setdefault(key, []).extend(kept)
+    print('merged NamesList annotations for', len(nameslist),
+          'code points; added', added, 'skipped duplicate/section', skipped)
+
+
+NAMESLIST_CODE = re.compile(r'^([0-9A-F]{4,6})\t')
+NAMESLIST_MARK = re.compile(r'^([*x#=:~%])\s*(.*)$')
+
+
+def nameslist_notes(path):
+    """Parse NamesList.txt annotations, including @ subheaders and all note kinds."""
+    notes = {}
+    section = ''
+    current = None
+    with open(path, encoding='utf-8-sig') as fh:
+        for raw in fh:
+            line = raw.rstrip('\r\n')
+            if not line:
+                continue
+            if line.startswith('@@'):
+                # Block/title headers reset the running column subheader.
+                section = ''
+                continue
+            if line.startswith('@+'):
+                text = clean(line.split('\t', 1)[-1])
+                if text and current:
+                    notes.setdefault(current, []).append(['nl', '@+', text])
+                continue
+            if line.startswith('@'):
+                text = clean(line.split('\t', 1)[-1]) if '\t' in line else ''
+                if text and text != '!':
+                    section = text
+                continue
+            match = NAMESLIST_CODE.match(line)
+            if match:
+                current = match.group(1)
+                if section:
+                    notes.setdefault(current, []).insert(0, ['nl', 's', section])
+                continue
+            if not line.startswith('\t') or current is None:
+                continue
+            content = line[1:].rstrip()
+            if not content or content.startswith(';'):
+                continue
+            marked = NAMESLIST_MARK.match(content)
+            if marked:
+                marker, text = marked.group(1), clean(marked.group(2))
+                if text.startswith('\\'):
+                    text = text[1:]
+                if text:
+                    notes.setdefault(current, []).append(['nl', marker, text])
+                continue
+            text = clean(content)
+            if not text:
+                continue
+            rows = notes.setdefault(current, [])
+            if rows and rows[-1][0] == 'nl':
+                rows[-1][2] = (rows[-1][2] + ' ' + text).strip()
+            else:
+                rows.append(['nl', '*', text])
+    return notes
 
 
 def extract(pdf_path):
@@ -425,59 +625,19 @@ def extract(pdf_path):
     note_page_of = {}
     glyph_uses = {}
 
-    # Build a fontTools bounds cache for every (family, gid) used in notes
-    # This is needed because pymupdf bbox on Type0 fonts is wrong for combining marks
-    from fontTools.pens.boundsPen import BoundsPen
+    # Build a fontTools bounds cache for every (family, gid) used in notes.
+    # This is needed because pymupdf bbox on Type0 fonts is wrong for combining
+    # marks. Each page is independent, so compute them in worker processes.
     skip_bounds = bool(os.environ.get('CHART_NOTES_SKIP_BOUNDS'))
     font_bounds_cache = {}  # (family, gid) -> (x_min, y_min, x_max, y_max, units)
     if not skip_bounds:
-        print("  Building fontTools bounds cache...", flush=True)
-    for page_no, page in enumerate(doc) if not skip_bounds else []:
-        # Collect all (family, gid) pairs from texttrace on this page
-        page_pairs = set()
-        for trace in page.get_texttrace():
-            trace_fam = fam(trace['font'])
-            if is_prose_font(trace_fam):
-                continue
-            for char in trace['chars']:
-                gid = char[1]
-                page_pairs.add((trace_fam, gid))
-        if not page_pairs:
-            continue
-        # Load all fonts on this page
-        page_fonts = {}
-        for item in page.get_fonts(full=True):
-            fam_name = fam(item[3])
-            try:
-                ft = fontToolsFont(doc, item[0])
-                if ft:
-                    page_fonts[item[0]] = (ft, fam_name)
-            except Exception:
-                pass
-        # Also try fuzzy family match
-        for (trace_fam, gid) in page_pairs:
-            if (trace_fam, gid) in font_bounds_cache:
-                continue
-            # Find any loaded font matching this family
-            for xref, (ft, fam_name) in page_fonts.items():
-                if fam_norm(fam_name) == fam_norm(trace_fam) or fam_name == trace_fam:
-                    try:
-                        order = ft.getGlyphOrder()
-                        if gid >= len(order):
-                            continue
-                        name = order[gid]
-                        gs = ft.getGlyphSet()
-                        bp = BoundsPen(gs)
-                        try:
-                            gs[name].draw(bp)
-                        except Exception:
-                            continue
-                        units = font_units(ft) or 2048
-                        if bp.bounds:
-                            font_bounds_cache[(trace_fam, gid)] = (bp.bounds[0], bp.bounds[1], bp.bounds[2], bp.bounds[3], units)
-                        break
-                    except Exception:
-                        continue
+        workers = max(1, min(int(os.environ.get('CHART_NOTES_BOUNDS_WORKERS', '6')), os.cpu_count() or 2))
+        print(f"  Building fontTools bounds cache with {workers} workers...", flush=True)
+        page_count = len(doc)
+        with ProcessPoolExecutor(max_workers=workers) as pool:
+            for result in pool.map(_page_font_bounds, [pdf_path] * page_count, range(page_count)):
+                for key, value in result.items():
+                    font_bounds_cache.setdefault(key, value)
     print(f"  FontTools bounds cache: {len(font_bounds_cache)} entries", flush=True)
 
     for page_no, page in enumerate(doc):
@@ -493,27 +653,37 @@ def extract(pdf_path):
             bucket = layout_index.get(_skeleton(text))
             return bucket.pop(0) if bucket else None
 
+        def code_point_start(line):
+            """Return (code point, trailing lines to skip) for a chart entry start."""
+            if CP_LINE.match(line):
+                return line, 2
+            match = INLINE_CP_NAMED.match(line)
+            if match:
+                return match.group(1), 0
+            match = CP_GLYPH_ONLY.match(line)
+            if match:
+                return match.group(1), 2
+            return None, 0
+
         index = 0
         while index < len(text_lines):
-            text = text_lines[index]
-            if not CP_LINE.match(text):
+            cp, skip = code_point_start(text_lines[index])
+            if not cp:
                 index += 1
                 continue
-            cp = text
-            take(text)
-            for offset in (1, 2):
+            take(text_lines[index])
+            for offset in range(1, skip + 1):
                 if index + offset < len(text_lines):
                     take(text_lines[index + offset])
-            index += 3
+            index += 1 + skip
             entries = []
             while index < len(text_lines):
                 body = text_lines[index]
+                if code_point_start(body)[0]:
+                    break
                 index += 1
                 if not body:
                     continue
-                if CP_LINE.match(body):
-                    index -= 1
-                    break
                 layout_line = take(body)
                 segments = (_line_segments(layout_line, page_no, glyph_uses, font_bounds_cache)
                             if layout_line else [['t', body]])
@@ -713,13 +883,39 @@ def build_note_font(doc, glyph_uses, out_path, root):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--pdf', default=DEFAULT_PDF)
+    parser.add_argument('--nameslist', default=DEFAULT_NAMESLIST)
     parser.add_argument('--root', default=DEFAULT_ROOT)
     parser.add_argument('--font', default=None, help='woff2 output for CodeCharts note glyphs')
     parser.add_argument('--no-font', action='store_true', help='Skip the note glyph font')
+    parser.add_argument('--bounds-workers', type=int,
+                        default=int(os.environ.get('CHART_NOTES_BOUNDS_WORKERS', '6')),
+                        help='Worker processes for the fontTools bounds cache')
     args = parser.parse_args()
     if not os.path.exists(args.pdf):
         raise SystemExit('CodeCharts.pdf not found: ' + args.pdf)
+    os.environ['CHART_NOTES_BOUNDS_WORKERS'] = str(max(1, args.bounds_workers))
     notes, note_page_of, glyph_uses = extract(args.pdf)
+    if not os.path.exists(args.nameslist):
+        raise SystemExit('NamesList.txt not found: ' + args.nameslist)
+    nameslist = nameslist_notes(args.nameslist)
+    merge_nameslist_notes(notes, nameslist)
+    # extract() sees glyphs in headers/names too; keep only glyphs actually
+    # referenced by retained notes, otherwise the font exceeds 16-bit numGlyphs.
+    needed_pua = set()
+    for entries in notes.values():
+        for entry in entries:
+            segments = entry[2] if entry[0] == 'r' else entry[1]
+            for seg in segments or []:
+                if seg[0] == 'g':
+                    needed_pua.add(seg[1])
+    pruned = {}
+    seen_pua = set()
+    for key, value in glyph_uses.items():
+        if value[0] in needed_pua and value[0] not in seen_pua:
+            pruned[key] = value
+            seen_pua.add(value[0])
+    print('pruned note glyph uses', len(glyph_uses), '->', len(pruned))
+    glyph_uses = pruned
     if os.environ.get('CHART_NOTES_DUMP_USES'):
         dump = [{'family': f, 'gid': g, 'pua': v[0], 'xref': v[1]}
                 for (f, g), v in glyph_uses.items()]
