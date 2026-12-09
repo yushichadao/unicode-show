@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<title>ALLOCATION RECOMMENDER</title>
+<style>
+@font-face{font-family:"PressStart2P";src:url(PressStart2P.woff2) format("woff2");font-display:block}
+:root{
+  --range-h:188;
+  --bg:hsl(var(--range-h) 38% 92%);
+  --bg-deep:hsl(var(--range-h) 30% 84%);
+  --fg:hsl(var(--range-h) 46% 18%);
+  --fg-soft:hsl(var(--range-h) 38% 26%);
+  --muted:hsl(var(--range-h) 28% 38% / .90);
+  --line:hsl(var(--range-h) 24% 44% / .30);
+  --line-strong:hsl(var(--range-h) 30% 34% / .62);
+  --grid:hsl(var(--range-h) 24% 44% / .09);
+  --accent:hsl(var(--range-h) 50% 34%);
+  --accent-soft:hsl(var(--range-h) 44% 64% / .30);
+  --panel:hsl(var(--range-h) 30% 88% / .94);
+  --pixel:"PressStart2P","Microsoft YaHei","PingFang SC",monospace;
+  --read:"Segoe UI","Microsoft YaHei","PingFang SC",sans-serif;
+}
+*{box-sizing:border-box;border-radius:0}
+html,body{margin:0;padding:0;min-height:100%;background:var(--bg-deep);color:var(--fg)}
+body{font:15px/1.7 var(--read);background:var(--bg);background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:120px 120px}
+*{scrollbar-width:none}
+*::-webkit-scrollbar{display:none}
+::selection{background:var(--accent);color:var(--bg)}
+button,input{font-family:inherit;color:inherit}
+button{cursor:pointer}
+.topbar{position:sticky;top:0;z-index:10;background:var(--bg);border-bottom:1px solid var(--line-strong)}
+.topbar-inner{max-width:1180px;margin:0 auto;padding:10px 20px;display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.brand{display:flex;align-items:baseline;gap:10px;min-width:0}
+.brand strong{font:12px/1.5 var(--pixel);letter-spacing:.1em;white-space:nowrap}
+.brand span{font:10px/1.5 var(--pixel);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.btn{display:inline-flex;align-items:center;justify-content:center;height:34px;padding:0 11px;border:1px solid var(--line);background:transparent;color:var(--fg-soft);font:11px/1 var(--pixel);letter-spacing:.05em;text-transform:uppercase;text-decoration:none;cursor:pointer}
+.btn:hover{background:var(--accent-soft);color:var(--fg)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--bg)}
+.btn.primary:hover{background:var(--fg);border-color:var(--fg);color:var(--bg)}
+.shell{max-width:1180px;margin:0 auto;padding:16px 20px 30px;display:grid;gap:12px}
+.hero{background:var(--panel);border:1px solid var(--line-strong);outline:1px solid var(--accent-soft);outline-offset:2px;padding:12px 16px}
+.hero h1{font:16px/1.4 var(--pixel);letter-spacing:.04em;margin:0 0 4px;color:var(--fg)}
+.hero p{margin:0;color:var(--fg-soft);font:12px/1.5 var(--read)}
+.meta{display:none}
+.card{background:var(--panel);border:1px solid var(--line-strong);outline:1px solid var(--accent-soft);outline-offset:2px}
+.card-head{padding:10px 16px;border-bottom:1px solid var(--line-strong);display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.card-head h2{font:11px/1.5 var(--pixel);letter-spacing:.1em;margin:0;color:var(--fg)}
+.card-head span{font:10px/1.5 var(--pixel);color:var(--muted)}
+.card-body{padding:14px 16px}
+.input-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.field{display:flex;flex-direction:column;gap:5px;min-width:0}
+.field.mode-field{grid-column:span 2}
+.field.wide{grid-column:1/-1}
+.field-label{font:10px/1.5 var(--pixel);letter-spacing:.06em;color:var(--muted)}
+.num-input{width:100%;height:38px;border:1px solid var(--line);background:transparent;color:var(--fg);padding:6px 10px;font:12px/1.4 var(--pixel);letter-spacing:.04em;outline:none;appearance:textfield;-moz-appearance:textfield}
+.num-input::-webkit-inner-spin-button,.num-input::-webkit-outer-spin-button{appearance:none;margin:0}
+.num-input:focus{border-color:var(--accent);outline:1px solid var(--accent-soft);outline-offset:2px}
+.seg{display:flex;flex-wrap:wrap;gap:5px}
+.seg-btn{min-height:30px;padding:0 8px;border:1px solid var(--line);background:transparent;color:var(--fg-soft);font:10px/1 var(--pixel);letter-spacing:.04em;cursor:pointer}
+.seg-btn:hover{background:var(--accent-soft);color:var(--fg)}
+.seg-btn.active{background:var(--accent);border-color:var(--accent);color:var(--bg)}
+.note{font:10px/1.5 var(--read);color:var(--muted)}
+.result-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+.mode-badge{display:inline-flex;align-items:center;min-height:32px;padding:0 10px;border:1px solid var(--line-strong);font:12px/1 var(--pixel);letter-spacing:.06em}
+.result-sub{font:10px/1.5 var(--pixel);color:var(--muted)}
+.result-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line)}
+.metric{min-width:0;background:var(--panel);padding:8px}
+.metric.primary{border-top:3px solid var(--accent);background:var(--accent-soft)}
+.metric-label{font:9px/1.4 var(--pixel);letter-spacing:.03em;color:var(--muted);white-space:normal;overflow-wrap:anywhere;min-height:22px}
+.metric-value{margin-top:3px;font:700 16px/1.3 var(--pixel);font-variant-numeric:tabular-nums;overflow-wrap:anywhere;color:var(--fg)}
+.metric-value.small{font-size:10px;letter-spacing:.02em}
+.reasons{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:4px}
+.reasons li{border-left:3px solid var(--line-strong);background:var(--bg);padding:5px 8px;font:11px/1.5 var(--read);color:var(--fg-soft)}
+.actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:10px}
+.copy-state{font:10px/1.5 var(--read);color:var(--muted)}
+footer{max-width:1180px;margin:0 auto;padding:0 20px 20px;color:var(--muted);font:10px/1.6 var(--pixel)}
+@media(max-width:1080px){.result-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:720px){
+  .topbar-inner{padding:12px 14px;align-items:flex-start}
+  .brand strong{font-size:11px;white-space:normal}
+  .brand span{display:none}
+  .shell{padding:14px}
+  .hero{padding:16px}
+  h1{font-size:17px}
+  .card-body{padding:16px}
+  .input-grid{grid-template-columns:1fr}
+  .field.mode-field,.field.wide{grid-column:auto}
+  .result-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  footer{padding:0 14px 28px}
+}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand"><strong>ALLOCATION RECOMMENDER</strong><span>INPUT → RESULT / NO TABLE</span></div>
+    <div><a class="btn" href="video-config.html">VIDEO CONFIG</a></div>
+  </div>
+</header>
+<main class="shell">
+  <section class="hero">
+    <h1>ALLOCATION RECOMMENDER</h1>
+    <p>Enter CPU, RAM, disk and mode. Recommended allocation parameters update instantly.</p>
+  </section>
+  <section class="card">
+    <div class="card-head"><h2>01 / INPUTS</h2><span>ENVIRONMENT SIGNALS</span></div>
+    <div class="card-body">
+      <div class="input-grid">
+        <div class="field">
+          <label class="field-label" for="rec-cpu">CPU LOGICAL CORES</label>
+          <input class="num-input" id="rec-cpu" type="number" min="1" max="128" step="1" value="16" inputmode="numeric">
+        </div>
+        <div class="field">
+          <label class="field-label" for="rec-ram">AVAILABLE RAM GB</label>
+          <input class="num-input" id="rec-ram" type="number" min="0.5" max="512" step="0.5" value="16" inputmode="decimal">
+        </div>
+        <div class="field">
+          <label class="field-label" for="rec-disk">OUTPUT DISK FREE GB</label>
+          <input class="num-input" id="rec-disk" type="number" min="0" max="8192" step="1" value="40" inputmode="numeric">
+        </div>
+        <div class="field mode-field">
+          <span class="field-label">COMPUTE MODE</span>
+          <div class="seg" id="rec-mode-seg">
+            <button type="button" class="seg-btn active" data-group="rec-mode" data-value="AUTO">AUTO</button>
+            <button type="button" class="seg-btn" data-group="rec-mode" data-value="SINGLE">SINGLE</button>
+            <button type="button" class="seg-btn" data-group="rec-mode" data-value="SMART">SMART</button>
+            <button type="button" class="seg-btn" data-group="rec-mode" data-value="MULTI">MULTI</button>
+            <button type="button" class="seg-btn" data-group="rec-mode" data-value="EXTREME">EXTREME</button>
+          </div>
+        </div>
+        <div class="field">
+          <span class="field-label">QSV AVAILABLE</span>
+          <div class="seg">
+            <button type="button" class="seg-btn active" id="rec-qsv" data-group="rec-qsv" data-value="N" aria-pressed="true">N / NO</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+  <section class="card">
+    <div class="card-head"><h2>02 / RECOMMENDATION</h2><span>UPDATED ON INPUT</span></div>
+    <div class="card-body">
+      <div class="result-head">
+        <span class="mode-badge" id="rec-mode">MULTI</span>
+        <span class="result-sub" id="rec-sub">AUTO → MULTI</span>
+      </div>
+      <div class="result-grid" id="rec-grid" aria-live="polite"></div>
+      <ul class="reasons" id="rec-reasons"></ul>
+      <div class="actions">
+        <button type="button" class="btn primary" id="rec-copy">COPY PARAMETERS</button>
+        <span class="copy-state" id="rec-copy-state"></span>
+      </div>
+    </div>
+  </section>
+</main>
+<footer>Standalone recommender. Render control stays in VIDEO CONFIG.</footer>
+<script>
+(function(){
+  var CONSTANTS={
+    SINGLE:{wcap:1,ecap:1,tcap:1,reserveCpu:0,reserveMemGB:1.5,cpuPerWorker:1,gbPerWorker:1,cpuPerEncoder:1,shardFactor:1,stagger:0},
+    SMART:{wcap:8,ecap:4,tcap:4,reserveCpu:2,reserveMemGB:4,cpuPerWorker:3,gbPerWorker:1.25,cpuPerEncoder:5,shardFactor:2,stagger:45},
+    MULTI:{wcap:8,ecap:4,tcap:4,reserveCpu:2,reserveMemGB:4,cpuPerWorker:2,gbPerWorker:1.25,cpuPerEncoder:4,shardFactor:2,stagger:45},
+    EXTREME:{wcap:16,ecap:8,tcap:4,reserveCpu:1,reserveMemGB:2,cpuPerWorker:1.5,gbPerWorker:0.8,cpuPerEncoder:3,shardFactor:2,stagger:0}
+  };
+  var lastState=null;
+  function clamp(x,a,b){return Math.min(b,Math.max(a,x));}
+  function fmt(n){return Math.round(Number(n)*10)/10;}
+  function readNum(id,fallback,min,max){
+    var n=parseFloat(document.getElementById(id).value);
+    if(!isFinite(n)) n=fallback;
+    return clamp(n,min,max);
+  }
+  function activeSeg(group){
+    var el=document.querySelector('.seg-btn[data-group="'+group+'"].active');
+    return el?el.getAttribute('data-value'):'';
+  }
+  function setSeg(group,value){
+    document.querySelectorAll('.seg-btn[data-group="'+group+'"]').forEach(function(b){
+      if(group==='rec-qsv'){
+        b.setAttribute('data-value',value);
+        b.classList.add('active');
+        b.textContent=value==='Y'?'Y / YES':'N / NO';
+        b.setAttribute('aria-pressed',value==='Y'?'true':'false');
+      } else {
+        b.classList.toggle('active',b.getAttribute('data-value')===value);
+      }
+    });
+  }
+  function pickMode(cpu,freeGB,lowDisk){
+    if(lowDisk) return {mode:'SINGLE',reason:'OUTPUT DISK < 30 GB → conservative SINGLE'};
+    if(cpu<=2||freeGB<=4) return {mode:'SINGLE',reason:'LOW RESOURCE → SINGLE'};
+    if(cpu<=4||freeGB<=6) return {mode:'SMART',reason:'LOW / MID RESOURCE → SMART'};
+    if(cpu>=32&&freeGB>=24) return {mode:'EXTREME',reason:'HIGH CORE COUNT + ENOUGH RAM → EXTREME'};
+    if(cpu>=8&&freeGB>=8) return {mode:'MULTI',reason:'BALANCED PARALLEL RANGE → MULTI'};
+    return {mode:'SMART',reason:'DEFAULT SAFE RANGE → SMART'};
+  }
+  function calculate(mode,cpu,freeGB,lowDisk,qsv){
+    var m=CONSTANTS[mode]||CONSTANTS.SMART;
+    var freeMB=freeGB*1024;
+    var single=mode==='SINGLE';
+    var Bc=single?1:Math.max(1,cpu-m.reserveCpu);
+    var Gu=Math.max(0,freeGB-m.reserveMemGB);
+    var Wcpu=single?1:clamp(Math.ceil(Bc/m.cpuPerWorker),1,m.wcap);
+    var Wmem=(single||Gu<=0)?1:clamp(Math.floor(Gu/m.gbPerWorker),1,m.wcap);
+    var W=(single||lowDisk)?1:Math.min(Wcpu,Wmem);
+    var E=(single||lowDisk)?1:clamp(Math.floor(Bc/m.cpuPerEncoder),1,m.ecap);
+    var T=single?1:clamp(Math.floor(Bc/Math.max(2,2*E)),1,m.tcap);
+    var S=single?1:Math.max(1,Math.min(m.wcap*m.shardFactor,W*m.shardFactor));
+    var batch=(lowDisk||freeMB<6144)?1000:6000;
+    var crf=(single||freeMB<6144)?23:18;
+    var stagger=W>1?m.stagger:0;
+    var codec=(mode==='EXTREME'&&qsv==='Y')?'h264_qsv':'libx264';
+    return {Bc:Bc,Gu:Gu,W:W,S:S,E:E,T:T,batch:batch,crf:crf,stagger:stagger,codec:codec,freeMB:freeMB};
+  }
+  function metric(label,value,sub,primary,small){
+    return '<div class="metric'+(primary?' primary':'')+'"><div class="metric-label">'+label+'</div>'+
+      '<div class="metric-value'+(small?' small':'')+'">'+value+'</div>'+
+      (sub?'<div class="note">'+sub+'</div>':'')+'</div>';
+  }
+  function recommend(){
+    var cpu=Math.round(readNum('rec-cpu',16,1,128));
+    var freeGB=readNum('rec-ram',16,0.5,512);
+    var diskGB=Math.round(readNum('rec-disk',40,0,8192));
+    var qsv=activeSeg('rec-qsv')||'N';
+    var requested=activeSeg('rec-mode')||'AUTO';
+    var lowDisk=diskGB<30;
+    var picked=requested==='AUTO'?pickMode(cpu,freeGB,lowDisk):{mode:requested,reason:'MANUALLY SELECTED'};
+    var mode=picked.mode;
+    var r=calculate(mode,cpu,freeGB,lowDisk,qsv);
+    var env='CPU '+fmt(cpu)+' / RAM '+fmt(freeGB)+'GB / DISK '+(lowDisk?'LOW':'OK')+' / QSV '+qsv;
+    var badge=document.getElementById('rec-mode');
+    badge.textContent=mode;
+    document.getElementById('rec-sub').textContent=(requested==='AUTO'?'AUTO → ':'MANUAL · ')+env;
+    document.getElementById('rec-grid').innerHTML=[
+      metric('W / CAPTURERS',r.W,'MIN OF CPU AND RAM',true),
+      metric('S / SHARDS',r.S,'W × SHARD FACTOR',true),
+      metric('E / ENCODERS',r.E,'FROM CPU BUDGET',true),
+      metric('T / THREADS',r.T,'SHRINKS WITH E'),
+      metric('BATCH',r.batch,'LOW DISK / RAM GUARD'),
+      metric('CRF',r.crf,'LOWER IS SHARPER'),
+      metric('STAGGER',r.stagger+'s','ENABLED IF W > 1'),
+      metric('CODEC',r.codec,'',false,true),
+      metric('Bc / CPU BUDGET',r.Bc,'AFTER RESERVE'),
+      metric('Gu / USABLE GB',fmt(r.Gu),'AFTER RESERVE')
+    ].join('');
+    var reasons=[
+      'INPUT: '+fmt(cpu)+' LOGICAL CORES / '+fmt(freeGB)+' GB AVAILABLE RAM / '+fmt(diskGB)+' GB FREE DISK / QSV '+qsv,
+      'MODE SOURCE: '+picked.reason,
+      'LOW DISK GUARD: '+(lowDisk?'ON — W/E LOCKED TO 1, BATCH=1000':'OFF')
+    ];
+    if(r.freeMB<6144) reasons.push('AVAILABLE RAM < 6 GB → BATCH=1000 / CRF=23.');
+    if(mode==='EXTREME'&&qsv==='Y') reasons.push('EXTREME + QSV → CODEC h264_qsv. ALL OTHER MODES USE libx264.');
+    if(cpu>=24&&freeGB>=24&&mode!=='SINGLE') reasons.push('HIGH-TIER ENV: RUNTIME CAP SCALING IS NOT APPLIED IN THIS ESTIMATOR.');
+    document.getElementById('rec-reasons').innerHTML=reasons.map(function(x){return '<li>'+x+'</li>';}).join('');
+    lastState={mode:mode,r:r};
+    return lastState;
+  }
+  function copyParams(){
+    var s=recommend();
+    var text=[
+      'MODE='+s.mode,
+      'W(capturers)='+s.r.W,
+      'S(shards)='+s.r.S,
+      'E(encoderConcurrent)='+s.r.E,
+      'T(threads)='+s.r.T,
+      'BATCH='+s.r.batch,
+      'CRF='+s.r.crf,
+      'STAGGER='+s.r.stagger,
+      'CODEC='+s.r.codec,
+      'Bc='+fmt(s.r.Bc),
+      'Gu='+fmt(s.r.Gu)
+    ].join('\n');
+    var state=document.getElementById('rec-copy-state');
+    function done(){state.textContent='COPIED';window.setTimeout(function(){state.textContent='';},1800);}
+    function fallback(){
+      var ta=document.createElement('textarea');
+      ta.value=text;ta.setAttribute('readonly','');ta.style.position='fixed';ta.style.opacity='0';
+      document.body.appendChild(ta);ta.select();
+      try{document.execCommand('copy');done();}catch(e){state.textContent='COPY FAILED';}
+      document.body.removeChild(ta);
+    }
+    if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done,fallback);
+    else fallback();
+  }
+  ['rec-cpu','rec-ram','rec-disk'].forEach(function(id){
+    document.getElementById(id).addEventListener('input',recommend);
+  });
+  document.querySelectorAll('.seg-btn').forEach(function(btn){
+    btn.addEventListener('click',function(){
+      var group=btn.getAttribute('data-group');
+      if(group==='rec-qsv') setSeg(group,activeSeg(group)==='Y'?'N':'Y');
+      else setSeg(group,btn.getAttribute('data-value'));
+      recommend();
+    });
+  });
+  document.getElementById('rec-copy').addEventListener('click',copyParams);
+  recommend();
+})();
+</script>
+</body>
+</html>

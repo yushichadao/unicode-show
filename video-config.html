@@ -30,6 +30,7 @@ body{
   line-height:1.7;
   -webkit-font-smoothing:none;
 }
+@media(min-width:721px){body{zoom:.8}.viewport,.stage{width:125vw!important;height:125vh!important}}
 .viewport{width:100vw;height:100vh;display:block;overflow:hidden}
 .stage{
   width:100%;height:100vh;
@@ -58,12 +59,19 @@ button{cursor:pointer}
 .brand span{color:var(--muted);font:16px/1.5 var(--pixel);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .top-actions{display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end}
 .top-actions .segmented button{height:42px}
+.file-menu{position:relative}
+.file-pop{position:absolute;right:0;top:calc(100% + 6px);min-width:180px;padding:6px;border:1px solid var(--line-strong);background:var(--bg);display:grid;gap:4px;z-index:20}
+.file-pop[hidden]{display:none}
+.file-pop button{width:100%;height:36px;padding:0 12px;border:1px solid var(--line);background:transparent;color:var(--fg-soft);font:14px/1 var(--pixel);letter-spacing:.06em;text-align:left;cursor:pointer}
+.file-pop button:hover{background:var(--accent-soft);color:var(--fg)}
+.file-pop button.primary{background:var(--accent);border-color:var(--accent);color:var(--bg)}
 body[data-tier="basic"] [data-tier-only="advanced"]{display:none!important}
 body[data-tier="advanced"] [data-tier-only="basic"]{display:none!important}
 .btn{
   height:42px;padding:0 14px;
   border:1px solid var(--line);background:transparent;color:var(--fg-soft);
   font:16px/1 var(--pixel);letter-spacing:.06em;text-transform:uppercase;
+  display:inline-flex;align-items:center;justify-content:center;text-decoration:none;
 }
 .btn:hover{background:var(--accent-soft);color:var(--fg)}
 .btn.primary{background:var(--accent);border-color:var(--accent);color:var(--bg)}
@@ -129,8 +137,9 @@ input[readonly]{color:var(--fg);background:var(--bg-deep);border-color:var(--lin
 .toggle i::after{content:"";position:absolute;top:2px;left:2px;width:10px;height:10px;background:var(--fg)}
 .toggle[aria-pressed=true] i{background:var(--accent);border-color:var(--accent)}
 .toggle[aria-pressed=true] i::after{background:var(--bg);transform:translateX(16px)}
-.block-tools{display:flex;gap:10px;align-items:center;margin-bottom:14px;flex-wrap:wrap}
-.block-tools input{max-width:380px}
+.block-tools{display:flex;gap:8px;align-items:center;margin-bottom:14px;flex-wrap:wrap}
+.block-tools input{flex:1 1 260px;max-width:none;width:auto}
+.block-tools .btn{height:38px;padding:0 10px;font-size:13px}
 .block-list{border:1px solid var(--line);max-height:480px;overflow:auto;background:transparent}
 .block-item{
   display:grid;grid-template-columns:20px minmax(0,1fr) auto;gap:12px;align-items:center;
@@ -145,9 +154,9 @@ input[readonly]{color:var(--fg);background:var(--bg-deep);border-color:var(--lin
 .block-range{font:14px/1.4 var(--pixel);color:var(--muted);white-space:nowrap}
 .empty{padding:26px;color:var(--muted);font:16px/1.6 var(--pixel);text-align:center}
 .summary{border:1px solid var(--line);background:transparent;padding:16px 18px;display:grid;gap:12px}
-.summary-row{display:grid;grid-template-columns:minmax(140px,190px) minmax(0,1fr);gap:18px;align-items:baseline}
-.summary-row span{color:var(--muted);font:16px/1.6 var(--pixel);white-space:nowrap}
-.summary-row b{display:block;min-width:0;font:14px/1.6 var(--pixel);text-align:left;color:var(--fg-soft);overflow-wrap:anywhere}
+.summary-row{display:grid;grid-template-columns:minmax(0,210px) minmax(0,1fr);gap:16px;align-items:start}
+.summary-row span{color:var(--muted);font:13px/1.6 var(--pixel);white-space:normal;overflow-wrap:anywhere}
+.summary-row b{display:block;min-width:0;font:12px/1.6 var(--pixel);text-align:left;color:var(--fg-soft);overflow-wrap:anywhere}
 .summary-row strong{color:var(--accent);font:26px/1.5 var(--pixel);text-align:left}
 .control-actions{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .control-actions .btn,.control-actions .toggle{width:100%;min-height:48px}
@@ -195,6 +204,7 @@ footer{margin-top:auto;padding-top:20px;border-top:1px solid var(--line-strong);
   .card-body{padding:14px}
   .summary-row{grid-template-columns:1fr;gap:4px}
   .summary-row span{white-space:normal}
+  .block-tools input{flex:1 1 100%;max-width:100%}
   .control-actions{grid-template-columns:1fr}
   input,textarea,select,.btn,.toggle{font-size:14px}
   .toggle{min-height:44px}
@@ -213,9 +223,15 @@ footer{margin-top:auto;padding-top:20px;border-top:1px solid var(--line-strong);
         <button type="button" data-tier="basic" aria-pressed="true">BASIC</button>
         <button type="button" data-tier="advanced" aria-pressed="false">ADVANCED</button>
       </div>
-      <button class="btn" id="importBtn" type="button">IMPORT</button>
-      <button class="btn" id="copyBtn" type="button">COPY JSON</button>
-      <button class="btn primary" id="downloadBtn" type="button">DOWNLOAD JSON</button>
+      <a class="btn" href="allocation-master-table.html" target="_blank" rel="noreferrer">ALLOCATION RECOMMENDER</a>
+      <div class="file-menu">
+        <button class="btn" id="fileMenuBtn" type="button" aria-expanded="false">FILE</button>
+        <div class="file-pop" id="filePop" hidden>
+          <button id="importBtn" type="button">IMPORT</button>
+          <button id="copyBtn" type="button">COPY JSON</button>
+          <button class="primary" id="downloadBtn" type="button">DOWNLOAD JSON</button>
+        </div>
+      </div>
       <input class="file-input" id="fileInput" type="file" accept="application/json,.json">
     </div>
   </div>
@@ -295,7 +311,7 @@ footer{margin-top:auto;padding-top:20px;border-top:1px solid var(--line-strong);
 
           <div id="blocksPane" style="margin-top:16px">
             <div class="block-tools">
-              <input id="blockSearch" type="text" placeholder="SEARCH BLOCK OR RANGE">
+              <input id="blockSearch" type="text" placeholder="SEARCH BLOCKS" title="Search Unicode block names">
               <button class="btn quiet" id="blockAll" type="button">ALL</button>
               <button class="btn quiet" id="blockNone" type="button">NONE</button>
               <button class="btn quiet" id="blockBasic" type="button">BASIC</button>
@@ -462,7 +478,7 @@ THANKS | THANKS FOR WATCHING</textarea>
             <div class="summary-row"><span>COMPOSITOR</span><b id="concurrencyCompositor">1 / SERIAL</b></div>
           </div>
           <div class="summary wide" id="allocationTable">
-            <div class="summary-row"><span>SMART ALLOCATION TABLE</span><b>ENVIRONMENT → CURRENT PLAN</b></div>
+            <div class="summary-row"><span>ALLOCATION PLAN</span><b>ENVIRONMENT → CURRENT PLAN</b></div>
             <div class="summary-row"><span>CPU / MEMORY</span><b id="allocCpuRam">-</b></div>
             <div class="summary-row"><span>FREE DISK</span><b id="allocDisk">-</b></div>
             <div class="summary-row"><span>VIDEO ENCODER</span><b id="allocEncoder">-</b></div>
@@ -522,6 +538,7 @@ THANKS | THANKS FOR WATCHING</textarea>
             <div><dt>REPO</dt><dd><a href="https://github.com/yushichadao/unicode-show" target="_blank" rel="noreferrer">OPEN REPO</a></dd></div>
             <div><dt>DEVELOPED</dt><dd>CodeBuddy</dd></div>
             <div><dt>DOCS</dt><dd><a href="README.md" target="_blank" rel="noreferrer">README.md / ZH</a></dd></div>
+            <div><dt>ALLOCATION</dt><dd><a href="allocation-master-table.html" target="_blank" rel="noreferrer">OPEN RECOMMENDER</a></dd></div>
             <div><dt>SCOPE</dt><dd>Page only.</dd></div>
           </dl>
         </div>
@@ -1596,9 +1613,20 @@ THANKS | THANKS FOR WATCHING</textarea>
     } catch (e) { setStatus('INVALID JSON: ' + e.message, 'bad'); }
   });
   $('resetJson').addEventListener('click', refresh);
-  $('downloadBtn').addEventListener('click', download);
-  $('copyBtn').addEventListener('click', copy);
-  $('importBtn').addEventListener('click', function(){ $('fileInput').click(); });
+  var fileMenuBtn=$('fileMenuBtn'), filePop=$('filePop');
+  function closeFileMenu(){filePop.hidden=true;fileMenuBtn.setAttribute('aria-expanded','false');}
+  fileMenuBtn.addEventListener('click',function(e){
+    e.stopPropagation();
+    var open=filePop.hidden;
+    filePop.hidden=!open;
+    fileMenuBtn.setAttribute('aria-expanded',open?'true':'false');
+  });
+  document.addEventListener('click',function(e){
+    if(!filePop.hidden&&!e.target.closest('.file-menu')) closeFileMenu();
+  });
+  $('downloadBtn').addEventListener('click',function(){closeFileMenu();download();});
+  $('copyBtn').addEventListener('click',function(){closeFileMenu();copy();});
+  $('importBtn').addEventListener('click',function(){closeFileMenu();$('fileInput').click();});
   $('fileInput').addEventListener('change', function(){
     var file = this.files && this.files[0];
     if (!file) return;

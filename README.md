@@ -43,6 +43,8 @@ npm start
 
 Use `npm run start:viewer` or `npm run start:gui` if you only need one of them. The public website's `video-config.html` is a static copy only. It shows a startup notice and cannot start tasks; `file://` and ordinary static servers are also blocked. Use the local render GUI for every render control.
 
+A standalone `allocation-master-table.html` recommender is included. It turns CPU, RAM, disk and compute-mode inputs into a matching allocation plan with a copyable parameter block; it does not start render tasks.
+
 Client-ready configs are included:
 
 ```bash
@@ -129,7 +131,7 @@ npm run start:gui      # 只 GUI
 npm run fonts          # 完整 PDF 字形
 ```
 
-生成物不进仓库，也不公开分发。需要 Node.js 20+ 和 Python 3.10+；如果电脑没装，脚本会提示安装地址。当前 Release 的 `v1.0.0` 是重新发布版；旧 ZIP 的批处理换行不正确，请重新下载。
+生成物不进仓库，也不公开分发。需要 Node.js 20+ 和 Python 3.10+；如果电脑没装，脚本会提示安装地址。当前 Release 为 `v2.0.0`；旧 ZIP 的批处理换行不正确，请重新下载。
 
 ## 如何读文档和界面里的英文
 
@@ -167,7 +169,7 @@ npm run fonts          # 完整 PDF 字形
 
 ## 从 ZIP 包制作视频
 
-从 GitHub 下载源码 ZIP、解压并进入目录后，按这一节顺序执行即可；不需要 Git，也不依赖作者本机路径。渲染脚本直接读取本地 `index.html`，不需要同时启动查看器。当前 `v1.0.0` Release 已重新发布；如果旧归档里的 `.bat` 报命令无法识别，直接重新下载，不需要改源码。
+从 GitHub 下载源码 ZIP、解压并进入目录后，按这一节顺序执行即可；不需要 Git，也不依赖作者本机路径。渲染脚本直接读取本地 `index.html`，不需要同时启动查看器。当前 Release 为 `v2.0.0`；如果旧归档里的 `.bat` 报命令无法识别，直接重新下载，不需要改源码。
 
 先安装三个运行环境：Node.js 20+、Python 3.10+、ffmpeg（包含 `ffprobe`）。如果 `ffmpeg` / `ffprobe` 不在 `PATH`，先设置环境变量：
 
@@ -622,7 +624,7 @@ npm test
 | 续跑后的某段仍有旧加载框或旧画面 | `KEEP FRAMES` 保留了旧截图，片段 MP4 又只按存在性和帧数判定有效 | 在 GUI 渲染控制填 `seg_0000000_0006000` 这样的段名并点 `REBUILD SEGMENT`，或调用 `POST /api/render/invalidate-segment`；它只删除该段 MP4/帧并标记失效，其他段保留 |
 | 4 编码并发卡住且 `encode.lock.0~3` 不消失 | 进程被强杀后留下不含 PID 的僵死锁文件 | 当前锁会写入 PID 并自动清理无主锁；旧版本任务可直接删除这些锁文件，无需清空片段 |
 | 生成字形后页面仍是系统字体 | `CHUNK_VERSION` 与页面 `?v=` 不一致，不可变缓存未更新 | 同步 `tools/export-codecharts.py` 的 `CHUNK_VERSION`、`chart-glyphs-loader.js` 和 `index.html` 里的 `?v=`；当前字形分片为 `182`，数据层为 `171` |
-| 双击 `.bat` 后提示 `is not recognized as an internal or external command`，或中文提示变成乱码 | 旧版 Release ZIP 的 `.bat` 是 LF 换行，中文全角标点在 cmd 的 DBCS 代码页下会被误拆；当前 `v1.0.0` 已修复 | 重新下载 Release `v1.0.0` 的 Source code (ZIP)；暂不重下时按“不想敲命令”里的 PowerShell 步骤启动 |
+| 双击 `.bat` 后提示 `is not recognized as an internal or external command`，或中文提示变成乱码 | 旧版 Release ZIP 的 `.bat` 是 LF 换行，中文全角标点在 cmd 的 DBCS 代码页下会被误拆；当前 `v2.0.0` 已修复 | 重新下载 Release `v2.0.0` 的 Source code (ZIP)；暂不重下时按“不想敲命令”里的 PowerShell 步骤启动 |
 
 这些检查已经写进脚本和 CI；从 GitHub clone 后按“干净 clone 自检”执行即可，不需要改源码。
 
