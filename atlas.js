@@ -633,6 +633,10 @@
   }
 
   const NOTE_PIXEL_UNICODE = new Set([0x00A0, 0x2022, 0x2192]);
+  // The Egyptological ain glyph is much wider than its ink height in the PDF
+  // font. Render it at the PDF's relative size instead of stretching its bbox
+  // to the pixel-font cap height.
+  const NOTE_PDF_COMPACT_SCALE = new Map([[0xA725, 0.78]]);
   const NOTE_BASE_GLYPH = 983074;
   const NOTE_REPLACEMENT_UCS = 0xFFFD;
   const combiningNoteCps = new Set();
@@ -669,6 +673,29 @@
     return cps;
   }
 
+  function normalizedNoteText(value) {
+    return String(value || '').replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim();
+  }
+
+  function noteEntryText(entry) {
+    if (!entry) return '';
+    if (entry[0] === 'nl') return normalizedNoteText(entry[2]);
+    if (entry[0] === 'r') return normalizedNoteText(entry[1]);
+    if (entry[0] !== 'n') return '';
+    const list = Array.isArray(entry[1]) ? entry[1] : [];
+    let out = '';
+    for (const seg of list) {
+      if (!seg) continue;
+      if (seg[0] === 't') {
+        out += String(seg[1] || '');
+      } else if (seg[0] === 'g') {
+        const cp = noteEmbeddedUcs(seg) || notePuaCp().get(seg[1]);
+        if (Number.isFinite(cp) && cp !== NOTE_REPLACEMENT_UCS) out += String.fromCodePoint(cp);
+      }
+    }
+    return normalizedNoteText(out);
+  }
+
   let notePuaCpMap = null;
   function notePuaCp() {
     if (notePuaCpMap) return notePuaCpMap;
@@ -693,7 +720,7 @@
     const embedded = noteEmbeddedUcs(seg);
     const resolved = embedded || (Number.isFinite(cp) ? cp : notePuaCp().get(seg[1]));
     const glyph = Number.isFinite(resolved) ? chartGlyph(resolved, '') : null;
-    return noteChartGlyph(glyph || PDF_PLACEHOLDER.reserved);
+    return noteChartGlyph(glyph || PDF_PLACEHOLDER.reserved, '', resolved);
   }
 
   function noteSegmentsMarkup(segments) {
@@ -733,14 +760,15 @@
       const cp = ch.codePointAt(0);
       if (cp === 0x00A0) { out += ' '; continue; }
       if (cp < 128 || NOTE_PIXEL_UNICODE.has(cp)) { out += escapeHtml(ch); continue; }
-      out += noteChartGlyph(chartGlyph(cp, '') || PDF_PLACEHOLDER.reserved, 'nlchartglyph');
+      out += noteChartGlyph(chartGlyph(cp, '') || PDF_PLACEHOLDER.reserved, 'nlchartglyph', cp);
     }
     return out;
   }
 
-  function noteChartGlyph(glyph, extraClass) {
+  function noteChartGlyph(glyph, extraClass, cp) {
     const units = glyph.u || 1000;
-    return '<svg class="jchartglyph' + (extraClass ? ' ' + extraClass : '') + '" data-units="' + units + '" viewBox="-80 ' + (-units) + ' ' + (units + 160) + ' ' + (units + 160) + '" preserveAspectRatio="xMidYMid meet"><g transform="scale(1,-1)"><path d="' + glyph.p + '" fill="currentColor"/></g></svg>';
+    const cpAttr = Number.isFinite(cp) ? ' data-note-cp="' + cp.toString(16).toUpperCase().padStart(4, '0') + '"' : '';
+    return '<svg class="jchartglyph' + (extraClass ? ' ' + extraClass : '') + '" data-units="' + units + '"' + cpAttr + ' viewBox="-80 ' + (-units) + ' ' + (units + 160) + ' ' + (units + 160) + '" preserveAspectRatio="xMidYMid meet"><g transform="scale(1,-1)"><path d="' + glyph.p + '" fill="currentColor"/></g></svg>';
   }
 
   function fitNoteLayout() {
@@ -774,19 +802,21 @@
         const b = path.getBBox();
         const units = parseFloat(svg.getAttribute('data-units')) || 1000;
         const nl = svg.classList.contains('nlchartglyph');
+        const noteCp = parseInt(svg.getAttribute('data-note-cp') || '', 16);
+        const compactScale = Number.isFinite(noteCp) ? NOTE_PDF_COMPACT_SCALE.get(noteCp) : undefined;
         svg.setAttribute('viewBox', [b.x, -(b.y + b.height), b.width, b.height].join(' '));
-        if (nl) {
-          const target = base * 1.15;
-          const descent = 1 - (b.y + b.height) / b.height;
+        if (nl || compactScale) {
+          const target = base * (compactScale || 1.15);
           svg.style.width = (target * b.width / b.height).toFixed(2) + 'px';
           svg.style.height = target.toFixed(2) + 'px';
-          svg.style.verticalAlign = (-target * descent).toFixed(2) + 'px';
+          const rendered = svg.getBoundingClientRect().height || target;
+          svg.style.verticalAlign = (b.y / b.height * rendered).toFixed(2) + 'px';
         } else {
           const scale = base * 1.5 / units;
-          const width = b.width * scale;
-          svg.style.width = width.toFixed(2) + 'px';
+          svg.style.width = (b.width * scale).toFixed(2) + 'px';
           svg.style.height = (b.height * scale).toFixed(2) + 'px';
-          svg.style.verticalAlign = (b.y * scale).toFixed(2) + 'px';
+          const rendered = svg.getBoundingClientRect().height || b.height * scale;
+          svg.style.verticalAlign = (b.y / b.height * rendered).toFixed(2) + 'px';
         }
         svg.style.lineHeight = '0';
       } catch (_) {}
@@ -819,8 +849,24 @@
     const paint = () => {
       if (token !== noteRenderToken) return;
       if (!entries.length) { el('jmap').innerHTML = ''; window.__NOTE_READY = true; return; }
-      const pdfEntries = entries.filter((entry) => entry[0] !== 'nl');
-      const nlEntries = entries.filter((entry) => entry[0] === 'nl');
+      const rawPdfEntries = entries.filter((entry) => entry[0] !== 'nl');
+      const rawNlEntries = entries.filter((entry) => entry[0] === 'nl');
+      const nlTexts = new Set(rawNlEntries.map(noteEntryText).filter(Boolean));
+      const seenPdf = new Set();
+      const pdfEntries = rawPdfEntries.filter((entry) => {
+        if (entry[0] === 'r') return true;
+        const text = noteEntryText(entry);
+        if (!text || seenPdf.has(text) || nlTexts.has(text)) return false;
+        seenPdf.add(text);
+        return true;
+      });
+      const seenNl = new Set();
+      const nlEntries = rawNlEntries.filter((entry) => {
+        const text = noteEntryText(entry);
+        if (!text || seenNl.has(text)) return false;
+        seenNl.add(text);
+        return true;
+      });
       const rows = pdfEntries.map((entry) => {
         if (entry[0] === 'r') {
           const refCp = /^[0-9A-F]{4,6}$/.test(entry[1]) ? parseInt(entry[1], 16) : NaN;
@@ -831,7 +877,7 @@
             let i = 0;
             while (i < segs.length && segs[i][0] === 'g') i++;
             const rest = noteSegmentsMarkup(segs.slice(i));
-            body = noteChartGlyph(eGlyph) + (rest ? ' ' + rest : '');
+            body = noteChartGlyph(eGlyph, '', refCp) + (rest ? ' ' + rest : '');
           }
           return '<div class="jrow jref"><span class="jmark">→</span><span class="jvalue"><span class="jcode">' + escapeHtml(entry[1]) + '</span>' +
             '<span class="jname"> ' + body + '</span></span></div>';

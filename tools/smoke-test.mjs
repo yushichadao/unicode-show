@@ -210,7 +210,9 @@ check(atlasJs.includes('function namesListBlockMarkup(') && atlasJs.includes('NA
 check(atlasJs.includes('function namesListNoteCodePoints(') &&
   atlasJs.includes("entry[0] === 'nl' ? namesListNoteCodePoints(entry) : noteEntryCodePoints(entry)"),
   'atlas.js: NamesList note glyph shards must be prefetched');
-check(atlasJs.includes("'nlchartglyph'") && atlasJs.includes('const target = base * 1.15;') &&
+check(atlasJs.includes("'nlchartglyph'") &&
+  atlasJs.includes('const target = base * (compactScale || 1.15);') &&
+  atlasJs.includes('NOTE_PDF_COMPACT_SCALE') &&
   !atlasJs.includes('nlheadglyph'),
   'atlas.js: NamesList inline glyph sizing missing');
 check(!atlasJs.includes('jcombining') && atlasJs.includes('dotted-circle placeholder as a separate glyph') &&
