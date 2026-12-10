@@ -3,6 +3,7 @@
 import argparse
 import io
 import json
+import logging
 import os
 import re
 import sys
@@ -10,6 +11,30 @@ import unicodedata
 from concurrent.futures import ProcessPoolExecutor
 
 import pymupdf
+
+
+class _HarmlessFontToolsFilter(logging.Filter):
+    """Hide known PDF font quirks; keep real exceptions and other warnings."""
+    PATTERNS = (
+        'timestamp seems very low',
+        'timestamp out of range',
+        'has a huge advance',
+        'too much glyph data',
+    )
+
+    def filter(self, record):
+        message = record.getMessage()
+        return not any(pattern in message for pattern in self.PATTERNS)
+
+
+_fonttools_filter = _HarmlessFontToolsFilter()
+for _logger_name in (
+    'fontTools',
+    'fontTools.ttLib.tables._h_e_a_d',
+    'fontTools.ttLib.tables._h_m_t_x',
+    'fontTools.ttLib.tables._g_l_y_f',
+):
+    logging.getLogger(_logger_name).addFilter(_fonttools_filter)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_ROOT = os.path.dirname(HERE)

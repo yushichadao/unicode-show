@@ -22,7 +22,9 @@ const PUA_RANGES = [
   { start: 0x100000, end: 0x10FFFD }
 ];
 
-export const FIXED_TOOL = 'Yushichadao VIDEO CONFIG';
+export const FIXED_TOOL = 'UNICODE VIDEO CONFIG';
+export const FIXED_TOOL_AUTHOR = 'Yushichadao';
+export const FIXED_TOOL_REPO = 'GITHUB.COM/Yushichadao/UNICODE-SHOW';
 
 export const COMPUTE_MODES = ['smart', 'single', 'multi', 'extreme', 'custom'];
 export const RESUME_POLICIES = ['ask', 'reuse', 'clean'];
@@ -73,7 +75,7 @@ export const DEFAULT_CONFIG = {
     version: 'UNICODE 18.0',
     runtime: 'AUTO',
     author: 'Yushichadao',
-    repo: 'GITHUB.COM/Yushichadao/UNICODE-SHOW',
+    repo: FIXED_TOOL_REPO,
     introAlias: 'FULL CHARACTER ATLAS',
     outroAlias: 'END OF ATLAS',
     script: 'LATIN',
@@ -325,6 +327,7 @@ export function loadConfig(file) {
   if (!file || file === 'true') {
     const config = merge(DEFAULT_CONFIG, {});
     config.video.tool = FIXED_TOOL;
+    config.video.repo = FIXED_TOOL_REPO;
     linkCollectorOutput(config);
     try {
       config.video.runtime = autoRuntime(config);
@@ -346,6 +349,7 @@ export function loadConfig(file) {
   }
   const config = merge(DEFAULT_CONFIG, parsed);
   config.video.tool = FIXED_TOOL;
+  config.video.repo = FIXED_TOOL_REPO;
   config.environment.computeMode = normalizeComputeMode(config.environment?.computeMode);
   config.runtime.resumePolicy = normalizeResumePolicy(config.runtime?.resumePolicy);
   linkCollectorOutput(config);

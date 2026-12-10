@@ -9,6 +9,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
   arg,
   FIXED_TOOL,
+  FIXED_TOOL_REPO,
   loadConfigFromArg,
   resolvePath,
   resolveOutput,
@@ -147,7 +148,7 @@ function buildClips() {
   const version = String(video.version || 'UNICODE 18.0');
   const runtime = autoRuntime(config, ranges);
   const author = String(video.author || 'Yushichadao');
-  const repo = String(video.repo || 'GITHUB.COM/Yushichadao/UNICODE-SHOW');
+  const repo = FIXED_TOOL_REPO;
   const introAlias = String(video.introAlias || title || 'FULL CHARACTER ATLAS');
   const outroAlias = String(video.outroAlias || title || 'END OF ATLAS');
   const script = String(video.script || 'LATIN');

@@ -817,7 +817,7 @@ export function autoTune(info = preflight(), options = {}) {
     tier,
     videoEncoder,
     reasons,
-    fps: 10,
+    fps: Math.max(1, Number(config?.collector?.fps) || 10),
     batch: lowDisk || freeMB < 6144 ? 1000 : 6000,
     shards,
     parallel: capturers,

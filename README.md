@@ -43,7 +43,9 @@ npm start
 
 Use `npm run start:viewer` or `npm run start:gui` if you only need one of them. The public website's `video-config.html` is a static copy only. It shows a startup notice and cannot start tasks; `file://` and ordinary static servers are also blocked. Use the local render GUI for every render control.
 
-A standalone `allocation-master-table.html` recommender is included. It turns CPU, RAM, disk and compute-mode inputs into a matching allocation plan with a copyable parameter block; it does not start render tasks.
+The render GUI is desktop-only. It uses a fixed 1280px desktop canvas at 80% zoom; narrow windows scroll the canvas horizontally instead of reflowing into a mobile layout. Use a desktop browser for all render control work.
+
+A standalone `allocation-master-table.html` recommender is included. It turns CPU, RAM, disk and compute-mode inputs into a matching allocation plan with a copyable parameter block. Open it from `video-config.html` and use `APPLY TO GUI` or `APPLY & EXIT` to send the recommended values back to the main GUI. It never starts a render task by itself.
 
 Client-ready configs are included:
 
@@ -57,7 +59,7 @@ node tools/render-video.mjs --config video-config.unicode18-new.json
 
 Both configs resolve `ffmpeg` and `ffprobe` automatically from `PATH`, package-manager install locations or explicit absolute paths. The full config uses `collector.keepFrames: true` and `segmentMaxHours: 9.9`, which keeps all raw frames and produces four parts at 10 FPS. The new-character config disables splitting and intentionally does not keep raw frames. Keeping 1,114,112 PNG frames needs tens of GB; set `environment.jpeg: true` to store JPEG frames instead. To change retention, open `ADVANCED` in the GUI and toggle `KEEP FRAMES / ADVANCED ONLY`, or edit `collector.keepFrames` in the JSON.
 
-In the GUI: set `SAVE LOCATION`, click `APPLY PATHS TO ALL OUTPUTS`, choose the code-point range, adjust parameters or click `AUTO TUNE`, then click `CHECK ENVIRONMENT` and `START TASK`. `06 / RENDER CONTROL` now shows free disk space, projected peak usage, elapsed time, estimated remaining time and the active capturer count. Capturers run in parallel and are auto-sized from CPU, available memory and disk headroom; the ffmpeg compositor is intentionally fixed to one serial encoder to avoid resource exhaustion. A low-space warning appears when free space falls below the projected peak plus safety margin. Use `STOP` + `RESUME INTERRUPTED` to continue later, or `DISCARD TASK` to throw the interrupted task away. Only one task can run at a time. `07 / CLI PARITY` exposes every CLI option and can preview or run the exact command.
+In the GUI: set `SAVE LOCATION`, click `APPLY PATHS TO ALL OUTPUTS`, choose the code-point range, adjust parameters or click `AUTO TUNE`, then click `CHECK ENVIRONMENT` and `START TASK`. `07 / RENDER CONTROL` now shows free disk space, projected peak usage, elapsed time, estimated remaining time and the active capturer count. Capturers run in parallel and are auto-sized from CPU, available memory and disk headroom; the ffmpeg compositor is intentionally fixed to one serial encoder to avoid resource exhaustion. A low-space warning appears when free space falls below the projected peak plus safety margin. Use `STOP` + `RESUME INTERRUPTED` to continue later, or `DISCARD TASK` to throw the interrupted task away. Only one task can run at a time. `08 / CLI PARITY` exposes every CLI option and can preview or run the exact command.
 
 The interface has two levels. `BASIC` shows only safe, essential settings and the progress controls; `ADVANCED` reveals collector internals, intro/outro, compositor, CLI parity and raw JSON. Raw frame retention is hidden in `BASIC` and stays off unless `KEEP FRAMES / ADVANCED ONLY` is enabled in `ADVANCED`. `CAPTURERS / 0=AUTO` and `PARTITIONS / 0=AUTO` are also advanced-only; leaving them at `0` lets the tool recompute concurrency for the current machine. On first open the page fills default parameters from the current computer (`AUTO TUNE` can be run again at any time). To protect the machine, starting a real task is refused when physical RAM is below 4096 MB, CPU count is below 2, or Playwright / ffmpeg / ffprobe are unavailable. Such a machine can still generate a config, but `START TASK` and `RUN CLI` stay disabled.
 
@@ -107,7 +109,7 @@ npm run notesfix:full
 npm run notesfix:18
 ```
 
-Both commands derive their affected code-point lists from `chart-notes.js` and the corresponding config. `tools/notesfix-capture.mjs` is also exposed in the GUI under `07 / CLI PARITY` as `NOTES FIXTURE CAPTURE`, with `--old-root`, `--new-root`, `--list`, `--cps`, `--extract-frames` and `--capture-only` options. It reuses unaffected frames/segments by hard link and only re-encodes affected segments.
+Both commands derive their affected code-point lists from `chart-notes.js` and the corresponding config. `tools/notesfix-capture.mjs` is also exposed in the GUI under `08 / CLI PARITY` as `NOTES FIXTURE CAPTURE`, with `--old-root`, `--new-root`, `--list`, `--cps`, `--extract-frames` and `--capture-only` options. It reuses unaffected frames/segments by hard link and only re-encodes affected segments.
 
 ## 不想敲命令
 
@@ -224,10 +226,13 @@ npm run data:charts
 
 GUI 可以自由写配置：选择全码位、非私用区、Unicode 区块或自定义码位范围；填写标题、副标题、作者、仓库、片头/片尾别名等原片文案；调整 FPS、分段大小、分片数、片头片尾帧数、BGM 与输出路径。高级区域可以直接编辑 JSON，也可以导入已有配置。点击“下载 video-config.json”，把文件放在项目根目录。默认选择是全码位；“BLOCKS”需要自己勾选区块，不会偷偷只生成 128 帧。
 
-渲染控制必须走 Node 自带的控制界面：`npm run render:gui`，然后打开 <http://127.0.0.1:8787/video-config.html>。它不需要 Python，也不需要额外依赖，Windows / Linux / macOS 都能用。macOS 上实际渲染前还需要安装 `ffmpeg` / `ffprobe`（例如 `brew install ffmpeg`）和 Playwright 的 Chromium（`npx playwright install chromium`）；数据脚本由 `tools/run-python.mjs` 自动选择 `python3`、`python` 或 `py -3`。脚本已按 macOS 处理路径与可执行后缀，但当前工作区没有 Mac 实机，因此 macOS 属于设计支持、未做实机验证。界面里的 `06 / RENDER CONTROL` 可以：
+普通使用只要从上往下走：视频信息 → 保存位置 → 码位范围 → 采集 → 片头片尾 → 合成 → 渲染控制。`CLI PARITY` 和 `RAW JSON` 留给进阶用户，不碰也能正常渲染。`BASIC / ADVANCED` 只是决定高级字段是否展开；长文本框会自动变高，太长时在框内滚动，长输入框可左右滚动，鼠标停在上面能看到全文。
 
-- 填写 `SAVE LOCATION` 后点 `APPLY PATHS TO ALL OUTPUTS`，所有中间文件和成片都会落到你指定的目录；可填绝对路径（`D:\unicode-render`、`/data/unicode-render`），也可填相对路径。
+渲染控制必须走 Node 自带的控制界面：`npm run render:gui`，然后打开 <http://127.0.0.1:8787/video-config.html>。它不需要 Python，也不需要额外依赖，Windows / Linux / macOS 都能用。macOS 上实际渲染前还需要安装 `ffmpeg` / `ffprobe`（例如 `brew install ffmpeg`）和 Playwright 的 Chromium（`npx playwright install chromium`）；数据脚本由 `tools/run-python.mjs` 自动选择 `python3`、`python` 或 `py -3`。脚本已按 macOS 处理路径与可执行后缀，但当前工作区没有 Mac 实机，因此 macOS 属于设计支持、未做实机验证。界面里的 `07 / RENDER CONTROL` 可以：
+
+- 填写 `SAVE LOCATION` 后点 `APPLY PATHS TO ALL OUTPUTS`，所有中间文件和成片都会落到你指定的目录；可填绝对路径（`D:\unicode-render`、`/data/unicode-render`），也可填相对路径。`BROWSE / SAVE AS` 会打开系统原生保存对话框，选定文件后同步更新保存位置、最终输出和所有派生路径。
 - `CHECK ENVIRONMENT` 检查 Node、ffmpeg、ffprobe、Playwright、浏览器和数据文件；`AUTO TUNE` 按 CPU / 内存生成推荐参数。
+- 侧栏 `RUN CHECKLIST` 会在开始前告诉你还差什么。只要有缺项，`START TASK` 和 `RUN CLI` 就不会运行，并会自动定位到第一处需要修改的地方。
 - `START TASK` 启动任务，进度、日志尾、当前分段和状态每 2 秒刷新；同一时刻只允许一个任务，重复启动会直接拒绝。
 - `STOP` 会中断任务并记为 `interrupted`；下次点 `RESUME INTERRUPTED` 会从已完成的分段和帧继续。`DISCARD TASK` 则清掉该任务的临时帧、分段和锁，重新来过。
 - 切换到不同任务时，默认回收上一个任务的临时数据，保留已导出的成片；在高级 JSON 里把 `runtime.gcOnSwitch` 设为 `false` 可关闭。
@@ -237,8 +242,9 @@ GUI 可以自由写配置：选择全码位、非私用区、Unicode 区块或�
 - `SMART ALLOCATION TABLE` 实时显示环境参数如何落到当前计划：CPU 核数、总/可用内存、输出盘剩余空间、可用 GPU 编码器、worker/shard、编码并发/线程、batch/stagger/CRF、续跑策略和已冻结进程。运行中切换档位会写 `.render-control.json`，监督器在下一段采集、编码器在下一批任务生效，不会强杀正在写的文件。
 - 启动前若发现旧片段，会弹对话框让人选择 `RESUME OLD PARTS` 或 `DELETE OLD PARTS`，并显示智能推荐：同任务且有半成品推荐续用；配置变了、有 stale 段或任务已完成推荐清理。也可把 `RESUME POLICY` 固定为 `ASK` / `REUSE` / `CLEAN`；关闭 `RESUME ON START` 等价于 `CLEAN`。
 - 运行中环境吃紧时可点 `FREEZE WORKERS` / `THAW WORKERS`，或保持 `AUTO FREEZE ON LOW MEMORY`：低内存时监督器先冻结一半采集进程，恢复后再解冻；冻结是暂停而非删除，已写出的帧和片段不会丢失。
+- 顶栏 `ALLOCATION RECOMMENDER` 打开参数推荐器；填好机器配置后点 `APPLY TO GUI` 或 `APPLY & EXIT`，推荐值会自动填回主界面，不需要手抄。
 
-`07 / CLI PARITY` 把命令行参数也镜像到界面：可选择 `render-video`、`capture-unicode`（`sample / segment / all / concat / probe / watch`）、`supervise-render`、`capture-intro-outro`、`mux-video`、`split-video` 和 `encode-frames`，逐项填写参数后可以 `PREVIEW COMMAND`、复制命令或 `RUN CLI`。执行走白名单脚本和数组参数，不经过 shell；同样受“一次一个任务”约束，日志写到输出目录的 `cli-<command>.log`。这样 CLI 有的参数，GUI 也能直接用。
+`08 / CLI PARITY` 把命令行参数也镜像到界面：可选择 `render-video`、`capture-unicode`（`sample / segment / all / concat / probe / watch`）、`supervise-render`、`capture-intro-outro`、`mux-video`、`split-video` 和 `encode-frames`，逐项填写参数后可以 `PREVIEW COMMAND`、复制命令或 `RUN CLI`。执行走白名单脚本和数组参数，不经过 shell；同样受“一次一个任务”约束，日志写到输出目录的 `cli-<command>.log`。这样 CLI 有的参数，GUI 也能直接用。
 
 纯命令行也可以用同一套能力：`npm run check:env` 打印环境检查，`npm run render:config` 启动任务。单任务锁写在输出目录的 `.render-task.lock`，状态写在 `.render-state.json`，日志在 `render.log` 或 `cli-<command>.log`。
 
@@ -248,21 +254,21 @@ GUI 可以自由写配置：选择全码位、非私用区、Unicode 区块或�
 | --- | --- | --- |
 | Full pipeline | `START TASK` | `npm run render:config` |
 | Preview commands without running | `CHECK ENVIRONMENT` + `AUTO TUNE` + command preview | `npm run config:check` |
-| One segment / sample | `07 / CLI PARITY` → `capture-unicode` → `sample` or `segment` | `node tools/capture-unicode.mjs sample` / `segment --start N --count N` |
-| Master the shard supervisor | `07 / CLI PARITY` → `supervise-render` | `node tools/supervise-render.mjs --config video-config.json` |
-| Intro / outro only | `07 / CLI PARITY` → `capture-intro-outro` | `node tools/capture-intro-outro.mjs --config video-config.json` |
-| Audio + video mux only | `07 / CLI PARITY` → `mux-video` | `node tools/mux-video.mjs --config video-config.json` |
-| Split the final video only | `07 / CLI PARITY` → `split-video` | `node tools/split-video.mjs --config video-config.json` |
-| Recover encoder | `07 / CLI PARITY` → `encode-frames` | `node tools/encode-frames.mjs build` |
-| Check glyph coverage | `07 / CLI PARITY` → `quality-audit` → `glyphs` | `npm run check:glyphs -- --config <config>` |
-| Audit blank frames | `07 / CLI PARITY` → `quality-audit` → `frames` | `npm run audit:video -- --config <config> --video <file>` |
+| One segment / sample | `08 / CLI PARITY` → `capture-unicode` → `sample` or `segment` | `node tools/capture-unicode.mjs sample` / `segment --start N --count N` |
+| Master the shard supervisor | `08 / CLI PARITY` → `supervise-render` | `node tools/supervise-render.mjs --config video-config.json` |
+| Intro / outro only | `08 / CLI PARITY` → `capture-intro-outro` | `node tools/capture-intro-outro.mjs --config video-config.json` |
+| Audio + video mux only | `08 / CLI PARITY` → `mux-video` | `node tools/mux-video.mjs --config video-config.json` |
+| Split the final video only | `08 / CLI PARITY` → `split-video` | `node tools/split-video.mjs --config video-config.json` |
+| Recover encoder | `08 / CLI PARITY` → `encode-frames` | `node tools/encode-frames.mjs build` |
+| Check glyph coverage | `08 / CLI PARITY` → `quality-audit` → `glyphs` | `npm run check:glyphs -- --config <config>` |
+| Audit blank frames | `08 / CLI PARITY` → `quality-audit` → `frames` | `npm run audit:video -- --config <config> --video <file>` |
 | Continue interrupted task | `RESUME INTERRUPTED` | Start the same task again; completed segments/frames are reused |
 | Drop interrupted task | `DISCARD TASK` | Remove `.render-state.json`, frames, segments and lock manually |
-| Watch progress | `06 / RENDER CONTROL` | stdout, `build/logs/shardN.log`, `.render-state.json` |
+| Watch progress | `07 / RENDER CONTROL` | stdout, `build/logs/shardN.log`, `.render-state.json` |
 
 Stage plan shown in the GUI state: `capturer = shards/parallel/batch/cdpBatch`; `merger = one encoder at a time with threads/crf/preset`; `concat = stream-copy + faststart + frame verification`; `mux = stream-copy / AAC / silent`. All labels in the interface remain English by design.
 
-片头片尾按原片文案渲染：`AUTHOR`、`REPO`、`SCRIPT` 等字段都可在 GUI 调整；`TOOL` 固定为 `Yushichadao VIDEO CONFIG`，GUI 只读且配置加载层强制覆盖，不会写入画面。B站和来源网址只展示在 GUI 页面。
+片头片尾按原片文案渲染：`AUTHOR` 只作为视频署名、`SCRIPT` 等字段可在 GUI 调整；`REPO` 是工具元数据，固定为 `GITHUB.COM/Yushichadao/UNICODE-SHOW`，不归视频作者字段管理。`TOOL` 固定为 `UNICODE VIDEO CONFIG`，作者 `Yushichadao` 与 GitHub 链接在 PAGE INFO 固定展示，GUI 只读且配置加载层强制覆盖。B站和来源网址只展示在 GUI 页面。
 
 如果要先确认浏览器和 ffmpeg 正常，可以跑小样（小样不用于最终成片）：
 

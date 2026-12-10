@@ -4,10 +4,12 @@
 import http from 'node:http';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { spawn, execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
+import { promisify } from 'node:util';
 import {
   ROOT,
   loadConfig,
@@ -45,6 +47,7 @@ import {
   environmentReport
 } from './render-runtime.mjs';
 
+const execFileAsync = promisify(execFile);
 const argv = process.argv.slice(2);
 function option(name, fallback) {
   const i = argv.indexOf(name);
@@ -223,6 +226,103 @@ function configPathFor(outRoot) {
   return path.join(outRoot, 'video-config.json');
 }
 
+function readManifestOutputs(outRoot) {
+  const candidates = [outRoot, ROOT];
+  for (const root of candidates) {
+    if (!root) continue;
+    try {
+      const parsed = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json'), 'utf8'));
+      if (parsed && parsed.outputs && typeof parsed.outputs === 'object' && Object.keys(parsed.outputs).length) {
+        return parsed.outputs;
+      }
+    } catch {
+      /* try the next manifest location */
+    }
+  }
+  return {};
+}
+
+function psLiteral(value) {
+  return "'" + String(value || '').replace(/'/g, "''") + "'";
+}
+
+async function localIdentity() {
+  const envAuthor = String(process.env.UNICODE_SHOW_AUTHOR || '').trim();
+  const envRepo = String(process.env.UNICODE_SHOW_REPO || process.env.GITHUB_REPOSITORY || '').trim();
+  let gitAuthor = '';
+  try {
+    const { stdout } = await execFileAsync('git', ['config', 'user.name'], { windowsHide: true, timeout: 5000 });
+    gitAuthor = String(stdout || '').trim();
+  } catch { /* git identity is optional */ }
+  let repo = envRepo;
+  if (!repo) {
+    try {
+      const gitConfig = fs.readFileSync(path.join(ROOT, '.git', 'config'), 'utf8');
+      const match = /\[remote\s+"origin"\][\s\S]*?url\s*=\s*(\S+)/i.exec(gitConfig);
+      if (match) repo = match[1];
+    } catch { /* repository identity is optional */ }
+  }
+  if (repo) {
+    repo = repo
+      .replace(/^git@github\.com:/i, 'https://github.com/')
+      .replace(/^git@([^:]+):/i, 'https://$1/')
+      .replace(/\.git$/i, '')
+      .replace(/^https?:\/\//i, '');
+  }
+  return {
+    author: envAuthor || gitAuthor || os.userInfo?.().username || '',
+    repo,
+    source: envAuthor || envRepo ? 'ENV' : gitAuthor ? 'GIT' : 'LOCAL'
+  };
+}
+
+async function pickOutputFile(body = {}) {
+  const current = String(body.current || '').trim();
+  let initialDir = ROOT;
+  if (current) {
+    const candidate = fs.existsSync(current) && fs.statSync(current).isDirectory() ? current : path.dirname(current);
+    if (fs.existsSync(candidate) && fs.statSync(candidate).isDirectory()) initialDir = candidate;
+  }
+  const script = [
+    'Add-Type -AssemblyName System.Windows.Forms',
+    '$dialog = New-Object System.Windows.Forms.SaveFileDialog',
+    "$dialog.Title = 'Select final video output'",
+    "$dialog.Filter = 'MP4 video (*.mp4)|*.mp4|All files (*.*)|*.*'",
+    "$dialog.FileName = 'unicode-final-atlas.mp4'",
+    '$dialog.InitialDirectory = ' + psLiteral(initialDir),
+    'if ($dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { [Console]::Write($dialog.FileName) } else { exit 2 }'
+  ].join('\n');
+  try {
+    const { stdout } = await execFileAsync(
+      'powershell.exe',
+      ['-NoProfile', '-STA', '-Command', script],
+      { windowsHide: true, timeout: 120000 }
+    );
+    const selected = String(stdout || '').trim();
+    if (!selected) throw new Error('save dialog returned an empty path');
+    return { cancelled: false, path: selected, dir: path.dirname(selected), name: path.basename(selected) };
+  } catch (error) {
+    const message = String(error?.message || error);
+    if (Number(error?.code) === 2 || /exit code 2/i.test(message)) return { cancelled: true };
+    throw new Error('native save dialog failed: ' + message);
+  }
+}
+
+async function openOutputPath(body = {}) {
+  const target = path.resolve(String(body.path || '').trim());
+  if (!target) throw new Error('no path supplied');
+  if (!/\.(mp4|m4v|mov|mkv|webm)$/i.test(target)) throw new Error('only video files can be opened');
+  if (!fs.existsSync(target) || !fs.statSync(target).isFile()) throw new Error('video file not found: ' + target);
+  if (process.platform === 'win32') {
+    await execFileAsync('explorer.exe', ['/select,' + target], { windowsHide: true, timeout: 10000 });
+  } else if (process.platform === 'darwin') {
+    await execFileAsync('open', ['-R', target], { timeout: 10000 });
+  } else {
+    await execFileAsync('xdg-open', [path.dirname(target)], { timeout: 10000 });
+  }
+  return { opened: true, path: target };
+}
+
 function stateResponse(outRoot) {
   const state = readState(outRoot) || { status: 'idle', taskId: '', outRoot };
   const lock = JSON.parse((() => { try { return fs.readFileSync(taskLockPath(outRoot), 'utf8'); } catch { return '{}'; } })());
@@ -242,7 +342,8 @@ function stateResponse(outRoot) {
     staleSegments: readStaleSegments(outRoot),
     eta: estimateEta(visibleState),
     storage: config ? estimateStorage(config, outRoot) : null,
-    log: tailFile(state.logPath || path.join(outRoot, 'render.log'), 120)
+    log: tailFile(state.logPath || path.join(outRoot, 'render.log'), 120),
+    manifest: { outputs: readManifestOutputs(outRoot) }
   };
 }
 
@@ -608,6 +709,18 @@ const server = http.createServer(async (req, res) => {
         };
       } catch { /* optional probe is advisory */ }
       sendJson(res, 200, environmentReport(info, plan, control, optional));
+      return;
+    }
+    if (req.method === 'GET' && pathname === '/api/identity') {
+      sendJson(res, 200, await localIdentity());
+      return;
+    }
+    if (req.method === 'POST' && pathname === '/api/output/pick') {
+      sendJson(res, 200, await pickOutputFile(await jsonBody(req)));
+      return;
+    }
+    if (req.method === 'POST' && pathname === '/api/output/open') {
+      sendJson(res, 200, await openOutputPath(await jsonBody(req)));
       return;
     }
     if (req.method === 'POST' && pathname === '/api/render/start') {

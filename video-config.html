@@ -30,25 +30,31 @@ body{
   line-height:1.7;
   -webkit-font-smoothing:none;
 }
-@media(min-width:721px){body{zoom:.8}.viewport,.stage{width:125vw!important;height:125vh!important}}
-.viewport{width:100vw;height:100vh;display:block;overflow:hidden}
+body{zoom:.8}
+.viewport{width:100vw;height:100vh;display:block;overflow-x:auto;overflow-y:hidden}
+.viewport,.stage{width:125vw!important;height:125vh!important}
 .stage{
-  width:100%;height:100vh;
+  width:100%;min-width:1280px;height:100vh;
   overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;
   background:var(--bg);
   background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);
   background-size:120px 120px;
 }
+.stage button,.stage input,.stage textarea,.stage select,.stage a,.stage [tabindex]{scroll-margin-top:130px}
 button,input,textarea,select{font-family:var(--pixel);color:inherit}
 button{cursor:pointer}
 ::selection{background:var(--accent);color:var(--bg)}
 *{scrollbar-width:none}
 *::-webkit-scrollbar{display:none}
 .shell{width:calc(100% - 96px);max-width:1840px;margin:0 auto;padding:0 0 80px;min-height:100%;display:flex;flex-direction:column}
-.topbar{
+.app-header{
   position:sticky;top:0;z-index:5;
   background:var(--bg);
   border-bottom:1px solid var(--line-strong);
+}
+.topbar{
+  background:var(--bg);
+  border-bottom:1px solid var(--line);
 }
 .topbar-inner{
   width:calc(100% - 96px);max-width:1840px;margin:0 auto;padding:18px 0;
@@ -67,6 +73,13 @@ button{cursor:pointer}
 .file-pop button.primary{background:var(--accent);border-color:var(--accent);color:var(--bg)}
 body[data-tier="basic"] [data-tier-only="advanced"]{display:none!important}
 body[data-tier="advanced"] [data-tier-only="basic"]{display:none!important}
+.field.invalid label,.field.invalid .field-label{color:var(--accent)}
+.field.invalid input,.field.invalid textarea,.field.invalid select,.field.invalid .segmented,.field.invalid .toggle{border-color:var(--accent);outline:1px solid var(--accent-soft);outline-offset:2px}
+.validation-panel{border-left:3px solid var(--line-strong);background:var(--bg-deep);padding:12px 14px;font:15px/1.7 var(--pixel);overflow-wrap:anywhere}
+.validation-panel[data-state="ready"]{border-left-color:hsl(var(--range-h) 46% 28%)}
+.validation-panel[data-state="blocked"]{border-left-color:var(--accent);color:var(--accent)}
+.validation-list{display:grid;gap:8px}
+.validation-list .summary-row b{font-size:13px}
 .btn{
   height:42px;padding:0 14px;
   border:1px solid var(--line);background:transparent;color:var(--fg-soft);
@@ -108,15 +121,16 @@ body[data-tier="advanced"] [data-tier-only="basic"]{display:none!important}
 .field.wide,.wide{grid-column:1/-1}
 .field label,.field .label{font:15px/1.5 var(--pixel);letter-spacing:.1em;color:var(--muted)}
 .hint{font:16px/1.8 var(--pixel);color:var(--muted)}
-.env-report{white-space:pre-wrap;word-break:break-word;font:13px/1.7 var(--pixel);color:var(--muted);border:1px solid var(--line);padding:12px}
+.env-report{white-space:pre-wrap;word-break:break-word;font:13px/1.7 var(--pixel);color:var(--muted);border:1px solid var(--line);padding:12px;max-height:240px;overflow:auto}
 input[type=text],input[type=number],textarea,select{
   width:100%;height:48px;
   border:1px solid var(--line);background:transparent;color:var(--fg);
   padding:10px 12px;outline:none;font:18px/1.5 var(--pixel);
 }
+input[type=text],input[type=number]{white-space:nowrap;overflow-x:auto;overflow-y:hidden}
 input[type=number]{-moz-appearance:textfield;appearance:textfield}
 input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;appearance:none;margin:0}
-textarea{height:auto;min-height:140px;resize:vertical}
+textarea{height:140px;min-height:96px;max-height:280px;overflow-y:auto;resize:vertical}
 select{appearance:none;padding-right:36px;background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);background-position:calc(100% - 20px) 50%,calc(100% - 14px) 50%;background-size:7px 7px,7px 7px;background-repeat:no-repeat}
 input:focus,textarea:focus,select:focus{border-color:var(--accent);outline:1px solid var(--accent-soft);outline-offset:2px}
 input[readonly]{color:var(--fg);background:var(--bg-deep);border-color:var(--line-strong)}
@@ -160,7 +174,7 @@ input[readonly]{color:var(--fg);background:var(--bg-deep);border-color:var(--lin
 .summary-row strong{color:var(--accent);font:26px/1.5 var(--pixel);text-align:left}
 .control-actions{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .control-actions .btn,.control-actions .toggle{width:100%;min-height:48px}
-.json-editor{min-height:620px;font:16px/1.7 var(--pixel)}
+.json-editor{height:420px;min-height:240px;max-height:420px;overflow:auto;resize:vertical;font:16px/1.7 var(--pixel)}
 .status{font:16px/1.6 var(--pixel);color:var(--muted);min-height:26px;overflow-wrap:anywhere}
 .progressbar{height:26px;border:1px solid var(--line-strong);background:var(--bg-deep);position:relative;overflow:hidden}
 .progressbar i{display:block;height:100%;width:0;background:var(--accent);transition:width .2s linear}
@@ -168,6 +182,17 @@ input[readonly]{color:var(--fg);background:var(--bg-deep);border-color:var(--lin
 .log{margin:0;padding:14px;border:1px solid var(--line);background:var(--bg-deep);min-height:140px;max-height:260px;overflow:auto;font:14px/1.7 var(--pixel);white-space:pre-wrap;overflow-wrap:anywhere;color:var(--fg-soft)}
 .status.bad{color:var(--accent)}
 .status.good{color:hsl(var(--range-h) 46% 28%)}
+.feedback-strip{width:calc(100% - 96px);max-width:1840px;margin:0 auto;padding:10px 0}
+.feedback-bar{display:grid;grid-template-columns:minmax(0,140px) minmax(0,1fr) 56px;gap:12px;align-items:center;min-height:32px}
+.feedback-label{font:12px/1.4 var(--pixel);letter-spacing:.14em;color:var(--muted)}
+.feedback-text{font:14px/1.5 var(--pixel);color:var(--fg-soft);overflow-wrap:anywhere;min-width:0}
+.feedback-bar[data-kind=good] .feedback-text{color:hsl(var(--range-h) 46% 28%)}
+.feedback-bar[data-kind=bad] .feedback-text{color:var(--accent)}
+.feedback-bar[data-kind=busy] .feedback-text{color:var(--fg)}
+.feedback-pulse{height:3px;background:var(--line-strong);position:relative;overflow:hidden}
+.feedback-pulse i{position:absolute;inset:0 auto 0 0;width:32%;background:var(--accent);transform:translateX(-110%)}
+.feedback-bar[aria-busy=true] .feedback-pulse i{animation:feedback-slide 1s linear infinite}
+@keyframes feedback-slide{to{transform:translateX(320%)}}
 .info-list{margin:0;display:grid;gap:12px}
 .info-list div{display:grid;grid-template-columns:150px minmax(0,1fr);gap:14px;font:16px/1.7 var(--pixel)}
 .info-list dt{color:var(--muted);font:14px/1.7 var(--pixel);letter-spacing:.1em}
@@ -184,37 +209,12 @@ footer{margin-top:auto;padding-top:20px;border-top:1px solid var(--line-strong);
 .modal-card p{margin:0;font:16px/1.7 var(--pixel);color:var(--fg-soft);overflow-wrap:anywhere}
 .modal-card .summary{border-color:var(--line-strong)}
 .modal-card .btn-row .btn{flex:1 1 180px}
-@media(max-width:1200px){
-  .shell,.topbar-inner{width:calc(100% - 48px)}
-  .hero{grid-template-columns:1fr}
-  .layout{grid-template-columns:1fr}
-  .side{position:static;grid-template-columns:repeat(2,minmax(0,1fr))}
-}
-@media(max-width:720px){
-  .shell,.topbar-inner{width:calc(100% - 28px)}
-  .topbar-inner{align-items:flex-start;flex-direction:column;padding:14px 0}
-  .brand strong{font-size:15px}
-  .brand span{display:none}
-  .top-actions{justify-content:flex-start;width:100%}
-  .top-actions .btn,.segmented button{height:38px;padding:0 10px;font-size:13px}
-  .hero{padding:30px 0 24px}
-  .hero h1{font-size:26px}
-  .hero p,.hero-note{font-size:14px}
-  .grid,.grid.three,.side{grid-template-columns:1fr}
-  .card-body{padding:14px}
-  .summary-row{grid-template-columns:1fr;gap:4px}
-  .summary-row span{white-space:normal}
-  .block-tools input{flex:1 1 100%;max-width:100%}
-  .control-actions{grid-template-columns:1fr}
-  input,textarea,select,.btn,.toggle{font-size:14px}
-  .toggle{min-height:44px}
-  .log{min-height:110px;max-height:200px;font-size:12px}
-}
 </style>
 </head>
 <body>
 <div class="viewport" id="viewport">
 <div class="stage" id="stage">
+<div class="app-header">
 <header class="topbar">
   <div class="topbar-inner">
     <div class="brand"><strong>VIDEO CONFIG</strong><span>RANGE / TOOL / RENDER</span></div>
@@ -223,7 +223,7 @@ footer{margin-top:auto;padding-top:20px;border-top:1px solid var(--line-strong);
         <button type="button" data-tier="basic" aria-pressed="true">BASIC</button>
         <button type="button" data-tier="advanced" aria-pressed="false">ADVANCED</button>
       </div>
-      <a class="btn" href="allocation-master-table.html" target="_blank" rel="noreferrer">ALLOCATION RECOMMENDER</a>
+      <a class="btn" href="allocation-master-table.html" target="_blank" rel="opener">ALLOCATION RECOMMENDER</a>
       <div class="file-menu">
         <button class="btn" id="fileMenuBtn" type="button" aria-expanded="false">FILE</button>
         <div class="file-pop" id="filePop" hidden>
@@ -236,6 +236,14 @@ footer{margin-top:auto;padding-top:20px;border-top:1px solid var(--line-strong);
     </div>
   </div>
 </header>
+<div class="feedback-strip">
+  <div class="feedback-bar" id="feedbackBar" role="status" aria-live="polite" aria-busy="false" data-kind="">
+    <span class="feedback-label">FEEDBACK</span>
+    <b class="feedback-text" id="feedbackText">READY</b>
+    <span class="feedback-pulse" aria-hidden="true"><i></i></span>
+  </div>
+</div>
+</div>
 
 <main class="shell">
   <section class="hero">
@@ -243,12 +251,12 @@ footer{margin-top:auto;padding-top:20px;border-top:1px solid var(--line-strong);
       <h1>UNICODE VIDEO CONFIG</h1>
       <p>Select code points, set video fields, edit collector and compositor values, then export <code>video-config.json</code>. Run <code>npm run render:config</code> from the project root.</p>
     </div>
-    <div class="hero-note"><b>ORIGINAL COPY</b>All copy fields are editable. TOOL is locked.</div>
+    <div class="hero-note"><b>FIELD RULES</b>TOOL and VERSION are locked. All video copy is editable.</div>
   </section>
 
   <div class="layout">
     <div class="stack">
-      <section class="card">
+<section class="card">
         <div class="card-head"><h2>01 / VIDEO INFO</h2><span>ORIGINAL COPY</span></div>
         <div class="card-body grid">
           <div class="field">
@@ -261,24 +269,20 @@ footer{margin-top:auto;padding-top:20px;border-top:1px solid var(--line-strong);
           </div>
           <div class="field wide">
             <label for="tool">TOOL / LOCKED</label>
-            <input id="tool" type="text" value="Yushichadao VIDEO CONFIG" readonly>
+            <input id="tool" type="text" value="UNICODE VIDEO CONFIG" readonly>
           </div>
           <div class="field">
-            <label for="version">VERSION</label>
-            <input id="version" type="text" value="UNICODE 18.0">
+            <label for="version">VERSION / LOCKED</label>
+            <input id="version" type="text" value="UNICODE 18.0" readonly>
           </div>
           <div class="field">
             <label for="runtime">RUNTIME / AUTO</label>
             <input id="runtime" type="text" value="AUTO" readonly>
             <div class="hint">MAIN + INTRO + OUTRO / FPS</div>
           </div>
-          <div class="field">
-            <label for="author">AUTHOR</label>
-            <input id="author" type="text" value="Yushichadao">
-          </div>
           <div class="field wide">
-            <label for="repo">REPO</label>
-            <input id="repo" type="text" value="GITHUB.COM/Yushichadao/UNICODE-SHOW">
+            <label for="author">AUTHOR / CREDIT</label>
+            <input id="author" type="text" value="" placeholder="VIDEO SIGNATURE ONLY">
           </div>
           <div class="field">
             <label for="introAlias">INTRO ALIAS</label>
@@ -299,8 +303,27 @@ footer{margin-top:auto;padding-top:20px;border-top:1px solid var(--line-strong);
         </div>
       </section>
 
-      <section class="card">
-        <div class="card-head"><h2>02 / UNICODE RANGE</h2><span id="rangeCount">0 FRAMES</span></div>
+<section class="card">
+        <div class="card-head"><h2>02 / OUTPUT + TASK</h2><span>WHERE FILES GO</span></div>
+        <div class="card-body grid">
+          <div class="field wide">
+            <label for="outRoot">SAVE LOCATION / ABSOLUTE OR RELATIVE</label>
+            <input id="outRoot" type="text" value="build">
+            <div class="hint">WINDOWS: D:\\UNICODE-RENDER · macOS: /Users/NAME/unicode-render · LINUX: /data/unicode-render · RELATIVE: build</div>
+            <button class="btn quiet" id="outRootPick" type="button" style="margin-top:10px">BROWSE / SAVE AS</button>
+          </div>
+          <div class="summary wide" id="spaceSummary">
+            <div class="summary-row"><span>FREE SPACE</span><b id="spaceFree">CHECKING</b></div>
+            <div class="summary-row"><span>PROJECTED PEAK</span><b id="spaceNeeded">-</b></div>
+            <div class="summary-row"><span>SPACE STATUS</span><b id="spaceStatus">-</b></div>
+          </div>
+          <button class="btn soft wide" id="applyPathsBtn" type="button">APPLY PATHS TO ALL OUTPUTS</button>
+          <div class="field wide"><label for="taskName">TASK NAME</label><input id="taskName" type="text" value="unicode-atlas"></div>
+        </div>
+      </section>
+
+<section class="card">
+        <div class="card-head"><h2>03 / UNICODE RANGE</h2><span id="rangeCount">0 FRAMES</span></div>
         <div class="card-body">
           <div class="segmented" id="modeRow" role="group" aria-label="RANGE MODE">
             <button type="button" data-mode="all" aria-pressed="true">ALL</button>
@@ -325,7 +348,7 @@ footer{margin-top:auto;padding-top:20px;border-top:1px solid var(--line-strong);
               <textarea id="ranges" spellcheck="false">U+0000-U+007F
 U+4E00-U+4E1F
 U+1F600-U+1F60F</textarea>
-              <div class="hint">FORMAT: U+0000-U+10FFFF / AUTO MERGED</div>
+              <div class="hint">FORMAT: U+0000-U+10FFFF / AUTO MERGED / SMART INTRO + OUTRO FILLS FROM THESE SEGMENTS</div>
             </div>
           </div>
 
@@ -338,8 +361,8 @@ U+1F600-U+1F60F</textarea>
         </div>
       </section>
 
-      <section class="card">
-        <div class="card-head"><h2>03 / COLLECTOR</h2><span>CAPTURE</span></div>
+<section class="card">
+        <div class="card-head"><h2>04 / COLLECTOR</h2><span>CAPTURE</span></div>
         <div class="card-body grid three">
           <div class="field"><label for="fps">FPS</label><input id="fps" type="number" min="1" max="60" value="10"></div>
           <div class="field"><label for="batch">BATCH FRAMES</label><input id="batch" type="number" min="1" value="6000"></div>
@@ -369,15 +392,15 @@ U+1F600-U+1F60F</textarea>
         </div>
       </section>
 
-      <section class="card" data-tier-only="advanced">
-        <div class="card-head"><h2>04 / INTRO + OUTRO</h2><span>SLIDES</span></div>
+<section class="card" data-tier-only="advanced">
+        <div class="card-head"><h2>05 / INTRO + OUTRO</h2><button class="toggle" id="smartCopy" type="button" aria-pressed="true"><span>SMART RANGE COPY</span><i></i></button></div>
         <div class="card-body grid">
           <div class="field"><label for="introFrames">INTRO FRAMES</label><input id="introFrames" type="number" min="0" value="150"></div>
           <div class="field"><label for="outroFrames">OUTRO FRAMES</label><input id="outroFrames" type="number" min="0" value="100"></div>
           <div class="field wide">
             <label for="introSlides">INTRO SLIDES</label>
             <textarea id="introSlides" spellcheck="false" placeholder="LABEL | TEXT PER LINE">INTRO | EVERY UNICODE CODE POINT, ONE FRAME AT A TIME
-AUTHOR | Yushichadao
+AUTHOR | LOCAL AUTHOR
 DATASET | 1,114,112 CODE POINTS / ALL CHARACTERS
 COVERAGE | U+0000 - U+10FFFF / FULL PLANE RANGE
 SOURCE | UNICODE 18.0 UCD / CODECHARTS PDF
@@ -388,15 +411,17 @@ START | ENTERING THE ATLAS NOW</textarea>
             <textarea id="outroSlides" spellcheck="false" placeholder="LABEL | TEXT PER LINE">END | THE FINAL FRAME OF THE FULL UNICODE SPACE
 AFTERWORD | 1,114,112 FRAMES / ONE CODE POINT PER FRAME
 COMPLETE | U+0000 - U+10FFFF / ALL PLANES COVERED
-CREDITS | AUTHOR: Yushichadao / UNICODE 18.0
+CREDITS | AUTHOR: LOCAL AUTHOR / UNICODE 18.0
 REPO | SOURCE CODE: GITHUB.COM/Yushichadao/UNICODE-SHOW
 THANKS | THANKS FOR WATCHING</textarea>
           </div>
+          <div class="hint wide">SMART RANGE COPY FILLS THESE FIELDS FROM THE SELECTED CODE POINTS. MANUAL EDITS ARE KEPT UNTIL YOU REAPPLY.</div>
+          <div class="btn-row wide"><button class="btn quiet" id="smartCopyReset" type="button">REAPPLY SMART COPY</button></div>
         </div>
       </section>
 
-      <section class="card" data-tier-only="advanced">
-        <div class="card-head"><h2>05 / COMPOSITOR</h2><span>MUX</span></div>
+<section class="card" data-tier-only="advanced">
+        <div class="card-head"><h2>06 / COMPOSITOR</h2><span>MUX</span></div>
         <div class="card-body grid">
           <div class="field"><label for="introInput">INTRO VIDEO</label><input id="introInput" type="text" value="intro.mp4"></div>
           <div class="field"><label for="outroInput">OUTRO VIDEO</label><input id="outroInput" type="text" value="outro.mp4"></div>
@@ -414,21 +439,9 @@ THANKS | THANKS FOR WATCHING</textarea>
         </div>
       </section>
 
-      <section class="card">
-        <div class="card-head"><h2>06 / RENDER CONTROL</h2><span id="renderBadge">IDLE</span></div>
+<section class="card">
+        <div class="card-head"><h2>07 / RENDER CONTROL</h2><span id="renderBadge">IDLE</span></div>
         <div class="card-body grid">
-          <div class="field wide">
-            <label for="outRoot">SAVE LOCATION / ABSOLUTE OR RELATIVE</label>
-            <input id="outRoot" type="text" value="build">
-            <div class="hint">WINDOWS: D:\\UNICODE-RENDER · macOS: /Users/NAME/unicode-render · LINUX: /data/unicode-render · RELATIVE: build</div>
-          </div>
-          <div class="summary wide" id="spaceSummary">
-            <div class="summary-row"><span>FREE SPACE</span><b id="spaceFree">CHECKING</b></div>
-            <div class="summary-row"><span>PROJECTED PEAK</span><b id="spaceNeeded">-</b></div>
-            <div class="summary-row"><span>SPACE STATUS</span><b id="spaceStatus">-</b></div>
-          </div>
-          <button class="btn soft wide" id="applyPathsBtn" type="button">APPLY PATHS TO ALL OUTPUTS</button>
-          <div class="field wide"><label for="taskName">TASK NAME</label><input id="taskName" type="text" value="unicode-atlas"></div>
           <div class="field wide">
             <label>COMPUTE MODE</label>
             <div class="segmented" id="computeModeRow" role="group" aria-label="COMPUTE MODE">
@@ -471,6 +484,21 @@ THANKS | THANKS FOR WATCHING</textarea>
             <div class="summary-row"><span>ELAPSED</span><b id="renderElapsed">-</b></div>
             <div class="summary-row"><span>ETA REMAINING</span><b id="renderEta">-</b></div>
           </div>
+          <div class="summary wide" id="progressSummary">
+            <div class="summary-row"><span>STAGE</span><b id="renderStage">-</b></div>
+            <div class="summary-row"><span>FRAMES</span><b id="renderFrames">-</b></div>
+            <div class="summary-row"><span>SEGMENT</span><b id="renderSegment">-</b></div>
+            <div class="summary-row"><span>CODE POINT</span><b id="renderCodePoint">-</b></div>
+            <div class="summary-row"><span>ACTION</span><b id="renderAction">-</b></div>
+          </div>
+          <div class="summary wide" id="outputSummary">
+            <div class="summary-row"><span>INTRO VIDEO</span><b id="outputIntro">-</b></div>
+            <div class="summary-row"><span>OUTRO VIDEO</span><b id="outputOutro">-</b></div>
+            <div class="summary-row"><span>MAIN VIDEO / NO INTRO + OUTRO</span><b id="outputMain">-</b></div>
+            <div class="summary-row"><span>FINAL VIDEO / WITH INTRO + OUTRO</span><b id="outputFinal">-</b></div>
+            <div class="summary-row"><span>PARTS</span><b id="outputParts">-</b></div>
+          </div>
+          <button class="btn quiet wide" id="openFinalBtn" type="button" style="margin-top:10px">OPEN FINAL VIDEO</button>
           <div class="summary wide" id="concurrencySummary">
             <div class="summary-row"><span>COMPUTE MODE</span><b id="computeModeSummary">SMART / AUTO</b></div>
             <div class="summary-row"><span>ALLOCATION</span><b id="computeReason">-</b></div>
@@ -500,8 +528,8 @@ THANKS | THANKS FOR WATCHING</textarea>
         </div>
       </section>
 
-      <section class="card" data-tier-only="advanced">
-        <div class="card-head"><h2>07 / CLI PARITY</h2><span id="cliCommandLabel">NO COMMAND</span></div>
+<section class="card" data-tier-only="advanced">
+        <div class="card-head"><h2>08 / CLI PARITY</h2><span id="cliCommandLabel">NO COMMAND</span></div>
         <div class="card-body grid">
           <div class="field"><label for="cliCommand">CLI COMMAND</label><select id="cliCommand"></select></div>
           <div class="field"><label for="cliSubcommand">SUBCOMMAND</label><select id="cliSubcommand"></select></div>
@@ -516,8 +544,8 @@ THANKS | THANKS FOR WATCHING</textarea>
         </div>
       </section>
 
-      <section class="card" data-tier-only="advanced">
-        <div class="card-head"><h2>08 / RAW JSON</h2><span>DIRECT EDIT</span></div>
+<section class="card" data-tier-only="advanced">
+        <div class="card-head"><h2>09 / RAW JSON</h2><span>DIRECT EDIT</span></div>
         <div class="card-body">
           <div class="btn-row" style="margin-bottom:10px">
             <button class="btn soft" id="applyJson" type="button">APPLY JSON</button>
@@ -530,15 +558,25 @@ THANKS | THANKS FOR WATCHING</textarea>
     </div>
 
     <aside class="side">
+      <section class="card" id="checklistCard">
+        <div class="card-head"><h2>RUN CHECKLIST</h2><span id="checklistBadge">CHECKING</span></div>
+        <div class="card-body grid">
+          <div class="validation-panel wide" id="validationPanel" role="status" aria-live="polite" data-state="ready">READY / ALL REQUIRED FIELDS PRESENT</div>
+          <div class="validation-list wide summary" id="validationList"></div>
+        </div>
+      </section>
+
       <section class="card">
         <div class="card-head"><h2>PAGE INFO</h2><span>PAGE ONLY</span></div>
         <div class="card-body">
           <dl class="info-list">
-            <div><dt>AUTHOR</dt><dd>Yushichadao</dd></div>
-            <div><dt>REPO</dt><dd><a href="https://github.com/yushichadao/unicode-show" target="_blank" rel="noreferrer">OPEN REPO</a></dd></div>
-            <div><dt>DEVELOPED</dt><dd>CodeBuddy</dd></div>
+            <div><dt>TOOL</dt><dd>UNICODE VIDEO CONFIG</dd></div>
+            <div><dt>VERSION</dt><dd>UNICODE 18.0</dd></div>
+            <div><dt>TOOL AUTHOR</dt><dd>Yushichadao</dd></div>
+            <div><dt>GITHUB</dt><dd><a href="https://github.com/yushichadao/unicode-show" target="_blank" rel="noreferrer">GITHUB.COM/YUSHICHADAO/UNICODE-SHOW</a></dd></div>
+            <div><dt>DEVELOPED</dt><dd>THIS MACHINE</dd></div>
             <div><dt>DOCS</dt><dd><a href="README.md" target="_blank" rel="noreferrer">README.md / ZH</a></dd></div>
-            <div><dt>ALLOCATION</dt><dd><a href="allocation-master-table.html" target="_blank" rel="noreferrer">OPEN RECOMMENDER</a></dd></div>
+            <div><dt>ALLOCATION</dt><dd><a href="allocation-master-table.html" target="_blank" rel="opener">OPEN RECOMMENDER</a></dd></div>
             <div><dt>SCOPE</dt><dd>Page only.</dd></div>
           </dl>
         </div>
@@ -548,11 +586,11 @@ THANKS | THANKS FOR WATCHING</textarea>
         <div class="card-head"><h2>QUICK HELP</h2><span>ENGLISH</span></div>
         <div class="card-body">
           <div class="summary">
-            <div class="summary-row"><span>01</span><b>SET SAVE LOCATION</b></div>
-            <div class="summary-row"><span>02</span><b>APPLY PATHS TO ALL OUTPUTS</b></div>
-            <div class="summary-row"><span>03</span><b>CHECK ENVIRONMENT + AUTO TUNE</b></div>
-            <div class="summary-row"><span>04</span><b>START TASK / WATCH PROGRESS</b></div>
-            <div class="summary-row"><span>05</span><b>STOP + RESUME, OR DISCARD</b></div>
+            <div class="summary-row"><span>01</span><b>SET SAVE LOCATION + APPLY PATHS</b></div>
+            <div class="summary-row"><span>02</span><b>SELECT RANGE + CHECK FRAMES</b></div>
+            <div class="summary-row"><span>03</span><b>SET CAPTURE + AUTO TUNE</b></div>
+            <div class="summary-row"><span>04</span><b>REVIEW RUN CHECKLIST</b></div>
+            <div class="summary-row"><span>05</span><b>START / WATCH / STOP</b></div>
           </div>
           <div class="hint" style="margin-top:12px">OPEN THIS PAGE WITH npm run start:gui ON LOCALHOST. ONE TASK AT A TIME. COLLECTOR SEGMENTS ARE MERGED INTO THE MAIN VIDEO; FINAL SPLIT ONLY CUTS PARTS. ALL UI TEXT STAYS IN ENGLISH.</div>
         </div>
@@ -589,7 +627,10 @@ THANKS | THANKS FOR WATCHING</textarea>
 <script>
 (function(){
   'use strict';
-  var FIXED_TOOL = 'Yushichadao VIDEO CONFIG';
+  var FIXED_TOOL = 'UNICODE VIDEO CONFIG';
+  var FIXED_VERSION = 'UNICODE 18.0';
+  var FIXED_TOOL_AUTHOR = 'Yushichadao';
+  var FIXED_TOOL_REPO = 'GITHUB.COM/Yushichadao/UNICODE-SHOW';
   var $ = function(id){ return document.getElementById(id); };
   var UCDATA = (window.UCDATA || {});
   var S = UCDATA.S || [];
@@ -628,10 +669,18 @@ THANKS | THANKS FOR WATCHING</textarea>
   var environmentTimer = null;
   var cliCatalog = {};
   var cliPreviewText = '';
+  var customFinalOutput = '';
+  var smartCopy = true;
+  var smartCopyManual = new Set();
+  var loadingConfig = false;
+  var allocationBridgeReady = false;
+  var pendingAllocation = null;
+  var ALLOCATION_KEY = 'unicode.video.applyAllocation.v1';
+  var SMART_FIELDS = ['title','subtitle','introAlias','outroAlias','script','direction','introSlides','outroSlides'];
 
   function hex(n, width){
     var s = Math.max(0, Math.min(MAX, Number(n) || 0)).toString(16).toUpperCase();
-    return 'U+' + ('00000' + s).slice(-Math.max(4, width || 4));
+    return 'U+' + ('00000' + s).slice(-Math.max(4, s.length, width || 4));
   }
   function parseCp(token){
     var raw = String(token == null ? '' : token).trim().toUpperCase().replace(/^U\+/,'').replace(/^0X/,'');
@@ -720,6 +769,136 @@ THANKS | THANKS FOR WATCHING</textarea>
       return String(row);
     }).join('\n');
   }
+  function scriptNameForCodePoint(cp){
+    if (cp >= 0x0590 && cp <= 0x06FF) return { script:'ARABIC / HEBREW', direction:'R' };
+    if (cp >= 0x0900 && cp <= 0x0DFF) return { script:'INDIC', direction:'L' };
+    if (cp >= 0x3040 && cp <= 0x30FF) return { script:'JAPANESE', direction:'L' };
+    if (cp >= 0x3400 && cp <= 0x9FFF) return { script:'CJK', direction:'L' };
+    if (cp >= 0xAC00 && cp <= 0xD7AF) return { script:'KOREAN', direction:'L' };
+    if (cp >= 0x0370 && cp < 0x0400) return { script:'GREEK', direction:'L' };
+    if (cp >= 0x0400 && cp <= 0x052F) return { script:'CYRILLIC', direction:'L' };
+    if (cp <= 0x024F) return { script:'LATIN', direction:'L' };
+    return { script:'UNICODE', direction:'L' };
+  }
+  function scriptNameForRange(range){
+    if (!range) return { script:'UNICODE', direction:'L' };
+    if (range.end - range.start > 0x2000) return { script:'MIXED UNICODE', direction:'L' };
+    return scriptNameForCodePoint(range.start);
+  }
+  var SCRIPT_FAMILIES = [
+    ['ARABIC', /ARABIC/, 'R'],
+    ['HEBREW', /HEBREW/, 'R'],
+    ['JAPANESE', /HIRAGANA|KATAKANA|JAPANESE/, 'L'],
+    ['KOREAN', /HANGUL|KOREAN/, 'L'],
+    ['CJK', /CJK|CHINESE|IDEOGRAPH/, 'L'],
+    ['DEVANAGARI', /DEVANAGARI|BHARATI|INDIC/, 'L'],
+    ['GREEK', /GREEK|COPTIC/, 'L'],
+    ['CYRILLIC', /CYRILLIC/, 'L'],
+    ['LATIN', /LATIN|IPA|SPACING MODIFIER|PHONETIC/, 'L']
+  ];
+  function blockFamilies(names){
+    var text = Array.from(names || []).join(' ').toUpperCase();
+    return SCRIPT_FAMILIES.filter(function(rule){ return rule[1].test(text); }).map(function(rule){ return rule[0]; });
+  }
+  function familyDirection(families){
+    return families.some(function(name){ return SCRIPT_FAMILIES.some(function(rule){ return rule[0] === name && rule[2] === 'R'; }); }) ? 'R' : 'L';
+  }
+  function selectionLabel(ranges){
+    var list = Array.isArray(ranges) ? ranges : [];
+    if (mode === 'all') return 'FULL UNICODE SPACE';
+    if (mode === 'nonPua') return 'NON-PUA UNICODE';
+    if (mode === 'blocks') {
+      var names = Array.from(selectedBlocks || []);
+      if (!names.length) return 'NO BLOCK SELECTED';
+      if (names.length === 1) return names[0].toUpperCase();
+      var families = blockFamilies(names);
+      if (families.length === 1) return families[0] + ' BLOCKS';
+      if (families.length > 1 && families.length <= 3) return families.join(' + ') + ' BLOCKS';
+      if (families.length > 3) return 'MIXED SCRIPTS / ' + names.length + ' BLOCKS';
+      return names.length + ' BLOCKS';
+    }
+    if (!list.length) return 'NO RANGE SELECTED';
+    if (list.length === 1) {
+      var info = scriptNameForRange(list[0]);
+      return info.script + ' RANGE ' + hex(list[0].start) + ' - ' + hex(list[0].end);
+    }
+    var mixed = scriptForRanges(list);
+    return (mixed.script.indexOf(' + ') >= 0 ? 'MIXED RANGES' : mixed.script + ' RANGES') + ' / ' + list.length + ' SEGMENTS';
+  }
+  function rangeTextOf(ranges){
+    var list = Array.isArray(ranges) ? ranges : [];
+    if (!list.length) return 'NO RANGE SELECTED';
+    if (list.length === 1) return hex(list[0].start) + ' - ' + hex(list[0].end);
+    var pieces = list.slice(0, 3).map(function(r){ return hex(r.start) + '-' + hex(r.end); });
+    return list.length + ' SEGMENTS / ' + pieces.join(', ') + (list.length > 3 ? ' +' + (list.length - 3) + ' MORE' : '');
+  }
+  function scriptForRanges(ranges){
+    var list = Array.isArray(ranges) ? ranges : [];
+    if (mode === 'blocks') {
+      var families = blockFamilies(Array.from(selectedBlocks || []));
+      if (families.length) return { script:families.join(' + '), direction:familyDirection(families) };
+    }
+    if (mode === 'all' || mode === 'nonPua' || !list.length) return { script:'UNICODE', direction:'L' };
+    var weights = {};
+    var rtlWeight = 0;
+    var total = 0;
+    for (var j = 0; j < list.length; j++) {
+      var info = scriptNameForRange(list[j]);
+      var weight = Math.max(1, list[j].end - list[j].start + 1);
+      weights[info.script] = (weights[info.script] || 0) + weight;
+      total += weight;
+      if (info.direction === 'R') rtlWeight += weight;
+    }
+    var ordered = Object.keys(weights).sort(function(a, b){ return weights[b] - weights[a]; });
+    var script = ordered.length === 1 ? ordered[0]
+      : ordered.slice(0, 2).join(' + ') + (ordered.length > 2 ? ' +' + (ordered.length - 2) + ' MORE' : '');
+    var direction = total > 0 && rtlWeight / total >= 0.25 ? 'R' : 'L';
+    return { script:script, direction:direction };
+  }
+  function markSmartManual(id){
+    if (SMART_FIELDS.indexOf(id) >= 0) smartCopyManual.add(id);
+  }
+  function setSmartValue(id, value, force){
+    if (force || !smartCopyManual.has(id)) $(id).value = value;
+  }
+  function applySmartCopy(force){
+    if (!smartCopy && !force) return;
+    var ranges = currentRanges();
+    var frames = countRanges(ranges);
+    var fps = Math.max(1, num('fps', 10));
+    var label = selectionLabel(ranges);
+    var rangeText = rangeTextOf(ranges);
+    var scriptInfo = scriptForRanges(ranges);
+    var runtime = duration(frames, fps);
+    var countText = frames.toLocaleString('en-US') + ' CODE POINTS';
+    var author = val('author') || 'LOCAL AUTHOR';
+    var version = FIXED_VERSION;
+    setSmartValue('title', label + ' ATLAS', force);
+    setSmartValue('subtitle', countText + ' / ' + runtime + ' @ ' + fps + ' FPS / ONE FRAME PER CODE POINT', force);
+    setSmartValue('introAlias', label, force);
+    setSmartValue('outroAlias', 'END OF ' + label, force);
+    setSmartValue('script', scriptInfo.script, force);
+    setSmartValue('direction', scriptInfo.direction + ' / ' + scriptInfo.script, force);
+    setSmartValue('introSlides', [
+      'INTRO | ' + label + ' / OPENING SEQUENCE',
+      'RANGE | ' + rangeText,
+      'SEGMENTS | ' + ranges.length + (ranges.length === 1 ? ' / SINGLE RANGE' : ' / MULTI-RANGE SELECTION'),
+      'COUNT | ' + countText + ' / ONE FRAME PER CODE POINT',
+      'RUNTIME | ' + runtime + ' @ ' + fps + ' FPS',
+      'SCRIPT | ' + scriptInfo.script + ' / ' + scriptInfo.direction + ' DIRECTION',
+      'START | ENTERING THE SELECTED RANGE NOW'
+    ].join('\n'), force);
+    setSmartValue('outroSlides', [
+      'END | ' + label + ' / CLOSING SEQUENCE',
+      'RANGE | ' + rangeText,
+      'SEGMENTS | ' + ranges.length + (ranges.length === 1 ? ' / SINGLE RANGE' : ' / MULTI-RANGE SELECTION'),
+      'COUNT | ' + countText + ' COMPLETE',
+      'RUNTIME | ' + runtime + ' @ ' + fps + ' FPS',
+      'CREDITS | AUTHOR: ' + author + ' / ' + version,
+      'REPO | SOURCE CODE: ' + FIXED_TOOL_REPO,
+      'THANKS | THANKS FOR WATCHING'
+    ].join('\n'), force);
+  }
   function num(id, fallback){
     var v = Number($(id).value);
     return Number.isFinite(v) ? v : fallback;
@@ -772,10 +951,10 @@ THANKS | THANKS FOR WATCHING</textarea>
         title:val('title'),
         subtitle:val('subtitle'),
         tool:FIXED_TOOL,
-        version:val('version'),
+        version:FIXED_VERSION,
         runtime:runtimeLabel(countRanges(ranges) + Math.max(0,num('introFrames',150)) + Math.max(0,num('outroFrames',100)), Math.max(1, num('fps',10))),
         author:val('author'),
-        repo:val('repo'),
+        repo:FIXED_TOOL_REPO,
         introAlias:val('introAlias'),
         outroAlias:val('outroAlias'),
         script:val('script'),
@@ -818,12 +997,236 @@ THANKS | THANKS FOR WATCHING</textarea>
     };
   }
 
+  function addIssue(problems, fields, id, text){
+    problems.push(text);
+    if (id && fields.indexOf(id) < 0) fields.push(id);
+  }
+  function fieldVisible(id){
+    var el = $(id);
+    return !!(el && el.getClientRects().length);
+  }
+  function requireText(id, label, problems, fields){
+    if (!fieldVisible(id)) return;
+    if (!val(id)) addIssue(problems, fields, id, label + ' IS EMPTY');
+  }
+  function requireNumber(id, label, min, max, problems, fields){
+    if (!fieldVisible(id)) return;
+    var raw = String($(id).value).trim();
+    var value = Number(raw);
+    if (!raw || !Number.isFinite(value) || value < min || (max != null && value > max)) {
+      addIssue(problems, fields, id, label + (raw ? ' OUT OF RANGE' : ' IS EMPTY'));
+    }
+  }
+  function safeValidationText(value){
+    return String(value == null ? '' : value).replace(/[&<>"]/g, function(ch){
+      return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[ch];
+    });
+  }
+  function validateConfig(){
+    var problems = [];
+    var fields = [];
+    [
+      ['title','TITLE'], ['subtitle','SUBTITLE'], ['outRoot','SAVE LOCATION'],
+      ['taskName','TASK NAME'], ['collectorOut','COLLECTOR OUT DIR'],
+      ['collectorVideo','MAIN VIDEO SOURCE'], ['finalOutput','FINAL OUTPUT'],
+      ['introAlias','INTRO ALIAS'], ['outroAlias','OUTRO ALIAS'],
+      ['script','SCRIPT'], ['direction','DIRECTION']
+    ].forEach(function(item){ requireText(item[0], item[1], problems, fields); });
+    [
+      ['fps','FPS',1,60], ['batch','BATCH',1,null], ['shards','PARTITIONS',0,64],
+      ['parallel','CAPTURERS',0,16], ['encoderConcurrent','ENCODERS',0,8],
+      ['staggerSec','STAGGER',0,3600], ['needMb','MEMORY NEED MB',-1,null],
+      ['crf','CRF',0,51], ['introFrames','INTRO FRAMES',0,null],
+      ['outroFrames','OUTRO FRAMES',0,null]
+    ].forEach(function(item){ requireNumber(item[0], item[1], item[2], item[3], problems, fields); });
+    if (isOn('splitOutput')) requireNumber('segmentMaxHours','MAX HOURS / PART',0.1,9999,problems,fields);
+    if (fieldVisible('preset') && !val('preset')) addIssue(problems, fields, 'preset', 'PRESET IS EMPTY');
+    if (mode === 'blocks' && !selectedBlocks.size) addIssue(problems, fields, 'blockList', 'BLOCKS MODE HAS NO SELECTED BLOCK');
+    else if (mode === 'ranges' && !currentRanges().length) addIssue(problems, fields, 'ranges', 'RANGES MODE HAS NO VALID RANGE');
+    else if (!currentRanges().length) addIssue(problems, fields, 'modeRow', 'NO USABLE CODE POINT RANGE');
+    if (fieldVisible('introInput') && isOn('renderIntro')) {
+      requireText('introInput','INTRO VIDEO',problems,fields);
+      requireText('outroInput','OUTRO VIDEO',problems,fields);
+      if (!parseSlides($('introSlides').value).length) addIssue(problems, fields, 'introSlides', 'INTRO SLIDES ARE EMPTY');
+      if (!parseSlides($('outroSlides').value).length) addIssue(problems, fields, 'outroSlides', 'OUTRO SLIDES ARE EMPTY');
+    }
+    if (fieldVisible('bgmInput') && isOn('renderMux') && !isOn('noAudio')) requireText('bgmInput','BGM',problems,fields);
+    return { problems:problems, fields:fields };
+  }
+  function validationRows(result){
+    var panel = $('validationPanel');
+    var list = $('validationList');
+    var badge = $('checklistBadge');
+    if (!panel || !list || !badge) return;
+    var blocked = result.problems.length > 0;
+    panel.setAttribute('data-state', blocked ? 'blocked' : 'ready');
+    panel.textContent = blocked
+      ? 'BLOCKED / ' + result.problems.length + ' ITEM(S) NEED ATTENTION'
+      : 'READY / ALL REQUIRED FIELDS PRESENT';
+    badge.textContent = blocked ? 'BLOCKED' : 'READY';
+    if (!blocked) clearInvalid(null);
+    var pairs = blocked
+      ? result.problems.map(function(text){ return ['!', text]; })
+      : [
+          ['RANGE', countRanges(currentRanges()).toLocaleString('en-US') + ' FRAMES / ' + mode.toUpperCase()],
+          ['SAVE LOCATION', val('outRoot')],
+          ['FINAL OUTPUT', val('finalOutput')]
+        ];
+    list.innerHTML = pairs.map(function(pair){
+      return '<div class="summary-row"><span>' + safeValidationText(pair[0]) + '</span><b>' + safeValidationText(pair[1]) + '</b></div>';
+    }).join('');
+  }
+  function clearInvalid(fields){
+    var all = document.querySelectorAll('.field.invalid');
+    Array.prototype.forEach.call(all, function(el){ el.classList.remove('invalid'); });
+    if (!fields) return;
+    fields.forEach(function(id){
+      var el = $(id);
+      if (!el || !el.closest || !fieldVisible(id)) return;
+      var host = el.closest('.field');
+      if (host) host.classList.add('invalid');
+      else el.classList.add('invalid');
+    });
+  }
+  function updateValidation(cfg){
+    var result = validateConfig(cfg);
+    validationRows(result);
+    return result;
+  }
+  function blockIfInvalid(prefix){
+    var result = updateValidation(collectConfig());
+    if (!result.problems.length) { clearInvalid(null); return false; }
+    clearInvalid(result.fields);
+    var visible = result.fields.filter(fieldVisible);
+    var first = visible.length ? $(visible[0]) : null;
+    if (first && first.scrollIntoView) first.scrollIntoView({ block:'center' });
+    setRenderStatus(prefix + ' BLOCKED / ' + result.problems.length + ' ITEM(S) NEED ATTENTION: ' + result.problems.slice(0, 2).join(' · '), 'bad');
+    return true;
+  }
+
+  function clockText(){
+    var d = new Date();
+    return [d.getHours(), d.getMinutes(), d.getSeconds()].map(function(n){ return ('0' + n).slice(-2); }).join(':');
+  }
+  function setFeedback(message, kind, busy){
+    var bar = $('feedbackBar');
+    if (!bar) return;
+    bar.setAttribute('data-kind', kind || '');
+    bar.setAttribute('aria-busy', busy ? 'true' : 'false');
+    $('feedbackText').textContent = clockText() + '  ' + (message || 'READY');
+  }
+  function saveLocalIdentity(){
+    try {
+      localStorage.setItem('unicode.video.identity.v1', JSON.stringify({ author:val('author') }));
+    } catch (e) { /* local storage is best-effort */ }
+  }
+  async function loadLocalIdentity(){
+    var raw = null;
+    try { raw = localStorage.getItem('unicode.video.identity.v1'); } catch (e) { /* ignore */ }
+    if (raw !== null) {
+      try {
+        var saved = JSON.parse(raw) || {};
+        $('author').value = saved.author || '';
+        return;
+      } catch (e) { /* fall through to local detection */ }
+    }
+    try {
+      var response = await fetch('/api/identity');
+      var data = await response.json();
+      $('author').value = data.author || '';
+    } catch (e) { /* empty local identity is acceptable */ }
+  }
   function setStatus(message, kind){
     var el = $('status');
     el.textContent = message || '';
     el.className = 'status' + (kind ? ' ' + kind : '');
+    setFeedback(message || 'READY', kind);
+  }
+  function applyRecommendedAllocation(payload){
+    if (!payload) return;
+    var label = String(payload.mode || 'CUSTOM').toUpperCase();
+    var codec = String(payload.codec || 'libx264').trim().toLowerCase();
+    if (codec !== 'h264_qsv') codec = 'libx264';
+    var fields = [
+      ['batch', payload.batch, 1, 100000],
+      ['shards', payload.S, 0, 64],
+      ['parallel', payload.W, 0, 16],
+      ['encoderConcurrent', payload.E, 0, 8],
+      ['crf', payload.crf, 0, 51],
+      ['staggerSec', payload.stagger, 0, 3600]
+    ];
+    fields.forEach(function(field){
+      var value = Number(field[1]);
+      if (!Number.isFinite(value)) return;
+      setParam(field[0], Math.max(field[2], Math.min(field[3], Math.round(value))));
+    });
+    importedEnvironment = Object.assign({}, importedEnvironment, {
+      computeMode:'custom',
+      encoderConcurrent:num('encoderConcurrent',0),
+      videoEncoder:codec
+    });
+    setTier('advanced');
+    paintComputeMode('custom');
+    applyConcurrency({
+      capturers:num('parallel',0),
+      encoderConcurrent:num('encoderConcurrent',0),
+      videoEncoder:codec,
+      auto:false
+    });
+    $('computeReason').textContent = 'RECOMMENDER / ' + label + ' VALUES';
+    $('allocEncoder').textContent = codec.toUpperCase();
+    $('allocWorkers').textContent = num('parallel',0) + ' WORKERS / ' + num('shards',0) + ' SHARDS';
+    $('allocEncoding').textContent = num('encoderConcurrent',0) + ' ENCODERS / CUSTOM';
+    $('allocBatch').textContent = num('batch',0) + ' FRAMES / ' + num('staggerSec',0) + 's STAGGER / CRF ' + num('crf',18);
+    refresh();
+    setStatus('ALLOCATION APPLIED / ' + label + ' / W' + num('parallel',0) + ' S' + num('shards',0) + ' E' + num('encoderConcurrent',0) + ' / ' + codec.toUpperCase(), 'good');
+  }
+  function consumePendingAllocation(raw){
+    if (!allocationBridgeReady) { pendingAllocation = raw; return; }
+    if (!raw) return;
+    var payload = null;
+    try { payload = JSON.parse(raw); }
+    catch (e) { setStatus('ALLOCATION APPLY FAILED / INVALID DATA', 'bad'); return; }
+    applyRecommendedAllocation(payload);
+  }
+  function takePendingAllocation(){
+    if (!window.localStorage) return null;
+    try {
+      var raw = localStorage.getItem(ALLOCATION_KEY);
+      if (raw) localStorage.removeItem(ALLOCATION_KEY);
+      return raw;
+    } catch (e) { return null; }
+  }
+  function installAllocationBridge(){
+    consumePendingAllocation(takePendingAllocation());
+    window.addEventListener('storage', function(e){
+      if (e.key !== ALLOCATION_KEY || !e.newValue) return;
+      var raw = e.newValue;
+      try {
+        if (localStorage.getItem(ALLOCATION_KEY) === raw) localStorage.removeItem(ALLOCATION_KEY);
+      } catch (err) { /* storage is best-effort */ }
+      consumePendingAllocation(raw);
+    });
+    window.addEventListener('focus', function(){ consumePendingAllocation(takePendingAllocation()); });
+    window.addEventListener('pageshow', function(){ consumePendingAllocation(takePendingAllocation()); });
+  }
+  function autoSizeTextareas(){
+    document.querySelectorAll('textarea').forEach(function(ta){
+      var max = ta.id === 'jsonEditor' ? 420 : 280;
+      var min = ta.id === 'jsonEditor' ? 240 : 140;
+      ta.style.height = 'auto';
+      var content = ta.scrollHeight + 4;
+      ta.style.height = Math.max(min, Math.min(content, max)) + 'px';
+      ta.style.overflowY = content > max ? 'auto' : 'hidden';
+    });
+  }
+  function syncInputTitles(){
+    document.querySelectorAll('input[type=text]').forEach(function(el){
+      if (el.value.length > 28 && !el.getAttribute('title')) el.setAttribute('title', el.value);
+    });
   }
   function refresh(){
+    if (!loadingConfig) applySmartCopy(false);
     var ranges = currentRanges();
     var frames = countRanges(ranges);
     var fps = Math.max(1, num('fps',10));
@@ -833,8 +1236,11 @@ THANKS | THANKS FOR WATCHING</textarea>
     $('sumDuration').textContent = duration(frames, fps);
     $('sumFirst').textContent = ranges.length ? hex(ranges[0].start) : '-';
     $('sumLast').textContent = ranges.length ? hex(ranges[ranges.length-1].end) : '-';
-    $('jsonEditor').value = JSON.stringify(collectConfig(), null, 2);
-    setStatus('');
+    var cfg = collectConfig();
+    $('jsonEditor').value = JSON.stringify(cfg, null, 2);
+    updateValidation(cfg);
+    autoSizeTextareas();
+    syncInputTitles();
     scheduleStorageEstimate();
     scheduleEnvironmentReport();
   }
@@ -855,10 +1261,11 @@ THANKS | THANKS FOR WATCHING</textarea>
     host.scrollTop = scrollTop;
   }
   function toggleBlock(name){
-    if (selectedBlocks.has(name)) selectedBlocks.delete(name);
-    else selectedBlocks.add(name);
+    var on = !selectedBlocks.has(name);
+    if (on) selectedBlocks.add(name); else selectedBlocks.delete(name);
     refresh();
     renderBlockList($('blockSearch').value);
+    setStatus('BLOCK / ' + name + ' / ' + (on ? 'SELECTED' : 'CLEARED'), 'good');
   }
   function setMode(next){
     mode = next;
@@ -868,6 +1275,7 @@ THANKS | THANKS FOR WATCHING</textarea>
     $('blocksPane').style.display = mode === 'blocks' ? '' : 'none';
     $('rangesPane').style.display = mode === 'ranges' ? '' : 'none';
     refresh();
+    setStatus('RANGE MODE / ' + next.toUpperCase(), 'good');
   }
   function paintComputeMode(next){
     computeMode = normalizeComputeMode(next);
@@ -907,6 +1315,7 @@ THANKS | THANKS FOR WATCHING</textarea>
     paintComputeMode('custom');
     $('computeReason').textContent = 'MANUAL CONCURRENCY VALUES ARE IN USE';
     refresh();
+    setStatus('CUSTOM CONCURRENCY / MANUAL VALUES IN USE', 'good');
     if (renderRunning) scheduleRetune();
   }
   function applyPlanInfo(data){
@@ -946,6 +1355,8 @@ THANKS | THANKS FOR WATCHING</textarea>
     var mx = config.compositor || {};
     var rt = config.runtime || {};
     applyingPlan = true;
+    loadingConfig = true;
+    smartCopyManual.clear();
     importedEnvironment = config.environment || {};
     paintComputeMode(normalizeComputeMode(importedEnvironment.computeMode));
     paintResumePolicy(normalizeResumePolicy(rt.resumePolicy));
@@ -956,9 +1367,8 @@ THANKS | THANKS FOR WATCHING</textarea>
     $('title').value = v.title == null ? '' : v.title;
     $('subtitle').value = v.subtitle == null ? '' : v.subtitle;
     $('tool').value = FIXED_TOOL;
-    $('version').value = v.version == null ? '' : v.version;
+    $('version').value = FIXED_VERSION;
     $('author').value = v.author == null ? '' : v.author;
-    $('repo').value = v.repo == null ? '' : v.repo;
     $('introAlias').value = v.introAlias == null ? '' : v.introAlias;
     $('outroAlias').value = v.outroAlias == null ? '' : v.outroAlias;
     $('script').value = v.script == null ? '' : v.script;
@@ -995,10 +1405,12 @@ THANKS | THANKS FOR WATCHING</textarea>
     setOn('aac', !!mx.aac);
     setOn('renderIntro', mx.renderIntro !== false);
     setOn('renderMux', mx.renderMux !== false);
+    SMART_FIELDS.forEach(function(id){ if ($(id).value.trim()) smartCopyManual.add(id); });
     applyingPlan = false;
     syncMainVideoName();
     setMode(mode);
     renderBlockList($('blockSearch').value);
+    loadingConfig = false;
   }
   function download(){
     var text = $('jsonEditor').value;
@@ -1037,26 +1449,91 @@ THANKS | THANKS FOR WATCHING</textarea>
     setParam('introInput', joinOut('intro.mp4'));
     setParam('outroInput', joinOut('outro.mp4'));
     setParam('videoInput', joinOut('unicode-full.mp4'));
-    setParam('finalOutput', joinOut('build/unicode-final.mp4'));
+    setParam('finalOutput', customFinalOutput || joinOut('build/unicode-final.mp4'));
     setParam('segmentOutput', joinOut('build/unicode-final-part-%03d.mp4'));
     setOn('splitOutput', true);
     refresh();
     setStatus('OUTPUT PATHS APPLIED', 'good');
   }
-  function setRenderStatus(text, kind){
+  function formatBytes(value){
+    var n = Number(value) || 0;
+    if (!n) return '-';
+    var units = ['B','KB','MB','GB','TB'];
+    var i = 0;
+    while (n >= 1024 && i < units.length - 1) { n /= 1024; i++; }
+    return (n >= 10 || i === 0 ? Math.round(n) : n.toFixed(1)) + ' ' + units[i];
+  }
+  function outputText(item){
+    if (!item || !item.path) return '-';
+    var parts = String(item.path).split(/[\\/]/);
+    return (parts[parts.length - 1] || item.path) + ' / ' + formatBytes(item.bytes);
+  }
+  async function pickOutputFile(){
+    try {
+      var data = await renderApi('/api/output/pick', { current:val('finalOutput') || joinOut('build/unicode-final.mp4') });
+      if (data.cancelled) { setStatus('OUTPUT SELECTION CANCELLED'); return; }
+      if (!data.path) throw new Error('no path returned');
+      setParam('outRoot', data.dir);
+      customFinalOutput = data.path;
+      applyOutputPaths();
+      setStatus('SAVE LOCATION SET / ' + data.path, 'good');
+    } catch (e) { setStatus('SAVE DIALOG FAILED: ' + e.message, 'bad'); }
+  }
+  async function openFinalVideo(){
+    try {
+      var finalPath = $('outputFinal').getAttribute('data-path') || collectConfig().compositor.output;
+      if (!finalPath) throw new Error('no final video path');
+      await renderApi('/api/output/open', { path:finalPath });
+      setStatus('FINAL VIDEO OPENED / ' + finalPath, 'good');
+    } catch (e) { setStatus('OPEN FINAL VIDEO FAILED: ' + e.message, 'bad'); }
+  }
+  function setRenderStatus(text, kind, quiet){
     var el = $('renderState');
     el.textContent = text || '';
     el.className = 'status' + (kind ? ' ' + kind : '');
+    if (!quiet) setFeedback(text || 'READY', kind);
   }
-  async function renderApi(endpoint, body){
-    var response = await fetch(endpoint, {
-      method:'POST',
-      headers:{'Content-Type':'application/json'},
-      body:JSON.stringify(body || {})
-    });
-    var data = await response.json();
-    if (!response.ok) throw new Error(data.error || ('HTTP ' + response.status));
-    return data;
+  var apiBusy = 0;
+  var API_LABELS = {
+    '/api/output/pick':'OPENING SAVE DIALOG',
+    '/api/output/open':'OPENING FINAL VIDEO',
+    '/api/render/plan':'AUTO TUNE',
+    '/api/render/environment':'ENVIRONMENT REPORT',
+    '/api/storage/estimate':'STORAGE ESTIMATE',
+    '/api/render/inspect':'INSPECTING RENDER DATA',
+    '/api/render/start':'STARTING TASK',
+    '/api/render/retune':'RETUNING WORKERS',
+    '/api/render/freeze':'UPDATING FREEZE POLICY',
+    '/api/render/stop':'STOPPING TASK',
+    '/api/render/discard':'DISCARDING TASK',
+    '/api/render/invalidate-segment':'REBUILDING SEGMENT',
+    '/api/render/clean':'CLEANING TEMP',
+    '/api/cli/preview':'BUILDING CLI PREVIEW',
+    '/api/cli/run':'RUNNING CLI'
+  };
+  async function renderApi(endpoint, body, options){
+    options = options || {};
+    var label = API_LABELS[endpoint] || String(endpoint).replace(/^\/api\//,'').toUpperCase();
+    if (!options.quiet) { apiBusy++; setFeedback('WORKING / ' + label, 'busy', true); }
+    try {
+      var response = await fetch(endpoint, {
+        method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body:JSON.stringify(body || {})
+      });
+      var data = await response.json();
+      if (!response.ok) throw new Error(data.error || ('HTTP ' + response.status));
+      if (!options.quiet) setFeedback('DONE / ' + label, 'good');
+      return data;
+    } catch (e) {
+      if (!options.quiet) setFeedback('FAILED / ' + label + ' / ' + e.message, 'bad');
+      throw e;
+    } finally {
+      if (!options.quiet) {
+        apiBusy = Math.max(0, apiBusy - 1);
+        if (!apiBusy) setFeedback('READY FOR NEXT ACTION');
+      }
+    }
   }
   function gbText(value){
     return typeof value === 'number' && Number.isFinite(value) ? value.toFixed(1) + ' GB' : '-';
@@ -1142,7 +1619,7 @@ THANKS | THANKS FOR WATCHING</textarea>
   async function loadEnvironmentReport(){
     try {
       var cfg = collectConfig();
-      var data = await renderApi('/api/render/environment', { config: cfg, outRoot: cfg.paths.outputRoot });
+      var data = await renderApi('/api/render/environment', { config: cfg, outRoot: cfg.paths.outputRoot }, { quiet:true });
       applyEnvironmentReport(data);
     } catch (e) {
       $('envReportText').textContent = 'ENVIRONMENT REPORT UNAVAILABLE: ' + e.message;
@@ -1162,7 +1639,7 @@ THANKS | THANKS FOR WATCHING</textarea>
   async function loadStorageEstimate(){
     try {
       var cfg = collectConfig();
-      var data = await renderApi('/api/storage/estimate', { config:cfg, outRoot:cfg.paths.outputRoot });
+      var data = await renderApi('/api/storage/estimate', { config:cfg, outRoot:cfg.paths.outputRoot }, { quiet:true });
       applyStorage(data);
     } catch (e) {
       $('spaceStatus').textContent = 'SPACE ESTIMATE UNAVAILABLE: ' + e.message;
@@ -1173,9 +1650,10 @@ THANKS | THANKS FOR WATCHING</textarea>
     if (storageTimer) window.clearTimeout(storageTimer);
     storageTimer = window.setTimeout(loadStorageEstimate, 350);
   }
-  function pollState(){
+  function pollState(options){
+    options = options || {};
     var root = val('outRoot') || 'build';
-    fetch('/api/render/state?outRoot=' + encodeURIComponent(root))
+    return fetch('/api/render/state?outRoot=' + encodeURIComponent(root))
       .then(function(r){ return r.json(); })
       .then(function(data){
         var s = data.state || {};
@@ -1185,11 +1663,22 @@ THANKS | THANKS FOR WATCHING</textarea>
         applyAllocation();
         var done = Number(s.doneSegments) || 0;
         var total = Number(s.totalSegments) || 0;
-        var pct = total > 0 ? Math.min(100, done / total * 100) : 0;
+        var framesDone = Number(s.framesDone) || 0;
+        var framesTotal = Number(s.framesTotal) || 0;
+        var pct = framesTotal > 0 ? Math.min(100, framesDone / framesTotal * 100)
+          : (total > 0 ? Math.min(100, done / total * 100) : 0);
+        var stage = String(s.stage || status || '-').toUpperCase();
+        var cp = Number(s.currentCodePoint);
+        var cpText = Number.isFinite(cp) && cp >= 0 ? 'U+' + ('0000' + cp.toString(16).toUpperCase()).slice(-4) : '-';
         $('renderFill').style.width = pct.toFixed(2) + '%';
-        $('renderLabel').textContent = status.toUpperCase() + '  ' + done + ' / ' + total;
+        $('renderLabel').textContent = stage + '  ' + pct.toFixed(1) + '%  ' + done + ' / ' + total + ' SEG';
         $('renderBadge').textContent = status.toUpperCase();
-        setRenderStatus(s.message || (data.running ? 'TASK RUNNING' : 'NO ACTIVE TASK'), status === 'error' ? 'bad' : 'good');
+        $('renderStage').textContent = stage;
+        $('renderFrames').textContent = framesTotal > 0 ? framesDone + ' / ' + framesTotal : '-';
+        $('renderSegment').textContent = s.currentSegment || '-';
+        $('renderCodePoint').textContent = cpText;
+        $('renderAction').textContent = s.message || (data.running ? 'TASK RUNNING' : 'NO ACTIVE TASK');
+        setRenderStatus(s.message || (data.running ? 'TASK RUNNING' : 'NO ACTIVE TASK'), status === 'error' ? 'bad' : 'good', true);
         applyEta(data.eta);
         if (data.running || status === 'running') {
           var plan = s.plan || {};
@@ -1207,10 +1696,21 @@ THANKS | THANKS FOR WATCHING</textarea>
             auto:false
           });
         }
+        var outputs = (data.manifest && data.manifest.outputs) || {};
+        var parts = outputs.parts;
+        var finalNode = $('outputFinal');
+        $('outputIntro').textContent = outputText(outputs.intro);
+        $('outputOutro').textContent = outputText(outputs.outro);
+        $('outputMain').textContent = outputText(outputs.collector);
+        finalNode.textContent = outputText(outputs.final);
+        finalNode.setAttribute('data-path', outputs.final && outputs.final.path ? outputs.final.path : '');
+        $('outputParts').textContent = Array.isArray(parts) ? parts.length + ' PART' + (parts.length === 1 ? '' : 'S') : outputText(parts);
         $('renderLog').textContent = data.log || '(no log yet)';
+        return { ok:true, data:data };
       })
       .catch(function(e){
-        setRenderStatus('RENDER API UNAVAILABLE: ' + e.message + ' / USE npm run render:gui', 'bad');
+        setRenderStatus('RENDER API UNAVAILABLE: ' + e.message + ' / USE npm run render:gui', 'bad', !options.announce);
+        return { ok:false, error:e };
       });
   }
   async function launchStart(body){
@@ -1219,6 +1719,7 @@ THANKS | THANKS FOR WATCHING</textarea>
     pollState();
   }
   async function startRender(){
+    if (blockIfInvalid('START')) return;
     try {
       var cfg = collectConfig();
       var body = {
@@ -1313,9 +1814,9 @@ THANKS | THANKS FOR WATCHING</textarea>
   async function autoTune(silent){
     try {
       var cfg = collectConfig();
-      var data = await renderApi('/api/render/plan', { config:cfg, outRoot:cfg.paths.outputRoot });
+      var data = await renderApi('/api/render/plan', { config:cfg, outRoot:cfg.paths.outputRoot }, { quiet:silent === true });
       var r = data.recommended || {};
-      setParam('fps', r.fps); setParam('batch', r.batch); setParam('shards', r.shards);
+      setParam('batch', r.batch); setParam('shards', r.shards);
       setParam('parallel', r.capturers || r.parallel); setParam('encoderConcurrent', r.encoderConcurrent || 0);
       setParam('staggerSec', r.staggerSec);
       applyConcurrency({ capturers:r.capturers || r.parallel, encoderConcurrent:r.encoderConcurrent, auto:true });
@@ -1336,6 +1837,7 @@ THANKS | THANKS FOR WATCHING</textarea>
     }
   }
   async function showPreflight(){
+    setFeedback('WORKING / ENVIRONMENT PREFLIGHT', 'busy', true);
     try {
       var response = await fetch('/api/preflight');
       var data = await response.json();
@@ -1350,6 +1852,7 @@ THANKS | THANKS FOR WATCHING</textarea>
       btn.setAttribute('aria-pressed', btn.getAttribute('data-tier') === tier ? 'true' : 'false');
     });
     refresh();
+    setStatus('SETTING LEVEL / ' + tier.toUpperCase(), 'good');
   }
   function applyEnvironmentGuard(info){
     allocationEnv = info || {};
@@ -1379,7 +1882,7 @@ THANKS | THANKS FOR WATCHING</textarea>
   async function loadPlanInfo(){
     try {
       var cfg = collectConfig();
-      var data = await renderApi('/api/render/plan', { config:cfg, outRoot:cfg.paths.outputRoot });
+      var data = await renderApi('/api/render/plan', { config:cfg, outRoot:cfg.paths.outputRoot }, { quiet:true });
       applyPlanInfo(data);
     } catch (e) { /* plan summary stays at defaults */ }
   }
@@ -1471,6 +1974,7 @@ THANKS | THANKS FOR WATCHING</textarea>
     };
   }
   async function loadCliCatalog(){
+    setFeedback('WORKING / CLI CATALOG', 'busy', true);
     try {
       var response = await fetch('/api/cli/options');
       cliCatalog = await response.json();
@@ -1482,6 +1986,7 @@ THANKS | THANKS FOR WATCHING</textarea>
         sel.appendChild(option);
       });
       renderCliFields();
+      setFeedback('CLI CATALOG LOADED', 'good');
     } catch (e) { setRenderStatus('CLI CATALOG UNAVAILABLE: ' + e.message, 'bad'); }
   }
   async function previewCli(){
@@ -1507,6 +2012,7 @@ THANKS | THANKS FOR WATCHING</textarea>
     catch (e) { setRenderStatus('COPY MANUALLY', 'bad'); }
   }
   async function runCli(){
+    if (blockIfInvalid('CLI')) return;
     try {
       var data = await renderApi('/api/cli/run', collectCliBody());
       setRenderStatus('CLI STARTED pid=' + data.pid + ' id=' + data.taskId, 'good');
@@ -1516,7 +2022,9 @@ THANKS | THANKS FOR WATCHING</textarea>
   }
 
   $('applyPathsBtn').addEventListener('click', applyOutputPaths);
-  $('outRoot').addEventListener('change', applyOutputPaths);
+  $('outRootPick').addEventListener('click', pickOutputFile);
+  $('openFinalBtn').addEventListener('click', openFinalVideo);
+  $('outRoot').addEventListener('change', function(){ customFinalOutput = ''; applyOutputPaths(); });
   $('startBtn').addEventListener('click', startRender);
   $('resumeBtn').addEventListener('click', startRender);
   $('resumeKeepBtn').addEventListener('click', function(){ resolveResumeChoice('reuse'); });
@@ -1527,7 +2035,11 @@ THANKS | THANKS FOR WATCHING</textarea>
     setRenderStatus('START CANCELLED / OLD DATA UNCHANGED', 'good');
   });
   Array.prototype.forEach.call($('resumePolicyRow').querySelectorAll('button'), function(btn){
-    btn.addEventListener('click', function(){ paintResumePolicy(btn.getAttribute('data-policy')); refresh(); });
+    btn.addEventListener('click', function(){
+      var policy = btn.getAttribute('data-policy');
+      paintResumePolicy(policy); refresh();
+      setStatus('RESUME POLICY / ' + policy.toUpperCase(), 'good');
+    });
   });
   $('freezeBtn').addEventListener('click', function(){ setFreeze({ frozen:true }); });
   $('thawBtn').addEventListener('click', function(){ setFreeze({ frozen:false, frozenShards:[] }); });
@@ -1539,7 +2051,13 @@ THANKS | THANKS FOR WATCHING</textarea>
   $('invalidateBtn').addEventListener('click', invalidateSegmentTask);
   $('discardBtn').addEventListener('click', discardTask);
   $('cleanBtn').addEventListener('click', cleanTemp);
-  $('refreshBtn').addEventListener('click', pollState);
+  $('refreshBtn').addEventListener('click', function(){
+    setStatus('REFRESHING RENDER STATE');
+    pollState({ announce:true }).then(function(result){
+      if (result && result.ok === false) setStatus('STATE REFRESH FAILED: ' + (result.error && result.error.message ? result.error.message : 'unknown error'), 'bad');
+      else setStatus('RENDER STATE REFRESHED', 'good');
+    });
+  });
   $('autoTuneBtn').addEventListener('click', function(){ autoTune(false); });
   Array.prototype.forEach.call($('computeModeRow').querySelectorAll('button'), function(btn){
     btn.addEventListener('click', function(){ setComputeMode(btn.getAttribute('data-mode')); });
@@ -1550,7 +2068,10 @@ THANKS | THANKS FOR WATCHING</textarea>
     var btn = e.target.closest('button[data-tier]');
     if (btn) setTier(btn.getAttribute('data-tier'));
   });
-  $('cliCommand').addEventListener('change', renderCliFields);
+  $('cliCommand').addEventListener('change', function(){
+    renderCliFields();
+    setStatus('CLI COMMAND / ' + ($('cliCommandLabel').textContent || 'NONE'), 'good');
+  });
   $('cliPreviewBtn').addEventListener('click', previewCli);
   $('cliCopyBtn').addEventListener('click', copyCliText);
   $('cliRunBtn').addEventListener('click', runCli);
@@ -1568,37 +2089,63 @@ THANKS | THANKS FOR WATCHING</textarea>
     var item = e.target.closest('.block-item');
     if (item) { e.preventDefault(); toggleBlock(item.dataset.name); }
   });
-  $('blockSearch').addEventListener('input', function(){ renderBlockList(this.value); });
-  $('blockAll').addEventListener('click', function(){ blocks.forEach(function(b){ selectedBlocks.add(b.name); }); refresh(); renderBlockList($('blockSearch').value); });
-  $('blockNone').addEventListener('click', function(){ selectedBlocks.clear(); refresh(); renderBlockList($('blockSearch').value); });
+  $('blockSearch').addEventListener('input', function(){ renderBlockList(this.value); setStatus('BLOCK FILTER / ' + (this.value.trim() || 'ALL')); });
+  $('blockAll').addEventListener('click', function(){
+    blocks.forEach(function(b){ selectedBlocks.add(b.name); }); refresh(); renderBlockList($('blockSearch').value);
+    setStatus('ALL BLOCKS SELECTED / ' + selectedBlocks.size, 'good');
+  });
+  $('blockNone').addEventListener('click', function(){
+    selectedBlocks.clear(); refresh(); renderBlockList($('blockSearch').value);
+    setStatus('ALL BLOCKS CLEARED', 'good');
+  });
   $('blockBasic').addEventListener('click', function(){
     var wanted = ['Basic Latin','Latin-1 Supplement','Greek and Coptic','Cyrillic','CJK Unified Ideographs','Hiragana','Katakana','Emoticons'];
     selectedBlocks = new Set(blocks.filter(function(b){ return wanted.indexOf(b.name) >= 0; }).map(function(b){ return b.name; }));
     refresh(); renderBlockList($('blockSearch').value);
+    setStatus('BASIC BLOCKS SELECTED / ' + selectedBlocks.size, 'good');
   });
-  ['outRoot','taskName','title','subtitle','tool','version','author','repo','introAlias','outroAlias','script','direction','ranges','fps','batch','shards','parallel','encoderConcurrent','staggerSec','needMb','crf','preset','collectorOut','collectorVideo','introFrames','outroFrames','introSlides','outroSlides','introInput','outroInput','videoInput','bgmInput','finalOutput','segmentMaxHours','segmentOutput'].forEach(function(id){
-    $(id).addEventListener('input', function(){ if (id === 'collectorVideo') syncMainVideoName(); refresh(); });
-    $(id).addEventListener('change', function(){ if (id === 'collectorVideo') syncMainVideoName(); refresh(); });
+  ['outRoot','taskName','title','subtitle','tool','version','author','introAlias','outroAlias','script','direction','ranges','fps','batch','shards','parallel','encoderConcurrent','staggerSec','needMb','crf','preset','collectorOut','collectorVideo','introFrames','outroFrames','introSlides','outroSlides','introInput','outroInput','videoInput','bgmInput','finalOutput','segmentMaxHours','segmentOutput'].forEach(function(id){
+    $(id).addEventListener('input', function(){ clearInvalid([id]); markSmartManual(id); if (id === 'collectorVideo') syncMainVideoName(); if (id === 'author') saveLocalIdentity(); refresh(); setStatus('CONFIG UPDATED / EXPORT OR START TO APPLY'); });
+    $(id).addEventListener('change', function(){ clearInvalid([id]); markSmartManual(id); if (id === 'collectorVideo') syncMainVideoName(); if (id === 'author') saveLocalIdentity(); refresh(); setStatus('CONFIG UPDATED / EXPORT OR START TO APPLY'); });
   });
   ['shards','parallel','encoderConcurrent','staggerSec','needMb'].forEach(function(id){
     $(id).addEventListener('input', markCustomMode);
     $(id).addEventListener('change', markCustomMode);
   });
   ['keepFrames','splitOutput','noAudio','aac','renderIntro','renderMux','resumeToggle','gcToggle'].forEach(function(id){
-    $(id).addEventListener('click', function(){ setOn(id, !isOn(id)); refresh(); });
+    $(id).addEventListener('click', function(){
+      var on = !isOn(id);
+      setOn(id, on); refresh();
+      setStatus((($(id).querySelector('span') || {}).textContent || $(id).textContent || id).trim() + ' / ' + (on ? 'ON' : 'OFF'), 'good');
+    });
+  });
+  $('smartCopy').addEventListener('click', function(){
+    smartCopy = !smartCopy;
+    setOn('smartCopy', smartCopy);
+    if (smartCopy) applySmartCopy(true);
+    refresh();
+    setStatus('SMART RANGE COPY / ' + (smartCopy ? 'ON' : 'OFF'), 'good');
+  });
+  $('smartCopyReset').addEventListener('click', function(){
+    smartCopyManual.clear();
+    smartCopy = true;
+    setOn('smartCopy', true);
+    applySmartCopy(true);
+    refresh();
+    setStatus('SMART COPY REAPPLIED / MANUAL OVERRIDES CLEARED', 'good');
   });
   function setParam(id, value){ $(id).value = value; }
   $('presetRecommended').addEventListener('click', function(){
-    setParam('fps',10); setParam('batch',6000); setParam('crf',18); $('preset').value = 'veryfast';
+    setParam('batch',6000); setParam('crf',18); $('preset').value = 'veryfast';
     setOn('splitOutput', true); setParam('segmentMaxHours',9.9);
     setComputeMode('smart').then(function(){ setStatus('SMART MODE APPLIED', 'good'); });
   });
   $('presetSerial').addEventListener('click', function(){
-    setParam('fps',10); $('preset').value = 'veryfast';
+    $('preset').value = 'veryfast';
     setComputeMode('single').then(function(){ setStatus('SINGLE MODE APPLIED', 'good'); });
   });
   $('presetParallel').addEventListener('click', function(){
-    setParam('fps',10); $('preset').value = 'veryfast';
+    $('preset').value = 'veryfast';
     setComputeMode('multi').then(function(){ setStatus('MULTI MODE APPLIED', 'good'); });
   });
   $('noSplit').addEventListener('click', function(){
@@ -1612,7 +2159,7 @@ THANKS | THANKS FOR WATCHING</textarea>
       setStatus('APPLIED TO FIELDS', 'good');
     } catch (e) { setStatus('INVALID JSON: ' + e.message, 'bad'); }
   });
-  $('resetJson').addEventListener('click', refresh);
+  $('resetJson').addEventListener('click', function(){ refresh(); setStatus('FIELDS RESET FROM CURRENT JSON', 'good'); });
   var fileMenuBtn=$('fileMenuBtn'), filePop=$('filePop');
   function closeFileMenu(){filePop.hidden=true;fileMenuBtn.setAttribute('aria-expanded','false');}
   fileMenuBtn.addEventListener('click',function(e){
@@ -1626,7 +2173,7 @@ THANKS | THANKS FOR WATCHING</textarea>
   });
   $('downloadBtn').addEventListener('click',function(){closeFileMenu();download();});
   $('copyBtn').addEventListener('click',function(){closeFileMenu();copy();});
-  $('importBtn').addEventListener('click',function(){closeFileMenu();$('fileInput').click();});
+  $('importBtn').addEventListener('click',function(){closeFileMenu();setStatus('CHOOSING JSON FILE');$('fileInput').click();});
   $('fileInput').addEventListener('change', function(){
     var file = this.files && this.files[0];
     if (!file) return;
@@ -1669,8 +2216,7 @@ THANKS | THANKS FOR WATCHING</textarea>
       '.runtime-gate h1{margin:0 0 18px;font:20px/1.7 var(--pixel);letter-spacing:.06em}' +
       '.runtime-gate p{margin:0 0 14px;font:15px/1.9 var(--pixel)}' +
       '.runtime-gate pre{margin:16px 0;padding:16px;border:1px solid var(--line);background:var(--panel);font:15px/1.8 var(--pixel);white-space:pre-wrap;overflow:auto}' +
-      '.runtime-gate a{color:var(--accent);text-decoration:underline}' +
-      '@media(max-width:640px){.runtime-gate{padding:12px}.runtime-gate .gate{padding:18px}.runtime-gate h1{font-size:16px}.runtime-gate p,.runtime-gate pre{font-size:13px}}';
+      '.runtime-gate a{color:var(--accent);text-decoration:underline}';
     document.head.appendChild(style);
     document.body.innerHTML =
       '<div class="runtime-gate"><div class="gate">' +
@@ -1684,7 +2230,9 @@ THANKS | THANKS FOR WATCHING</textarea>
       '</div></div>';
   }
 
-  function boot() {
+  async function boot() {
+    installAllocationBridge();
+    await loadLocalIdentity();
     setMode('all');
     setTier('basic');
     renderBlockList('');
@@ -1692,7 +2240,13 @@ THANKS | THANKS FOR WATCHING</textarea>
     loadEnvironment();
     loadStorageEstimate();
     loadEnvironmentReport();
-    applyDefaultsOnce();
+    await applyDefaultsOnce();
+    allocationBridgeReady = true;
+    if (pendingAllocation) {
+      var raw = pendingAllocation;
+      pendingAllocation = null;
+      consumePendingAllocation(raw);
+    }
     loadCliCatalog();
     stateTimer = window.setInterval(pollState, 2000);
     storageTimer = window.setInterval(loadStorageEstimate, 5000);

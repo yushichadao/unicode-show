@@ -24,15 +24,16 @@
   --read:"Segoe UI","Microsoft YaHei","PingFang SC",sans-serif;
 }
 *{box-sizing:border-box;border-radius:0}
+button,input,a,[tabindex]{scroll-margin-top:96px}
 html,body{margin:0;padding:0;min-height:100%;background:var(--bg-deep);color:var(--fg)}
-body{font:15px/1.7 var(--read);background:var(--bg);background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:120px 120px}
+body{min-width:1280px;zoom:.8;font:15px/1.7 var(--read);background:var(--bg);background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:120px 120px}
 *{scrollbar-width:none}
 *::-webkit-scrollbar{display:none}
 ::selection{background:var(--accent);color:var(--bg)}
 button,input{font-family:inherit;color:inherit}
 button{cursor:pointer}
 .topbar{position:sticky;top:0;z-index:10;background:var(--bg);border-bottom:1px solid var(--line-strong)}
-.topbar-inner{max-width:1180px;margin:0 auto;padding:10px 20px;display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.topbar-inner{width:calc(100% - 96px);max-width:1840px;margin:0 auto;padding:10px 20px;display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
 .brand{display:flex;align-items:baseline;gap:10px;min-width:0}
 .brand strong{font:12px/1.5 var(--pixel);letter-spacing:.1em;white-space:nowrap}
 .brand span{font:10px/1.5 var(--pixel);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -40,7 +41,7 @@ button{cursor:pointer}
 .btn:hover{background:var(--accent-soft);color:var(--fg)}
 .btn.primary{background:var(--accent);border-color:var(--accent);color:var(--bg)}
 .btn.primary:hover{background:var(--fg);border-color:var(--fg);color:var(--bg)}
-.shell{max-width:1180px;margin:0 auto;padding:16px 20px 30px;display:grid;gap:12px}
+.shell{width:calc(100% - 96px);max-width:1840px;margin:0 auto;padding:16px 20px 30px;display:grid;gap:12px}
 .hero{background:var(--panel);border:1px solid var(--line-strong);outline:1px solid var(--accent-soft);outline-offset:2px;padding:12px 16px}
 .hero h1{font:16px/1.4 var(--pixel);letter-spacing:.04em;margin:0 0 4px;color:var(--fg)}
 .hero p{margin:0;color:var(--fg-soft);font:12px/1.5 var(--read)}
@@ -76,21 +77,7 @@ button{cursor:pointer}
 .reasons li{border-left:3px solid var(--line-strong);background:var(--bg);padding:5px 8px;font:11px/1.5 var(--read);color:var(--fg-soft)}
 .actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:10px}
 .copy-state{font:10px/1.5 var(--read);color:var(--muted)}
-footer{max-width:1180px;margin:0 auto;padding:0 20px 20px;color:var(--muted);font:10px/1.6 var(--pixel)}
-@media(max-width:1080px){.result-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
-@media(max-width:720px){
-  .topbar-inner{padding:12px 14px;align-items:flex-start}
-  .brand strong{font-size:11px;white-space:normal}
-  .brand span{display:none}
-  .shell{padding:14px}
-  .hero{padding:16px}
-  h1{font-size:17px}
-  .card-body{padding:16px}
-  .input-grid{grid-template-columns:1fr}
-  .field.mode-field,.field.wide{grid-column:auto}
-  .result-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
-  footer{padding:0 14px 28px}
-}
+footer{width:calc(100% - 96px);max-width:1840px;margin:0 auto;padding:0 20px 20px;color:var(--muted);font:10px/1.6 var(--pixel)}
 </style>
 </head>
 <body>
@@ -150,7 +137,9 @@ footer{max-width:1180px;margin:0 auto;padding:0 20px 20px;color:var(--muted);fon
       <div class="result-grid" id="rec-grid" aria-live="polite"></div>
       <ul class="reasons" id="rec-reasons"></ul>
       <div class="actions">
-        <button type="button" class="btn primary" id="rec-copy">COPY PARAMETERS</button>
+        <button type="button" class="btn" id="rec-copy">COPY PARAMETERS</button>
+        <button type="button" class="btn" id="rec-apply">APPLY TO GUI</button>
+        <button type="button" class="btn primary" id="rec-apply-close">APPLY &amp; EXIT</button>
         <span class="copy-state" id="rec-copy-state"></span>
       </div>
     </div>
@@ -285,6 +274,22 @@ footer{max-width:1180px;margin:0 auto;padding:0 20px 20px;color:var(--muted);fon
     if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done,fallback);
     else fallback();
   }
+  function applyToGui(closeAfter){
+    var s=recommend();
+    var state=document.getElementById('rec-copy-state');
+    var payload={mode:s.mode,W:s.r.W,S:s.r.S,E:s.r.E,batch:s.r.batch,crf:s.r.crf,stagger:s.r.stagger,codec:s.r.codec};
+    try{
+      localStorage.setItem('unicode.video.applyAllocation.v1',JSON.stringify(payload));
+      var canFocusOpener=!!(window.opener&&!window.opener.closed);
+      state.textContent=canFocusOpener?'APPLIED TO GUI':'APPLIED / SWITCH TO VIDEO CONFIG';
+      if(closeAfter&&canFocusOpener){
+        try{window.opener.focus();}catch(e){}
+        window.setTimeout(function(){window.close();},180);
+      } else {
+        window.setTimeout(function(){state.textContent='';},1800);
+      }
+    }catch(e){state.textContent='APPLY FAILED: '+e.message;}
+  }
   ['rec-cpu','rec-ram','rec-disk'].forEach(function(id){
     document.getElementById(id).addEventListener('input',recommend);
   });
@@ -297,6 +302,8 @@ footer{max-width:1180px;margin:0 auto;padding:0 20px 20px;color:var(--muted);fon
     });
   });
   document.getElementById('rec-copy').addEventListener('click',copyParams);
+  document.getElementById('rec-apply').addEventListener('click',function(){applyToGui(false);});
+  document.getElementById('rec-apply-close').addEventListener('click',function(){applyToGui(true);});
   recommend();
 })();
 </script>

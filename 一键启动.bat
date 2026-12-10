@@ -14,4 +14,6 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
+echo.
+echo VIEWER SESSION ENDED.
 pause

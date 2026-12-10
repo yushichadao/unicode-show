@@ -4,6 +4,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   FIXED_TOOL,
+  FIXED_TOOL_AUTHOR,
+  FIXED_TOOL_REPO,
   autoRuntime,
   loadConfig,
   linkCollectorOutput,
@@ -179,6 +181,8 @@ check(!/\.sysglyph|system-ui|font-family:serif/.test(atlasCss), 'atlas.css: syst
 check(/__FONT_READY/.test(atlasJs), 'atlas.js: required font gate missing');
 check(atlasJs.includes('window.__NOTE_READY') && atlasJs.includes('window.__NOTE_CP'),
   'atlas.js: note render readiness gate missing');
+check(atlasJs.includes('noteGlyphCodePoints') && atlasJs.includes('noteEntryCodePoints(entry).concat(noteGlyphCodePoints(entry))'),
+  'atlas.js: note glyph shards must be prefetched before paint');
 check(/REQUIRED FONTS NOT INSTALLED\/LOADED/.test(fs.readFileSync(path.join(ROOT, 'tools', 'capture-unicode.mjs'), 'utf8')),
   'capture-unicode.mjs: required font gate missing');
 check(fs.readFileSync(path.join(ROOT, 'tools', 'capture-unicode.mjs'), 'utf8').includes('async function ensureNotesReady('),
@@ -266,9 +270,10 @@ check(config.video.runtime === '30:57:16.2', 'video config: runtime must be deri
 const runtimeTemp = fs.mkdtempSync(path.join(os.tmpdir(), 'unicode-runtime-'));
 try {
   const runtimeConfigPath = path.join(runtimeTemp, 'manual-runtime.json');
-  fs.writeFileSync(runtimeConfigPath, JSON.stringify({ video: { runtime: '99:99:99.9' } }));
+  fs.writeFileSync(runtimeConfigPath, JSON.stringify({ video: { runtime: '99:99:99.9', repo: 'https://example.invalid/fake' } }));
   const runtimeConfig = loadConfig(runtimeConfigPath);
   check(runtimeConfig.video.runtime === '30:57:16.2', 'video config: manual runtime must be ignored');
+  check(runtimeConfig.video.repo === FIXED_TOOL_REPO, 'video config: repo must stay fixed when importing config');
   const shortConfig = loadConfig(runtimeConfigPath);
   shortConfig.selection = { mode: 'ranges', ranges: ['U+0000-U+007F'] };
   check(autoRuntime(shortConfig, [parseRangeSpec('U+0000-U+007F')]) === '0:00:37.8',
@@ -276,7 +281,7 @@ try {
 } finally {
   fs.rmSync(runtimeTemp, { recursive: true, force: true });
 }
-check(config.video.author === 'Yushichadao' && config.video.repo === 'GITHUB.COM/Yushichadao/UNICODE-SHOW', 'video config: original copy defaults missing');
+check(config.video.author === FIXED_TOOL_AUTHOR && config.video.repo === FIXED_TOOL_REPO, 'video config: original copy defaults missing');
 check(config.collector.parallel === 1 && config.collector.capturers === 0 &&
   config.collector.staggerSec === 0 && config.collector.needMb === 0,
   'video config: collector capturer defaults missing');
@@ -432,7 +437,10 @@ check(/\.hero code\{[^}]*background:var\(--accent-soft\)/.test(guiHtml),
   'video-config.html: inline code background must be explicit');
 check(/input\[readonly\]\{color:var\(--fg\)/.test(guiHtml),
   'video-config.html: readonly inputs need readable text color');
-check(guiHtml.includes('id="author"') && guiHtml.includes('id="repo"'), 'video-config.html: original copy fields missing');
+check(guiHtml.includes('id="author"') && !guiHtml.includes('id="repo"') &&
+  guiHtml.includes('AUTHOR / CREDIT') && guiHtml.includes('TOOL AUTHOR') &&
+  guiHtml.includes('Yushichadao') && guiHtml.includes('GITHUB.COM/YUSHICHADAO/UNICODE-SHOW'),
+  'video-config.html: fixed tool identity and video credit field missing');
 check(guiHtml.includes('id="parallel"') && guiHtml.includes('CAPTURERS / 0=AUTO') &&
   guiHtml.includes('id="needMb"') && guiHtml.includes('id="noSplit"') &&
   guiHtml.includes('id="presetRecommended"'), 'video-config.html: capturer/split controls missing');
@@ -468,6 +476,9 @@ check(guiHtml.includes('id="renderElapsed"') && guiHtml.includes('id="renderEta"
 check(/id="keepFrames"[^>]*data-tier-only="advanced"/.test(guiHtml) &&
   /keepFrames:document\.body\.getAttribute\('data-tier'\) === 'advanced'/.test(guiHtml),
   'video-config.html: frame retention must be advanced-only and off in basic');
+check(guiHtml.includes('id="checklistCard"') && guiHtml.includes('id="validationPanel"') &&
+  guiHtml.includes('BLOCKED / ') && guiHtml.includes('function blockIfInvalid'),
+  'video-config.html: run checklist and missing-field guard missing');
 const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
 check(readme.includes('## Quick start (English)') && readme.includes('### GUI / CLI reference (English)'),
   'README.md: English onboarding docs missing');

@@ -18,4 +18,9 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
+echo.
+echo ==========================================
+echo SETUP FINISHED.
+echo Review any WARNINGS above, then run "一键GUI.bat" to start the render GUI.
+echo ==========================================
 pause

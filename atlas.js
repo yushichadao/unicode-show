@@ -673,6 +673,18 @@
     return cps;
   }
 
+  function noteGlyphCodePoints(entry) {
+    if (!entry || entry[0] === 'nl') return [];
+    const list = entry[0] === 'r' ? entry[2] : entry[1];
+    const out = [];
+    for (const seg of Array.isArray(list) ? list : []) {
+      if (!seg || seg[0] !== 'g') continue;
+      const cp = noteEmbeddedUcs(seg) || notePuaCp().get(seg[1]);
+      if (Number.isFinite(cp) && cp !== NOTE_REPLACEMENT_UCS && out.indexOf(cp) === -1) out.push(cp);
+    }
+    return out;
+  }
+
   function normalizedNoteText(value) {
     return String(value || '').replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim();
   }
@@ -894,7 +906,7 @@
     };
     const noteCps = [];
     entries.forEach((entry) => {
-      const cps = entry[0] === 'nl' ? namesListNoteCodePoints(entry) : noteEntryCodePoints(entry);
+      const cps = entry[0] === 'nl' ? namesListNoteCodePoints(entry) : noteEntryCodePoints(entry).concat(noteGlyphCodePoints(entry));
       cps.forEach((cp) => {
         if (noteCps.indexOf(cp) === -1) noteCps.push(cp);
       });

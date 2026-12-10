@@ -13,4 +13,6 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
+echo.
+echo RENDER GUI SESSION ENDED.
 pause

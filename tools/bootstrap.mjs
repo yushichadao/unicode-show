@@ -47,6 +47,11 @@ function capture(commandName, args) {
   });
 }
 
+function commandAvailable(commandName, prefix = []) {
+  const probe = capture(commandName, [...prefix, '--version']);
+  return !probe.error && probe.status === 0;
+}
+
 function nodeMajor() {
   const match = /^v(\d+)/.exec(process.version);
   return match ? Number(match[1]) : 0;
@@ -157,9 +162,14 @@ function dataReady() {
     .every((name) => fs.existsSync(path.join(ROOT, name)));
 }
 
+const GLYPH_FILES = ['chart-glyphs-0.js', 'PressStart2P.woff2', 'pdf-unihaninfo.woff2', 'pdf-cjkradicals.woff2', 'pdf-sealradicals.woff2'];
+
+function missingGlyphFiles() {
+  return GLYPH_FILES.filter((name) => !fs.existsSync(path.join(ROOT, name)));
+}
+
 function glyphsReady() {
-  return ['chart-glyphs-0.js', 'PressStart2P.woff2', 'pdf-unihaninfo.woff2', 'pdf-cjkradicals.woff2', 'pdf-sealradicals.woff2']
-    .every((name) => fs.existsSync(path.join(ROOT, name)));
+  return missingGlyphFiles().length === 0;
 }
 
 function pythonDepsReady() {
@@ -252,17 +262,29 @@ async function ensureFfmpeg() {
   console.log('  Not found on PATH or in common install locations. Attempting a local package-manager install.');
   console.log('  Install command: ' + ffmpegInstallHint());
   if (dryRun) return true;
-  let result = { status: 1 };
   if (process.platform === 'win32') {
-    result = run('winget', ['install', '--id', 'Gyan.FFmpeg', '-e',
-      '--accept-source-agreements', '--accept-package-agreements', '--disable-interactivity']);
-    if (result.status !== 0) result = run('choco', ['install', 'ffmpeg', '-y']);
+    if (commandAvailable('winget')) {
+      const result = run('winget', ['install', '--id', 'Gyan.FFmpeg', '-e',
+        '--accept-source-agreements', '--accept-package-agreements', '--disable-interactivity']);
+      if (result.status !== 0 && commandAvailable('choco')) run('choco', ['install', 'ffmpeg', '-y']);
+    } else if (commandAvailable('choco')) {
+      run('choco', ['install', 'ffmpeg', '-y']);
+    } else {
+      console.log('  No winget or choco available. Skipping automatic ffmpeg install.');
+    }
   } else if (process.platform === 'darwin') {
-    result = run('brew', ['install', 'ffmpeg']);
+    if (commandAvailable('brew')) run('brew', ['install', 'ffmpeg']);
+    else console.log('  Homebrew not available. Skipping automatic ffmpeg install.');
   } else {
-    result = run('sudo', ['apt-get', 'update']);
-    if (result.status === 0) result = run('sudo', ['apt-get', 'install', '-y', 'ffmpeg']);
-    if (result.status !== 0) result = run('apt-get', ['install', '-y', 'ffmpeg']);
+    if (commandAvailable('sudo')) {
+      const result = run('sudo', ['apt-get', 'update']);
+      if (result.status === 0) run('sudo', ['apt-get', 'install', '-y', 'ffmpeg']);
+      else if (commandAvailable('apt-get')) run('apt-get', ['install', '-y', 'ffmpeg']);
+    } else if (commandAvailable('apt-get')) {
+      run('apt-get', ['install', '-y', 'ffmpeg']);
+    } else {
+      console.log('  No sudo/apt-get available. Skipping automatic ffmpeg install.');
+    }
   }
   refreshWindowsPath();
   clearBinaryCache();
@@ -273,8 +295,8 @@ async function ensureFfmpeg() {
     console.log('  Installed and verified: ' + info.ffmpegVersion + ' / ' + info.ffprobeVersion);
     return true;
   }
-  console.error('  FFMPEG INSTALL INCOMPLETE. Re-open the terminal or set FFMPEG / FFPROBE explicitly.');
-  return false;
+  console.warn('  FFMPEG / FFPROBE NOT READY. Setup will finish with a warning; install manually before rendering: ' + ffmpegInstallHint());
+  return true;
 }
 
 async function runPythonScript(script, args = []) {
@@ -298,13 +320,22 @@ async function ensureMinimalData() {
 }
 
 async function ensureFullGlyphs() {
+  console.log('FULL GLYPH BUILD / STEP 1/5: NODE DEPENDENCIES');
   if (!(await ensureNodeModules())) return false;
+  console.log('FULL GLYPH BUILD / STEP 2/5: PYTHON ENVIRONMENT');
   if (!(await ensurePythonDeps())) return false;
+  console.log('FULL GLYPH BUILD / STEP 3/5: DOWNLOAD UCD, CODE CHARTS PDF AND BGM');
   if (!(await runPythonScript('fetch-data.py'))) return false;
+  console.log('FULL GLYPH BUILD / STEP 4/5: BUILD UNICODE DATA');
   if (!(await runPythonScript('build-unicode-data.py'))) return false;
+  console.log('FULL GLYPH BUILD / STEP 5/5: EXPORT PDF GLYPHS AND CHART NOTES');
   if (!(await runPythonScript('export-codecharts.py'))) return false;
   if (!(await runPythonScript('build-chart-notes.py'))) return false;
-  return dryRun || glyphsReady();
+  if (!dryRun) {
+    const missing = missingGlyphFiles();
+    if (missing.length) console.warn('  WARN: build finished but these files are missing: ' + missing.join(', '));
+  }
+  return true;
 }
 
 function openUrl(url) {
@@ -457,8 +488,14 @@ async function main() {
     case 'start':
       return startAll();
     case 'fonts':
-    case 'full-glyphs':
-      return ensureFullGlyphs() ? 0 : 1;
+    case 'full-glyphs': {
+      console.log('FULL GLYPH BUILD / START');
+      const ok = await ensureFullGlyphs();
+      console.log(ok
+        ? 'FULL GLYPH BUILD DONE. Run "npm run start:gui" for the render GUI or "npm run start:viewer" for the viewer.'
+        : 'FULL GLYPH BUILD FAILED. See the error above.');
+      return ok ? 0 : 1;
+    }
     default:
       help();
       return 0;
