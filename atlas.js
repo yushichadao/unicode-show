@@ -1613,11 +1613,10 @@
       if (!item || item.classList.contains('unavailable')) return;
       setPlaying(false);
       state.collection = item.dataset.id;
-      state.cursor = 0;
       updateSetButton();
       toggleDatasetMenu(false);
       buildOrder();
-      renderFrame();
+      showAt(0);
     };
     el('categories').innerHTML = generalCategories
       .map((item) => '<button data-kind="' + item[0] + '" title="FILTER: ' + item[1] + '">' + item[1] + '</button>').join('');
@@ -1654,13 +1653,12 @@
       if (!button) return;
       setPlaying(false);
       state.category = state.category === button.dataset.kind ? '' : button.dataset.kind;
-      state.cursor = 0;
       syncCategoryButtons();
       renderDatasetList();
       updateSetButton();
       updateDatasetThumb();
       buildOrder();
-      renderFrame();
+      showAt(0);
     };
     syncSpeedSlider();
     bindSpeedSlider();
