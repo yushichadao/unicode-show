@@ -645,6 +645,29 @@
   });
 
   const NOTE_CODE_RE = /[0-9A-F]{4,6}/g;
+  const NAMESLIST_HEX_RE = /(^|[^0-9A-F])([0-9A-F]{4,6})(?=$|[^0-9A-F])/g;
+
+  function namesListHexTokens(text) {
+    const value = String(text || '').replace(/\u00a0/g, ' ');
+    const re = new RegExp(NAMESLIST_HEX_RE.source, 'g');
+    const out = [];
+    let match;
+    while ((match = re.exec(value))) {
+      const start = match.index + match[1].length;
+      const token = match[2];
+      const before = value.charAt(start - 1);
+      const after = value.charAt(start + token.length);
+      // "ISO 1004:1995" is a standard number, not a pair of code points.
+      if (before === ':' || after === ':') continue;
+      const cp = parseInt(token, 16);
+      if (Number.isFinite(cp) && cp <= 0x10FFFF) out.push({ start, token, cp });
+    }
+    return out;
+  }
+
+  function namesListHexCodePoints(text) {
+    return namesListHexTokens(text).map((item) => item.cp);
+  }
 
   function noteEmbeddedUcs(seg) {
     return Number.isFinite(seg[4]) && seg[4] > 0 && seg[4] !== NOTE_REPLACEMENT_UCS
@@ -766,7 +789,7 @@
     return out;
   }
 
-  function noteTextMarkup(text) {
+  function plainNoteTextMarkup(text) {
     let out = '';
     for (const ch of String(text || '')) {
       const cp = ch.codePointAt(0);
@@ -775,6 +798,22 @@
       out += noteChartGlyph(chartGlyph(cp, '') || PDF_PLACEHOLDER.reserved, 'nlchartglyph', cp);
     }
     return out;
+  }
+
+  function noteTextMarkup(text, hexGlyphs) {
+    const value = String(text || '');
+    let out = '';
+    let cursor = 0;
+    if (hexGlyphs) {
+      for (const item of namesListHexTokens(value)) {
+        out += plainNoteTextMarkup(value.slice(cursor, item.start));
+        const glyph = chartGlyph(item.cp, '') || PDF_PLACEHOLDER.reserved;
+        out += '<span class="jcode">' + escapeHtml(item.token) + '</span>' +
+          noteChartGlyph(glyph, 'nlchartglyph jhexglyph', item.cp) + ' ';
+        cursor = item.start + item.token.length;
+      }
+    }
+    return out + plainNoteTextMarkup(value.slice(cursor));
   }
 
   function noteChartGlyph(glyph, extraClass, cp) {
@@ -838,7 +877,11 @@
   const NAMESLIST_MARKERS = { '*': '•', 'x': '→', '#': '≈', '=': '=', ':': '≡', '~': '~', '%': '※', '@+': '•' };
   function namesListNoteCodePoints(entry) {
     const out = [];
-    for (const ch of String(entry[2] || '')) {
+    const text = String(entry[2] || '');
+    namesListHexCodePoints(text).forEach((cp) => {
+      if (!out.includes(cp)) out.push(cp);
+    });
+    for (const ch of text) {
       const cp = ch.codePointAt(0);
       if (cp > 127 && !NOTE_PIXEL_UNICODE.has(cp) && !out.includes(cp)) out.push(cp);
     }
@@ -847,7 +890,7 @@
   function namesListBlockMarkup(cp, entries) {
     return entries.filter((entry) => entry[1] !== 's').map((entry) => {
       const mark = NAMESLIST_MARKERS[entry[1]] || '•';
-      return '<div class="jrow jnote"><span class="jmark">' + escapeHtml(mark) + '</span><span class="jvalue">' + noteTextMarkup(entry[2]) + '</span></div>';
+      return '<div class="jrow jnote"><span class="jmark">' + escapeHtml(mark) + '</span><span class="jvalue">' + noteTextMarkup(entry[2], true) + '</span></div>';
     }).join('');
   }
 

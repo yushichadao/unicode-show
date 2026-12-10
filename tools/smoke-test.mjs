@@ -183,6 +183,9 @@ check(atlasJs.includes('window.__NOTE_READY') && atlasJs.includes('window.__NOTE
   'atlas.js: note render readiness gate missing');
 check(atlasJs.includes('noteGlyphCodePoints') && atlasJs.includes('noteEntryCodePoints(entry).concat(noteGlyphCodePoints(entry))'),
   'atlas.js: note glyph shards must be prefetched before paint');
+check(atlasJs.includes('namesListHexCodePoints') && atlasJs.includes('noteTextMarkup(entry[2], true)') &&
+  atlasJs.includes("'nlchartglyph jhexglyph'"),
+  'atlas.js: NamesList hex decompositions must render PDF glyphs');
 check(/REQUIRED FONTS NOT INSTALLED\/LOADED/.test(fs.readFileSync(path.join(ROOT, 'tools', 'capture-unicode.mjs'), 'utf8')),
   'capture-unicode.mjs: required font gate missing');
 check(fs.readFileSync(path.join(ROOT, 'tools', 'capture-unicode.mjs'), 'utf8').includes('async function ensureNotesReady('),
