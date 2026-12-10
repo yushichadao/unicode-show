@@ -30,6 +30,8 @@ UCD_ZIP = ROOT / '18.0.0' / 'UCD.zip'
 UCD_DIR = ROOT / '18.0.0' / 'ucd'
 CHART_DIR = ROOT / '18.0.0' / 'charts'
 CHART_PDF = CHART_DIR / 'CodeCharts.pdf'
+CHART_PDF_SHA256 = '2d0220e2a717bffccc9505515078b74635ac071f1e0069cd31a265a586299b68'
+CHART_PDF_SIZE = 178618345
 
 BGM_REPO_URL = 'https://github.com/1-PT-AxH-RV-0/unicode-flash-generator'
 BGM_URL = 'https://media.githubusercontent.com/media/1-PT-AxH-RV-0/unicode-flash-generator/main/UFM.mp3'
@@ -141,7 +143,13 @@ def ensure_ucd(force: bool = False) -> None:
 
 
 def ensure_charts(force: bool = False) -> None:
-    download(CHARTS_URL, CHART_PDF, force=force)
+    download(
+        CHARTS_URL,
+        CHART_PDF,
+        force=force,
+        expected_sha256=CHART_PDF_SHA256,
+        expected_size=CHART_PDF_SIZE,
+    )
 
 
 def ensure_bgm(force: bool = False) -> None:

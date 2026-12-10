@@ -498,6 +498,11 @@ const bootstrapJs = fs.readFileSync(path.join(ROOT, 'tools/bootstrap.mjs'), 'utf
 check(bootstrapJs.includes('WHAT THIS DOES') && bootstrapJs.includes('STEP 1/4') &&
   bootstrapJs.includes('STEP 4/4') && bootstrapJs.includes('Gyan.FFmpeg'),
   'bootstrap.mjs: setup must explain steps and repair ffmpeg/ffprobe');
+check(bootstrapJs.includes('ERROR: build finished but these files are missing'),
+  'bootstrap.mjs: full glyph build must fail when required files are missing');
+const fetchDataPy = fs.readFileSync(path.join(ROOT, 'tools', 'fetch-data.py'), 'utf8');
+check(fetchDataPy.includes('CHART_PDF_SHA256') && fetchDataPy.includes('CHART_PDF_SIZE'),
+  'fetch-data.py: CodeCharts.pdf must be verified by size and SHA-256');
 const guiServerJs = fs.readFileSync(path.join(ROOT, 'tools/render-gui.mjs'), 'utf8');
 check(/\/api\/render\/state/.test(guiServerJs) && /\/api\/render\/discard/.test(guiServerJs) &&
   /\/api\/cli\/options/.test(guiServerJs) && /\/api\/cli\/run/.test(guiServerJs) &&

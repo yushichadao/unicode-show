@@ -333,7 +333,10 @@ async function ensureFullGlyphs() {
   if (!(await runPythonScript('build-chart-notes.py'))) return false;
   if (!dryRun) {
     const missing = missingGlyphFiles();
-    if (missing.length) console.warn('  WARN: build finished but these files are missing: ' + missing.join(', '));
+    if (missing.length) {
+      console.error('  ERROR: build finished but these files are missing: ' + missing.join(', '));
+      return false;
+    }
   }
   return true;
 }
