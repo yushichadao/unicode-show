@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Extract code point notes from CodeCharts.pdf into a compact JS data file."""
 import argparse
+import hashlib
 import io
 import json
 import logging
@@ -210,23 +211,38 @@ def _page_xrefs(page):
     return mapping
 
 
-def _page_font_bounds(pdf_path, page_no):
-    """Compute (family, gid) bounds for one page; runs in a worker process."""
+def _scan_pages_for_pairs(job):
+    """Find the first page where each needed (family, gid) is drawn; worker side."""
+    pdf_path, pages, needed = job
+    needed_set = {tuple(key) for key in needed}
+    found = {}
+    doc = pymupdf.open(pdf_path)
+    try:
+        for page_no in pages:
+            page = doc[page_no]
+            for trace in page.get_texttrace():
+                family = fam(trace['font'])
+                if is_prose_font(family):
+                    continue
+                for char in trace['chars']:
+                    if char[1] < 0:
+                        continue
+                    key = (family, char[1])
+                    if key in needed_set:
+                        found.setdefault(key, []).append(page_no)
+        return found
+    finally:
+        doc.close()
+
+
+def _page_pairs_bounds(job):
+    """Compute bounds for a restricted pair set using the original page logic."""
+    pdf_path, page_no, pairs = job
     from fontTools.pens.boundsPen import BoundsPen
 
     doc = pymupdf.open(pdf_path)
     try:
         page = doc[page_no]
-        pairs = set()
-        for trace in page.get_texttrace():
-            trace_fam = fam(trace['font'])
-            if is_prose_font(trace_fam):
-                continue
-            for char in trace['chars']:
-                if char[1] >= 0:
-                    pairs.add((trace_fam, char[1]))
-        if not pairs:
-            return {}
         page_fonts = {}
         for item in page.get_fonts(full=True):
             fam_name = fam(item[3])
@@ -261,6 +277,137 @@ def _page_font_bounds(pdf_path, page_no):
         return result
     finally:
         doc.close()
+
+
+def compute_font_bounds(pdf_path, needed_keys, workers=6):
+    """Compute bounds only for glyphs retained in notes, in original page order."""
+    keys = sorted({tuple(key) for key in needed_keys})
+    if not keys:
+        return {}
+    workers = max(1, min(int(workers), os.cpu_count() or 2))
+    doc = pymupdf.open(pdf_path)
+    page_count = len(doc)
+    doc.close()
+
+    scan_jobs = [
+        (pdf_path, list(range(start, min(start + 200, page_count))), keys)
+        for start in range(0, page_count, 200)
+    ]
+    print(f'  Locating {len(keys)} note glyphs with {workers} workers...', flush=True)
+    key_pages = {}
+    step = max(1, len(scan_jobs) // 10)
+    with ProcessPoolExecutor(max_workers=workers) as pool:
+        for index, found in enumerate(pool.map(_scan_pages_for_pairs, scan_jobs), 1):
+            for key, pages in found.items():
+                key_pages.setdefault(key, []).extend(pages)
+            if index % step == 0 or index == len(scan_jobs):
+                print(f'    scanned {min(index * 200, page_count)}/{page_count} pages', flush=True)
+
+    groups = {}
+    for key, pages in key_pages.items():
+        for page_no in pages:
+            groups.setdefault(page_no, []).append(key)
+    jobs = [(pdf_path, page_no, groups[page_no]) for page_no in sorted(groups)]
+    print(f'  Building fontTools bounds for {len(keys)} note glyphs '
+          f'on {len(jobs)} pages with {workers} workers...', flush=True)
+    result = {}
+    pending = set(keys)
+    step = max(1, len(jobs) // 10)
+    with ProcessPoolExecutor(max_workers=workers) as pool:
+        for index, part in enumerate(pool.map(_page_pairs_bounds, jobs), 1):
+            for key, value in part.items():
+                if key in pending:
+                    result[key] = value
+                    pending.remove(key)
+            if index % step == 0 or index == len(jobs):
+                print(f'    bounds pages {index}/{len(jobs)} '
+                      f'({len(result)}/{len(keys)} found)', flush=True)
+    return result
+
+
+def apply_font_bounds_to_notes(notes, glyph_uses, font_bounds_cache):
+    """Refresh note glyph vertical offsets from fontTools bounds."""
+    pua_to_key = {value[0]: key for key, value in glyph_uses.items()}
+    changed = 0
+    for entries in notes.values():
+        for entry in entries:
+            segments = entry[2] if entry[0] == 'r' else entry[1]
+            for seg in segments or []:
+                if seg[0] != 'g':
+                    continue
+                key = pua_to_key.get(seg[1])
+                bounds = font_bounds_cache.get(key) if key else None
+                if not bounds:
+                    continue
+                dy = round(bounds[1] / bounds[4], 4)
+                if abs(dy) < 0.25:
+                    dy = 0.0
+                if seg[3] != dy:
+                    seg[3] = dy
+                    changed += 1
+    return changed
+
+
+BOUNDS_CACHE_VERSION = 4
+
+
+def _bounds_cache_signature(pdf_path):
+    """Fingerprint the inputs that can change cached glyph bounds."""
+    st = os.stat(pdf_path)
+    try:
+        import fontTools
+        fonttools_version = getattr(fontTools, '__version__', 'unknown')
+    except Exception:
+        fonttools_version = 'unknown'
+    return {
+        'version': BOUNDS_CACHE_VERSION,
+        'pdf_size': st.st_size,
+        'pdf_mtime_ns': st.st_mtime_ns,
+        'fonttools': str(fonttools_version),
+        'pymupdf': str(getattr(pymupdf, 'VersionBind', 'unknown')),
+    }
+
+
+def _load_bounds_cache(pdf_path, cache_path):
+    if not cache_path or not os.path.exists(cache_path):
+        return None
+    try:
+        with open(cache_path, encoding='utf-8') as fh:
+            data = json.load(fh)
+        if data.get('meta') != _bounds_cache_signature(pdf_path):
+            return None
+        entries = data.get('entries')
+        if not isinstance(entries, list):
+            return None
+        result = {}
+        for family, gid, bounds in entries:
+            if not isinstance(bounds, (list, tuple)) or len(bounds) != 5:
+                return None
+            result[(str(family), int(gid))] = (
+                bounds[0], bounds[1], bounds[2], bounds[3], int(bounds[4]))
+        return result
+    except Exception:
+        return None
+
+
+def _save_bounds_cache(pdf_path, cache_path, font_bounds_cache):
+    if not cache_path:
+        return
+    try:
+        directory = os.path.dirname(os.path.abspath(cache_path))
+        if directory:
+            os.makedirs(directory, exist_ok=True)
+        entries = [
+            [family, gid, list(bounds)]
+            for (family, gid), bounds in font_bounds_cache.items()
+        ]
+        payload = {'meta': _bounds_cache_signature(pdf_path), 'entries': entries}
+        temporary = cache_path + '.tmp'
+        with open(temporary, 'w', encoding='utf-8') as fh:
+            json.dump(payload, fh, ensure_ascii=False, separators=(',', ':'))
+        os.replace(temporary, cache_path)
+    except Exception as exc:
+        print(f'  Warning: could not save fontTools bounds cache: {exc}', flush=True)
 
 
 def _layout_lines(page):
@@ -644,25 +791,17 @@ def nameslist_notes(path):
     return notes
 
 
-def extract(pdf_path):
+def extract(pdf_path, font_bounds_cache=None):
     doc = pymupdf.open(pdf_path)
     notes = {}
     note_page_of = {}
     glyph_uses = {}
 
-    # Build a fontTools bounds cache for every (family, gid) used in notes.
-    # This is needed because pymupdf bbox on Type0 fonts is wrong for combining
-    # marks. Each page is independent, so compute them in worker processes.
-    skip_bounds = bool(os.environ.get('CHART_NOTES_SKIP_BOUNDS'))
-    font_bounds_cache = {}  # (family, gid) -> (x_min, y_min, x_max, y_max, units)
-    if not skip_bounds:
-        workers = max(1, min(int(os.environ.get('CHART_NOTES_BOUNDS_WORKERS', '6')), os.cpu_count() or 2))
-        print(f"  Building fontTools bounds cache with {workers} workers...", flush=True)
-        page_count = len(doc)
-        with ProcessPoolExecutor(max_workers=workers) as pool:
-            for result in pool.map(_page_font_bounds, [pdf_path] * page_count, range(page_count)):
-                for key, value in result.items():
-                    font_bounds_cache.setdefault(key, value)
+    # Bounds are computed later, only for glyphs that survive note pruning.
+    # Scanning every drawn glyph on every PDF page made the old build spend
+    # several minutes here even though over 95% of those glyphs were discarded.
+    if font_bounds_cache is None:
+        font_bounds_cache = {}
     print(f"  FontTools bounds cache: {len(font_bounds_cache)} entries", flush=True)
 
     for page_no, page in enumerate(doc):
@@ -919,7 +1058,15 @@ def main():
     if not os.path.exists(args.pdf):
         raise SystemExit('CodeCharts.pdf not found: ' + args.pdf)
     os.environ['CHART_NOTES_BOUNDS_WORKERS'] = str(max(1, args.bounds_workers))
-    notes, note_page_of, glyph_uses = extract(args.pdf)
+    skip_bounds = bool(os.environ.get('CHART_NOTES_SKIP_BOUNDS'))
+    bounds_cache_path = os.path.join(args.root, 'chart-notes-bounds.json')
+    font_bounds_cache = {}
+    if not skip_bounds:
+        cached = _load_bounds_cache(args.pdf, bounds_cache_path)
+        if cached:
+            font_bounds_cache = cached
+            print(f'  Loaded fontTools bounds cache: {len(font_bounds_cache)} entries')
+    notes, note_page_of, glyph_uses = extract(args.pdf, font_bounds_cache)
     if not os.path.exists(args.nameslist):
         raise SystemExit('NamesList.txt not found: ' + args.nameslist)
     nameslist = nameslist_notes(args.nameslist)
@@ -941,6 +1088,16 @@ def main():
             seen_pua.add(value[0])
     print('pruned note glyph uses', len(glyph_uses), '->', len(pruned))
     glyph_uses = pruned
+    if not skip_bounds:
+        missing = {key: value for key, value in glyph_uses.items()
+                   if key not in font_bounds_cache}
+        if missing:
+            font_bounds_cache.update(compute_font_bounds(
+                args.pdf, missing.keys(), workers=args.bounds_workers))
+        apply_font_bounds_to_notes(notes, glyph_uses, font_bounds_cache)
+        if missing:
+            _save_bounds_cache(args.pdf, bounds_cache_path, font_bounds_cache)
+        print(f'  FontTools bounds cache: {len(font_bounds_cache)} entries', flush=True)
     if os.environ.get('CHART_NOTES_DUMP_USES'):
         dump = [{'family': f, 'gid': g, 'pua': v[0], 'xref': v[1]}
                 for (f, g), v in glyph_uses.items()]

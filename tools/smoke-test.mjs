@@ -197,7 +197,9 @@ check(buildNotesPy.includes('unicodedata.normalize') && buildNotesPy.includes("u
   'build-chart-notes.py: duplicate skeleton must preserve Unicode transliteration letters');
 check(buildNotesPy.includes("'ucs': ucs") && buildNotesPy.includes("return ['g', glyph_uses[key][0], ratio, dy, ucs]"),
   'build-chart-notes.py: note glyph segments must carry the real PDF Unicode');
-check(buildNotesPy.includes('def _page_font_bounds(') && buildNotesPy.includes('ProcessPoolExecutor(max_workers=workers)'),
+check(buildNotesPy.includes('def compute_font_bounds(') &&
+  buildNotesPy.includes('def _page_pairs_bounds(') &&
+  (buildNotesPy.match(/ProcessPoolExecutor\(max_workers=workers\)/g) || []).length >= 2,
   'build-chart-notes.py: font bounds cache must use worker processes');
 check(buildNotesPy.includes("raw_chars.append(") && buildNotesPy.includes("line.get('raw_chars', [])"),
   'build-chart-notes.py: glyph Unicode must be matched from PDF rawdict chars');
