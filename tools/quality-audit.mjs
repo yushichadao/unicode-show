@@ -21,6 +21,7 @@ import {
 
 const argv = process.argv.slice(2);
 const cmd = argv[0] || 'help';
+const reportFile = arg(argv, 'report', '');
 const config = loadConfigFromArg(argv);
 applyEnvironment(config);
 const ranges = resolveRanges(config);
@@ -77,6 +78,11 @@ function glyphCoverage() {
     missingCount: missing.length,
     missing: missing.slice(0, 100).map((cp) => formatCodePoint(cp))
   };
+  if (reportFile) {
+    const target = path.resolve(ROOT, reportFile);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(target, JSON.stringify(report, null, 2) + '\n');
+  }
   console.log(JSON.stringify(report, null, 2));
   if (missing.length && !hasArg(argv, 'allow-missing')) process.exitCode = 1;
 }

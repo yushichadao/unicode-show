@@ -1,6 +1,6 @@
 {
   "name": "unicode-show",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "private": true,
   "description": "Unicode 18.0 全码位查看器与逐帧视频生成工具",
   "type": "module",

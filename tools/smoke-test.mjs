@@ -27,6 +27,8 @@ import {
   isSegmentStale,
   scanSegments,
   resumeDecision,
+  outputCollisions,
+  removeOutputCollisions,
   readRenderControl,
   writeRenderControl
 } from './render-runtime.mjs';
@@ -263,7 +265,14 @@ check(/^brotli>=/m.test(requirements), 'requirements.txt: brotli is required for
 
 const config = loadConfig();
 const defaultRanges = resolveRanges(config);
-check(rangeCount(defaultRanges) === 0x110000, 'video config: default selection must cover all code points');
+check(rangeCount(defaultRanges) === D.length, 'video config: default selection must cover assigned code points only');
+const reservedBlocks = resolveRanges({
+  selection: { mode: 'blocks', blocks: ['CJK Radicals Supplement', 'CJK Strokes', 'Enclosed CJK Letters and Months'] }
+});
+for (const cp of [0x2EF4, 0x2EFF, 0x31E6, 0x31EE, 0x321F]) {
+  check(!reservedBlocks.some((range) => range.start <= cp && cp <= range.end),
+    `video config: unassigned U+${cp.toString(16).toUpperCase()} must be excluded from block selection`);
+}
 const customRanges = mergeRanges([
   parseRangeSpec('U+0000-U+007F'),
   parseRangeSpec('U+4E00-U+4E1F'),
@@ -271,13 +280,13 @@ const customRanges = mergeRanges([
 ]);
 check(rangeCount(customRanges) === 176, 'video config: custom range parsing/count failed');
 check(config.video.tool === FIXED_TOOL, 'video config: tool must be fixed');
-check(config.video.runtime === '30:57:16.2', 'video config: runtime must be derived from frames, intro, outro and fps');
+check(config.video.runtime === '8:41:03.9', 'video config: runtime must be derived from frames, intro, outro and fps');
 const runtimeTemp = fs.mkdtempSync(path.join(os.tmpdir(), 'unicode-runtime-'));
 try {
   const runtimeConfigPath = path.join(runtimeTemp, 'manual-runtime.json');
   fs.writeFileSync(runtimeConfigPath, JSON.stringify({ video: { runtime: '99:99:99.9', repo: 'https://example.invalid/fake' } }));
   const runtimeConfig = loadConfig(runtimeConfigPath);
-  check(runtimeConfig.video.runtime === '30:57:16.2', 'video config: manual runtime must be ignored');
+  check(runtimeConfig.video.runtime === '8:41:03.9', 'video config: manual runtime must be ignored');
   check(runtimeConfig.video.repo === FIXED_TOOL_REPO, 'video config: repo must stay fixed when importing config');
   const shortConfig = loadConfig(runtimeConfigPath);
   shortConfig.selection = { mode: 'ranges', ranges: ['U+0000-U+007F'] };
@@ -356,8 +365,22 @@ try {
     'resume decision: matching interrupted task must recommend reuse');
   const changedConfig = JSON.parse(JSON.stringify(resumeConfig));
   changedConfig.collector.fps = 20;
-  check(resumeDecision(resumeTemp, changedConfig).recommendation === 'clean',
-    'resume decision: changed config must recommend cleaning old parts');
+  const changedDecision = resumeDecision(resumeTemp, changedConfig);
+  check(changedDecision.recommendation === 'clean' && !changedDecision.taskMatches &&
+    changedDecision.reason.includes('TASK ID DIFFERS'),
+    'resume decision: changed config must report task identity mismatch');
+  const finalOutput = path.join(resumeTemp, 'build', 'unicode-final.mp4');
+  fs.mkdirSync(path.dirname(finalOutput), { recursive: true });
+  fs.writeFileSync(finalOutput, 'old final');
+  const collisionDecision = resumeDecision(resumeTemp, resumeConfig);
+  check(collisionDecision.outputCollisionCount === 1 && collisionDecision.recommendation === 'clean' &&
+    collisionDecision.reason.includes('OUTPUT FILE(S)'),
+    'resume decision: existing final output must require explicit confirmation');
+  check(outputCollisions(resumeTemp, resumeConfig).length === 1,
+    'output collisions: existing final output must be reported');
+  const removedOutputs = removeOutputCollisions(resumeTemp, resumeConfig);
+  check(removedOutputs.length === 1 && !fs.existsSync(finalOutput),
+    'output collisions: confirmed clean must remove the existing final output');
   fs.writeFileSync(path.join(resumeTemp, '.stale-segments.json'), JSON.stringify(['seg_0000000_0006000.mp4']));
   check(resumeDecision(resumeTemp, resumeConfig).recommendation === 'clean',
     'resume decision: stale segments must recommend cleaning old parts');

@@ -19,7 +19,9 @@ import {
   resolveOutput,
   applyEnvironment,
   normalizeResumePolicy,
-  normalizeComputeMode
+  normalizeComputeMode,
+  rangeCount,
+  segmentsFromRanges
 } from './video-config.mjs';
 import {
   taskId,
@@ -41,6 +43,8 @@ import {
   invalidateSegment,
   readStaleSegments,
   resumeDecision,
+  outputCollisions,
+  removeOutputCollisions,
   clearRenderControl,
   readRenderControl,
   writeRenderControl,
@@ -233,13 +237,27 @@ function readManifestOutputs(outRoot) {
     try {
       const parsed = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json'), 'utf8'));
       if (parsed && parsed.outputs && typeof parsed.outputs === 'object' && Object.keys(parsed.outputs).length) {
-        return parsed.outputs;
+        const current = readState(outRoot);
+        const outputs = {};
+        for (const [key, value] of Object.entries(parsed.outputs)) {
+          const values = Array.isArray(value) ? value : [value];
+          const present = values.filter((item) => item && typeof item === 'object' &&
+            item.path && fs.existsSync(item.path));
+          if (!present.length) continue;
+          outputs[key] = Array.isArray(value) ? present : present[0];
+        }
+        return {
+          outputs,
+          taskId: parsed.taskId || '',
+          generatedAt: parsed.generatedAt || '',
+          stale: !!(parsed.taskId && current?.taskId && parsed.taskId !== current.taskId)
+        };
       }
     } catch {
       /* try the next manifest location */
     }
   }
-  return {};
+  return { outputs: {}, taskId: '', generatedAt: '', stale: false };
 }
 
 function psLiteral(value) {
@@ -308,6 +326,37 @@ async function pickOutputFile(body = {}) {
   }
 }
 
+async function pickOutputDir(body = {}) {
+  const current = String(body.current || '').trim();
+  let initialDir = ROOT;
+  if (current) {
+    const candidate = fs.existsSync(current) && fs.statSync(current).isDirectory() ? current : path.dirname(current);
+    if (fs.existsSync(candidate) && fs.statSync(candidate).isDirectory()) initialDir = candidate;
+  }
+  const script = [
+    'Add-Type -AssemblyName System.Windows.Forms',
+    '$dialog = New-Object System.Windows.Forms.FolderBrowserDialog',
+    "$dialog.Description = 'Select output directory'",
+    '$dialog.SelectedPath = ' + psLiteral(initialDir),
+    'if ($dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { [Console]::Write($dialog.SelectedPath) } else { exit 2 }'
+  ].join('\n');
+  try {
+    const { stdout } = await execFileAsync(
+      'powershell.exe',
+      ['-NoProfile', '-STA', '-Command', script],
+      { windowsHide: false, timeout: 120000 }
+    );
+    const selected = String(stdout || '').trim();
+    if (!selected) throw new Error('folder dialog returned an empty path');
+    return { cancelled: false, path: selected };
+  } catch (error) {
+    const message = String(error?.message || error);
+    if (Number(error?.code) === 2 || /exit code 2/i.test(message)) return { cancelled: true };
+    throw new Error('native folder dialog failed: ' + message);
+  }
+}
+
+
 function spawnDetached(command, args, options = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(command, args, { stdio: 'ignore', detached: true, windowsHide: true, ...options });
@@ -331,11 +380,24 @@ async function openOutputPath(body = {}) {
   if (!target) throw new Error('no path supplied');
   if (!/\.(mp4|m4v|mov|mkv|webm)$/i.test(target)) throw new Error('only video files can be opened');
   if (!fs.existsSync(target) || !fs.statSync(target).isFile()) throw new Error('video file not found: ' + target);
+  if (body.folder === true) {
+    const folder = path.dirname(target);
+    if (!fs.existsSync(folder) || !fs.statSync(folder).isDirectory()) throw new Error('output folder not found: ' + folder);
+    if (process.platform === 'win32') {
+      try { await spawnDetached('explorer.exe', [folder], { windowsHide:false }); }
+      catch (error) { throw new Error('failed to open output folder: ' + (error?.message || error)); }
+    } else if (process.platform === 'darwin') {
+      await execFileAsync('open', [folder], { timeout: 10000 });
+    } else {
+      await execFileAsync('xdg-open', [folder], { timeout: 10000 });
+    }
+    return { opened: true, folder, path: target };
+  }
   if (process.platform === 'win32') {
     try {
       // explorer.exe exits with status 1 after a successful /select launch, so
       // treat a successful spawn as the completion signal instead of its exit code.
-      await spawnDetached('explorer.exe', ['/select,' + target]);
+      await spawnDetached('explorer.exe', ['/select,' + target], { windowsHide:false });
     } catch (error) {
       throw new Error('failed to reveal video in file manager: ' + (error?.message || error));
     }
@@ -367,7 +429,7 @@ function stateResponse(outRoot) {
     eta: estimateEta(visibleState),
     storage: config ? estimateStorage(config, outRoot) : null,
     log: tailFile(state.logPath || path.join(outRoot, 'render.log'), 120),
-    manifest: { outputs: readManifestOutputs(outRoot) }
+    manifest: readManifestOutputs(outRoot)
   };
 }
 
@@ -453,17 +515,51 @@ function assertSingleTask(outRoot, id, gcOnSwitch = true) {
   }
 }
 
-function launchProcess({ outRoot, args, id, taskName, config, configFile = '', stage = 'starting', logName = 'render.log', message = 'task started' }) {
+function failureMessageFromLog(logPath, code) {
+  const tail = tailFile(logPath, 80);
+  const lines = tail.split('\n').map((line) => line.trim()).filter(Boolean);
+  const fatal = lines.reverse().find((line) =>
+    /^(GLYPH_COVERAGE_FAILED|REQUIRED FONTS MISSING|TASK_ALREADY_RUNNING|CONFIG_CHANGED|FATAL|[A-Z0-9_]+_FAILED\b)/.test(line));
+  if (fatal && fatal.startsWith('GLYPH_COVERAGE_FAILED')) {
+    let report = null;
+    try {
+      report = JSON.parse(fs.readFileSync(path.join(path.dirname(logPath), '.glyph-coverage.json'), 'utf8'));
+    } catch {
+      try {
+        const blocks = tail.match(/\{[\s\S]*?"missingCount"\s*:\s*\d+[\s\S]*?\}/g) || [];
+        report = JSON.parse(blocks[blocks.length - 1]);
+      } catch { /* keep generic detail */ }
+    }
+    const missing = Array.isArray(report?.missing) ? report.missing : [];
+    const count = Number(report?.missingCount) || missing.length;
+    const detail = count
+      ? missing.slice(0, 12).join(', ') + (count > missing.length ? ' +' + (count - missing.length) + ' MORE' : '')
+      : 'no usable PDF glyph path';
+    return 'GLYPH COVERAGE FAILED / ' + detail + ' / SEE render.log';
+  }
+  return fatal ? fatal.slice(0, 500) : 'command exited with ' + code;
+}
+
+function launchProcess({ outRoot, args, id, taskName, config, configFile = '', stage = 'starting', logName = 'render.log', message = 'task started', totalSegments = 0, framesTotal = 0, plan = null }) {
   const logPath = path.join(outRoot, logName);
   const fd = fs.openSync(logPath, 'a');
+  const activePlan = plan || config.plan || null;
+  const launchMessage = activePlan
+    ? message + ' / ' + activePlan.capturer.capturers + ' WORKERS / ' + activePlan.merger.concurrent + ' ENCODERS'
+    : message;
   initState(outRoot, config, ['--out-root', outRoot], {
     taskId: id,
     taskName,
     config: configFile,
     stage,
+    totalSegments,
+    framesTotal,
+    capturers: activePlan?.capturer?.capturers || 0,
+    compositors: activePlan?.merger?.concurrent || 0,
     logPath,
     pid: null,
-    plan: config.plan || null
+    message: launchMessage,
+    plan: activePlan
   });
   const child = spawn(args[0], args.slice(1), {
     cwd: ROOT,
@@ -480,24 +576,25 @@ function launchProcess({ outRoot, args, id, taskName, config, configFile = '', s
     configFile,
     startedAt: new Date().toISOString()
   };
-  updateState(outRoot, { pid: child.pid, status: 'running', stage, message });
+  updateState(outRoot, { pid: child.pid, status: 'running', stage, message: launchMessage });
   child.on('close', (code) => {
     if (current?.child === child) current = null;
     try { fs.closeSync(fd); } catch { /* already closed */ }
     const latest = readState(outRoot);
     if (latest && latest.status === 'running') {
+      const message = code === 0 ? 'command finished' : failureMessageFromLog(logPath, code);
       updateState(outRoot, {
         status: code === 0 ? 'done' : 'error',
         stage: code === 0 ? 'done' : 'error',
         pid: null,
-        message: code === 0 ? 'command finished' : 'command exited with ' + code
+        message
       });
     }
   });
   child.on('error', (error) => {
     updateState(outRoot, { status: 'error', stage: 'error', message: String(error.message || error) });
   });
-  return { taskId: id, pid: child.pid, outRoot, configFile, logPath };
+  return { taskId: id, pid: child.pid, outRoot, configFile, logPath, plan: activePlan, totalSegments, framesTotal };
 }
 
 async function startTask(body) {
@@ -517,10 +614,13 @@ async function startTask(body) {
   if (resumePolicy === 'clean') {
     cleanupTemp(outRoot, { frames: true, segments: true, logs: false });
   }
+  const removedOutputs = body.cleanOutputs ? removeOutputCollisions(outRoot, raw) : [];
   fs.writeFileSync(configFile, JSON.stringify(raw, null, 2) + '\n');
   const config = loadConfig(configFile);
   const ranges = resolveRanges(config);
   validateConfig(config, ranges);
+  const totalSegments = segmentsFromRanges(ranges, config.collector.batch).length;
+  const framesTotal = rangeCount(ranges);
   const envInfo = guardEnvironment(config);
   const plan = buildRenderPlan(config, envInfo);
   process.env.UNICODE_CAPTURERS = String(plan.capturer.parallel);
@@ -529,17 +629,22 @@ async function startTask(body) {
   process.env.UNICODE_COMPUTE_MODE = plan.compute.mode;
   const id = taskId(config, ['--out-root', outRoot]);
   assertSingleTask(outRoot, id, raw.runtime.gcOnSwitch);
-  return launchProcess({
+  const launched = launchProcess({
     outRoot,
     args: [process.execPath, path.join(ROOT, 'tools', 'render-video.mjs'), '--config', configFile, '--out-root', outRoot],
     id,
     taskName: raw.runtime.taskName,
     config: { ...config, plan },
     configFile,
-    stage: 'starting',
+    stage: 'preflight',
     logName: 'render.log',
-    message: 'render task started'
+    message: 'render task started',
+    totalSegments,
+    framesTotal,
+    plan
   });
+  launched.removedOutputs = removedOutputs;
+  return launched;
 }
 
 function startCli(body) {
@@ -741,6 +846,10 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === 'POST' && pathname === '/api/output/pick') {
       sendJson(res, 200, await pickOutputFile(await jsonBody(req)));
+      return;
+    }
+    if (req.method === 'POST' && pathname === '/api/output/pick-dir') {
+      sendJson(res, 200, await pickOutputDir(await jsonBody(req)));
       return;
     }
     if (req.method === 'POST' && pathname === '/api/output/open') {

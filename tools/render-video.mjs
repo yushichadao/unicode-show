@@ -45,13 +45,12 @@ const CONFIG_FILE = arg(argv, 'config', null);
 const DRY_RUN = hasArg(argv, 'dry-run');
 const OUT_ROOT = outputRootOf(config, argv);
 const RESUME_POLICY = normalizeResumePolicy(config.runtime?.resumePolicy);
+const LOG_PATH = path.join(OUT_ROOT, 'render.log');
+const TOTAL_SEGMENTS = segmentsFromRanges(ranges, config.collector.batch).length;
+const FRAMES_TOTAL = rangeCount(ranges);
 if (!DRY_RUN) {
   clearRenderControl(OUT_ROOT);
   if (RESUME_POLICY === 'clean') cleanupTemp(OUT_ROOT, { frames: true, segments: true, logs: false });
-}
-const LOG_PATH = path.join(OUT_ROOT, 'render.log');
-const TOTAL_SEGMENTS = segmentsFromRanges(ranges, config.collector.batch).length;
-if (!DRY_RUN) {
   try {
     acquireTaskLock(OUT_ROOT, process.pid);
   } catch (error) {
@@ -61,20 +60,6 @@ if (!DRY_RUN) {
 }
 const ENV_INFO = preflight();
 const MISSING_FONTS = Object.entries(ENV_INFO.fonts || {}).filter(([, ok]) => !ok).map(([name]) => name);
-if (MISSING_FONTS.length) {
-  console.error('REQUIRED FONTS MISSING: ' + MISSING_FONTS.join(', ') + ' / RUN npm run fonts THEN npm run setup');
-  process.exit(2);
-}
-if (!DRY_RUN && !hasArg(argv, 'skip-collector') && !hasArg(argv, 'skip-glyph-check')) {
-  console.log('\nGLYPH COVERAGE CHECK:');
-  const glyphCheck = spawnSync(process.execPath, [path.join(HERE, 'quality-audit.mjs'), 'glyphs', ...sharedArgs()], {
-    stdio: 'inherit', windowsHide: true
-  });
-  if (glyphCheck.error || glyphCheck.status !== 0) {
-    console.error('GLYPH_COVERAGE_FAILED: selected code points have no usable PDF glyph path');
-    process.exit(2);
-  }
-}
 const PLAN = buildRenderPlan(config, ENV_INFO);
 process.env.UNICODE_CAPTURERS = String(PLAN.capturer.parallel);
 process.env.UNICODE_ENCODER_CONCURRENT = String(PLAN.merger.concurrent);
@@ -82,19 +67,50 @@ process.env.UNICODE_VIDEO_ENCODER = PLAN.merger.mode;
 process.env.UNICODE_COMPUTE_MODE = PLAN.compute.mode;
 const PRIOR_STATE = DRY_RUN ? null : readState(OUT_ROOT);
 const CURRENT_TASK_ID = taskId(config, argv);
-if (PRIOR_STATE?.taskId && PRIOR_STATE.taskId !== CURRENT_TASK_ID) {
-  console.warn('CONFIG_CHANGED: previous taskId=' + PRIOR_STATE.taskId + ' current=' + CURRENT_TASK_ID +
-    ' / resume may reuse old segments; use --no-resume or REBUILD SEGMENT from the GUI');
-}
+const CONFIG_CHANGED = !!(PRIOR_STATE?.taskId && PRIOR_STATE.taskId !== CURRENT_TASK_ID);
 const STATE = DRY_RUN ? null : initState(OUT_ROOT, config, argv, {
-  stage: 'start',
+  stage: 'preflight',
   totalSegments: TOTAL_SEGMENTS,
-  framesTotal: rangeCount(ranges),
+  framesTotal: FRAMES_TOTAL,
+  capturers: PLAN.capturer.capturers,
+  compositors: PLAN.merger.concurrent,
   logPath: LOG_PATH,
   config: CONFIG_FILE ? path.resolve(ROOT, String(CONFIG_FILE)) : '',
   plan: PLAN,
-  pid: process.pid
+  pid: process.pid,
+  message: CONFIG_CHANGED
+    ? 'CONFIG_CHANGED: previous taskId=' + PRIOR_STATE.taskId + ' current=' + CURRENT_TASK_ID
+    : 'PREFLIGHT / GLYPH COVERAGE / ' + PLAN.capturer.capturers + ' WORKERS / ' + PLAN.merger.concurrent + ' ENCODERS'
 });
+if (MISSING_FONTS.length) {
+  const message = 'REQUIRED FONTS MISSING: ' + MISSING_FONTS.join(', ') + ' / RUN npm run fonts THEN npm run setup';
+  if (STATE) updateState(OUT_ROOT, { status: 'error', stage: 'preflight', message });
+  if (!DRY_RUN) releaseTaskLock(OUT_ROOT, process.pid);
+  console.error(message);
+  process.exit(2);
+}
+if (!DRY_RUN && !hasArg(argv, 'skip-collector') && !hasArg(argv, 'skip-glyph-check')) {
+  console.log('\nGLYPH COVERAGE CHECK:');
+  const reportPath = path.join(OUT_ROOT, '.glyph-coverage.json');
+  const glyphCheck = spawnSync(process.execPath,
+    [path.join(HERE, 'quality-audit.mjs'), 'glyphs', ...sharedArgs(), '--report', reportPath], {
+      stdio: 'inherit', windowsHide: true
+    });
+  if (glyphCheck.error || glyphCheck.status !== 0) {
+    let report = null;
+    try { report = JSON.parse(fs.readFileSync(reportPath, 'utf8')); } catch { /* report is optional */ }
+    const missing = Array.isArray(report?.missing) ? report.missing : [];
+    const missingCount = Number(report?.missingCount) || missing.length;
+    const detail = missingCount
+      ? missing.slice(0, 12).join(', ') + (missingCount > missing.length ? ' +' + (missingCount - missing.length) + ' MORE' : '')
+      : 'no usable PDF glyph path';
+    const message = 'GLYPH COVERAGE FAILED / ' + detail + ' / SEE render.log';
+    updateState(OUT_ROOT, { status: 'error', stage: 'preflight', message, plan: PLAN });
+    releaseTaskLock(OUT_ROOT, process.pid);
+    console.error('GLYPH_COVERAGE_FAILED: selected code points have no usable PDF glyph path');
+    process.exit(2);
+  }
+}
 
 function stopSignal(signal) {
   if (!STATE) return;

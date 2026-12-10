@@ -84,7 +84,10 @@ footer{width:calc(100% - 96px);max-width:1840px;margin:0 auto;padding:0 20px 20p
 <header class="topbar">
   <div class="topbar-inner">
     <div class="brand"><strong>ALLOCATION RECOMMENDER</strong><span>INPUT → RESULT / NO TABLE</span></div>
-    <div><a class="btn" href="video-config.html">VIDEO CONFIG</a></div>
+    <div>
+      <button class="btn" id="langBtn" type="button" aria-pressed="false" title="切换界面语言">EN</button>
+      <a class="btn" href="video-config.html">VIDEO CONFIG</a>
+    </div>
   </div>
 </header>
 <main class="shell">
@@ -155,6 +158,47 @@ footer{width:calc(100% - 96px);max-width:1840px;margin:0 auto;padding:0 20px 20p
     EXTREME:{wcap:16,ecap:8,tcap:4,reserveCpu:1,reserveMemGB:2,cpuPerWorker:1.5,gbPerWorker:0.8,cpuPerEncoder:3,shardFactor:2,stagger:0}
   };
   var lastState=null;
+  var LANG_KEY='unicode.video.lang';
+  var lang=localStorage.getItem(LANG_KEY)||'zh';
+  var I18N={
+    "ALLOCATION RECOMMENDER":"分配推荐器","INPUT → RESULT / NO TABLE":"输入 → 结果 / 无表格","VIDEO CONFIG":"视频配置",
+    "ALLOCATION RECOMMENDER":"分配推荐器","Enter CPU, RAM, disk and mode. Recommended allocation parameters update instantly.":"输入 CPU、内存、磁盘和模式，推荐分配参数会即时更新。",
+    "01 / INPUTS":"01 / 输入","ENVIRONMENT SIGNALS":"环境信号","CPU LOGICAL CORES":"CPU 逻辑核心数","AVAILABLE RAM GB":"可用内存 GB",
+    "OUTPUT DISK FREE GB":"输出磁盘可用 GB","COMPUTE MODE":"计算模式","QSV AVAILABLE":"QSV 是否可用","N / NO":"N / 否","Y / YES":"Y / 是",
+    "02 / RECOMMENDATION":"02 / 推荐结果","UPDATED ON INPUT":"输入变化后即时更新","COPY PARAMETERS":"复制参数","APPLY TO GUI":"应用到 GUI",
+    "APPLY & EXIT":"应用并退出","Standalone recommender. Render control stays in VIDEO CONFIG.":"独立推荐器。渲染控制仍在视频配置页。",
+    "OUTPUT DISK < 30 GB → conservative SINGLE":"输出磁盘 < 30 GB → 保守使用 SINGLE","LOW RESOURCE → SINGLE":"资源不足 → SINGLE",
+    "LOW / MID RESOURCE → SMART":"低 / 中资源 → SMART","HIGH CORE COUNT + ENOUGH RAM → EXTREME":"高核心数 + 足够内存 → EXTREME",
+    "BALANCED PARALLEL RANGE → MULTI":"均衡并行区间 → MULTI","DEFAULT SAFE RANGE → SMART":"默认安全区间 → SMART","MANUALLY SELECTED":"手动选择",
+    "W / CAPTURERS":"W / 采集进程","MIN OF CPU AND RAM":"取 CPU 与内存较小值","S / SHARDS":"S / 分片数","W × SHARD FACTOR":"W × 分片系数",
+    "E / ENCODERS":"E / 编码器","FROM CPU BUDGET":"由 CPU 预算推导","T / THREADS":"T / 线程数","SHRINKS WITH E":"随 E 收缩",
+    "BATCH":"批量帧数","LOW DISK / RAM GUARD":"低磁盘 / 内存保护","CRF":"CRF 质量值","LOWER IS SHARPER":"越低越清晰",
+    "STAGGER":"错峰秒数","ENABLED IF W > 1":"W > 1 时启用","CODEC":"编码器","Bc / CPU BUDGET":"Bc / CPU 预算","AFTER RESERVE":"扣除保留量后",
+    "Gu / USABLE GB":"Gu / 可用 GB","INPUT:":"输入：","LOGICAL CORES":"逻辑核心","AVAILABLE RAM":"可用内存","FREE DISK":"可用磁盘",
+    "MODE SOURCE:":"模式来源：","LOW DISK GUARD:":"低磁盘保护：","ON — W/E LOCKED TO 1, BATCH=1000":"开启 — W/E 锁定为 1，批量=1000","OFF":"关闭",
+    "AVAILABLE RAM < 6 GB → BATCH=1000 / CRF=23.":"可用内存 < 6 GB → 批量=1000 / CRF=23。","EXTREME + QSV → CODEC h264_qsv. ALL OTHER MODES USE libx264.":"EXTREME + QSV → 编码器 h264_qsv；其他模式使用 libx264。",
+    "HIGH-TIER ENV: RUNTIME CAP SCALING IS NOT APPLIED IN THIS ESTIMATOR.":"高配环境：本估算器不应用运行时上限缩放。",
+    "COPIED":"已复制","COPY FAILED":"复制失败","APPLIED TO GUI":"已应用到 GUI","APPLIED / SWITCH TO VIDEO CONFIG":"已应用 / 请切换到视频配置页",
+    "APPLY FAILED:":"应用失败：","Switch interface language":"切换界面语言","切换界面语言":"Switch interface language"
+  };
+  function trText(text){
+    var value=String(text==null?'':text);
+    return lang==='zh'&&I18N[value]?I18N[value]:value;
+  }
+  function applyLanguage(){
+    document.documentElement.lang=lang==='zh'?'zh-CN':'en';
+    var btn=document.getElementById('langBtn');
+    btn.textContent=lang==='zh'?'EN':'中文';
+    btn.title=lang==='zh'?'Switch to English':'切换到中文';
+    btn.setAttribute('aria-pressed',lang==='zh'?'true':'false');
+    Array.prototype.forEach.call(document.querySelectorAll('body *'),function(el){
+      if(el.id&&/^(rec-mode|rec-sub|rec-grid|rec-reasons|rec-copy-state)$/.test(el.id))return;
+      if(el.children.length)return;
+      var raw=el.getAttribute('data-en');
+      if(raw===null){raw=el.textContent.trim();if(!I18N[raw])return;el.setAttribute('data-en',raw);}
+      el.textContent=lang==='zh'?(I18N[raw]||raw):raw;
+    });
+  }
   function clamp(x,a,b){return Math.min(b,Math.max(a,x));}
   function fmt(n){return Math.round(Number(n)*10)/10;}
   function readNum(id,fallback,min,max){
@@ -205,9 +249,9 @@ footer{width:calc(100% - 96px);max-width:1840px;margin:0 auto;padding:0 20px 20p
     return {Bc:Bc,Gu:Gu,W:W,S:S,E:E,T:T,batch:batch,crf:crf,stagger:stagger,codec:codec,freeMB:freeMB};
   }
   function metric(label,value,sub,primary,small){
-    return '<div class="metric'+(primary?' primary':'')+'"><div class="metric-label">'+label+'</div>'+
+    return '<div class="metric'+(primary?' primary':'')+'"><div class="metric-label">'+trText(label)+'</div>'+
       '<div class="metric-value'+(small?' small':'')+'">'+value+'</div>'+
-      (sub?'<div class="note">'+sub+'</div>':'')+'</div>';
+      (sub?'<div class="note">'+trText(sub)+'</div>':'')+'</div>';
   }
   function recommend(){
     var cpu=Math.round(readNum('rec-cpu',16,1,128));
@@ -222,7 +266,10 @@ footer{width:calc(100% - 96px);max-width:1840px;margin:0 auto;padding:0 20px 20p
     var env='CPU '+fmt(cpu)+' / RAM '+fmt(freeGB)+'GB / DISK '+(lowDisk?'LOW':'OK')+' / QSV '+qsv;
     var badge=document.getElementById('rec-mode');
     badge.textContent=mode;
-    document.getElementById('rec-sub').textContent=(requested==='AUTO'?'AUTO → ':'MANUAL · ')+env;
+    var sourcePrefix=lang==='zh'
+      ? (requested==='AUTO'?'自动 → ':'手动 · ')
+      : (requested==='AUTO'?'AUTO → ':'MANUAL · ');
+    document.getElementById('rec-sub').textContent=sourcePrefix+env;
     document.getElementById('rec-grid').innerHTML=[
       metric('W / CAPTURERS',r.W,'MIN OF CPU AND RAM',true),
       metric('S / SHARDS',r.S,'W × SHARD FACTOR',true),
@@ -235,14 +282,18 @@ footer{width:calc(100% - 96px);max-width:1840px;margin:0 auto;padding:0 20px 20p
       metric('Bc / CPU BUDGET',r.Bc,'AFTER RESERVE'),
       metric('Gu / USABLE GB',fmt(r.Gu),'AFTER RESERVE')
     ].join('');
-    var reasons=[
+    var reasons=lang==='zh' ? [
+      '输入：'+fmt(cpu)+' 逻辑核心 / '+fmt(freeGB)+' GB 可用内存 / '+fmt(diskGB)+' GB 可用磁盘 / QSV '+qsv,
+      '模式来源：'+trText(picked.reason),
+      '低磁盘保护：'+(lowDisk?trText('ON — W/E LOCKED TO 1, BATCH=1000'):trText('OFF'))
+    ] : [
       'INPUT: '+fmt(cpu)+' LOGICAL CORES / '+fmt(freeGB)+' GB AVAILABLE RAM / '+fmt(diskGB)+' GB FREE DISK / QSV '+qsv,
       'MODE SOURCE: '+picked.reason,
       'LOW DISK GUARD: '+(lowDisk?'ON — W/E LOCKED TO 1, BATCH=1000':'OFF')
     ];
-    if(r.freeMB<6144) reasons.push('AVAILABLE RAM < 6 GB → BATCH=1000 / CRF=23.');
-    if(mode==='EXTREME'&&qsv==='Y') reasons.push('EXTREME + QSV → CODEC h264_qsv. ALL OTHER MODES USE libx264.');
-    if(cpu>=24&&freeGB>=24&&mode!=='SINGLE') reasons.push('HIGH-TIER ENV: RUNTIME CAP SCALING IS NOT APPLIED IN THIS ESTIMATOR.');
+    if(r.freeMB<6144) reasons.push(trText('AVAILABLE RAM < 6 GB → BATCH=1000 / CRF=23.'));
+    if(mode==='EXTREME'&&qsv==='Y') reasons.push(trText('EXTREME + QSV → CODEC h264_qsv. ALL OTHER MODES USE libx264.'));
+    if(cpu>=24&&freeGB>=24&&mode!=='SINGLE') reasons.push(trText('HIGH-TIER ENV: RUNTIME CAP SCALING IS NOT APPLIED IN THIS ESTIMATOR.'));
     document.getElementById('rec-reasons').innerHTML=reasons.map(function(x){return '<li>'+x+'</li>';}).join('');
     lastState={mode:mode,r:r};
     return lastState;
@@ -263,12 +314,12 @@ footer{width:calc(100% - 96px);max-width:1840px;margin:0 auto;padding:0 20px 20p
       'Gu='+fmt(s.r.Gu)
     ].join('\n');
     var state=document.getElementById('rec-copy-state');
-    function done(){state.textContent='COPIED';window.setTimeout(function(){state.textContent='';},1800);}
+    function done(){state.textContent=trText('COPIED');window.setTimeout(function(){state.textContent='';},1800);}
     function fallback(){
       var ta=document.createElement('textarea');
       ta.value=text;ta.setAttribute('readonly','');ta.style.position='fixed';ta.style.opacity='0';
       document.body.appendChild(ta);ta.select();
-      try{document.execCommand('copy');done();}catch(e){state.textContent='COPY FAILED';}
+      try{document.execCommand('copy');done();}catch(e){state.textContent=trText('COPY FAILED');}
       document.body.removeChild(ta);
     }
     if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done,fallback);
@@ -281,14 +332,14 @@ footer{width:calc(100% - 96px);max-width:1840px;margin:0 auto;padding:0 20px 20p
     try{
       localStorage.setItem('unicode.video.applyAllocation.v1',JSON.stringify(payload));
       var canFocusOpener=!!(window.opener&&!window.opener.closed);
-      state.textContent=canFocusOpener?'APPLIED TO GUI':'APPLIED / SWITCH TO VIDEO CONFIG';
+      state.textContent=trText(canFocusOpener?'APPLIED TO GUI':'APPLIED / SWITCH TO VIDEO CONFIG');
       if(closeAfter&&canFocusOpener){
         try{window.opener.focus();}catch(e){}
         window.setTimeout(function(){window.close();},180);
       } else {
         window.setTimeout(function(){state.textContent='';},1800);
       }
-    }catch(e){state.textContent='APPLY FAILED: '+e.message;}
+    }catch(e){state.textContent=trText('APPLY FAILED:')+' '+e.message;}
   }
   ['rec-cpu','rec-ram','rec-disk'].forEach(function(id){
     document.getElementById(id).addEventListener('input',recommend);
@@ -304,6 +355,14 @@ footer{width:calc(100% - 96px);max-width:1840px;margin:0 auto;padding:0 20px 20p
   document.getElementById('rec-copy').addEventListener('click',copyParams);
   document.getElementById('rec-apply').addEventListener('click',function(){applyToGui(false);});
   document.getElementById('rec-apply-close').addEventListener('click',function(){applyToGui(true);});
+  document.getElementById('langBtn').addEventListener('click',function(){
+    lang=lang==='zh'?'en':'zh';
+    localStorage.setItem(LANG_KEY,lang);
+    setSeg('rec-qsv',activeSeg('rec-qsv')||'N');
+    applyLanguage();
+    recommend();
+  });
+  applyLanguage();
   recommend();
 })();
 </script>

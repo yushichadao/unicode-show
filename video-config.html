@@ -202,13 +202,41 @@ a{color:var(--accent);text-decoration:none;border-bottom:1px solid var(--line-st
 a:hover{color:var(--fg);border-color:var(--fg)}
 .file-input{display:none}
 footer{margin-top:auto;padding-top:20px;border-top:1px solid var(--line-strong);color:var(--muted);font:16px/1.7 var(--pixel);display:flex;justify-content:space-between;gap:22px;flex-wrap:wrap}
-.modal{display:none;position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.55);align-items:center;justify-content:center;padding:20px}
+.modal{display:none;position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.55);align-items:center;justify-content:center;padding:16px;overflow:auto}
 .modal[aria-hidden=false]{display:flex}
-.modal-card{width:min(720px,100%);max-height:calc(100vh - 40px);overflow:auto;border:1px solid var(--line-strong);background:var(--bg);padding:24px;display:grid;gap:16px}
-.modal-card h3{margin:0;font:18px/1.5 var(--pixel);letter-spacing:.06em;color:var(--fg)}
-.modal-card p{margin:0;font:16px/1.7 var(--pixel);color:var(--fg-soft);overflow-wrap:anywhere}
-.modal-card .summary{border-color:var(--line-strong)}
-.modal-card .btn-row .btn{flex:1 1 180px}
+.modal-card{width:min(680px,100%);max-height:calc(100vh - 32px);max-height:calc(100dvh - 32px);overflow-x:hidden;overflow-y:auto;border:1px solid var(--line-strong);background:var(--bg);padding:20px;display:flex;flex-direction:column;gap:12px}
+.modal-card h3{margin:0;font:16px/1.5 var(--pixel);letter-spacing:.06em;color:var(--fg)}
+.modal-card p{margin:0;font:13px/1.6 var(--pixel);color:var(--fg-soft);overflow-wrap:anywhere}
+.modal-card .summary{border-color:var(--line-strong);min-height:0;overflow:auto;flex:0 1 auto;padding:12px 14px;gap:8px}
+.modal-card .summary-row{grid-template-columns:minmax(0,170px) minmax(0,1fr);gap:12px}
+.modal-card .summary-row span{font-size:12px}
+.modal-card .summary-row b{font-size:11px}
+.modal-card .btn-row{flex:0 0 auto;flex-wrap:nowrap;position:sticky;bottom:-20px;padding:10px 0 0;background:var(--bg)}
+.modal-card .btn-row .btn{flex:1 1 0;min-width:0;height:44px;padding:0 6px;font-size:12px;letter-spacing:.02em;white-space:nowrap}
+.conflict-panel{border:1px solid var(--line-strong);padding:10px 12px;display:grid;gap:8px;flex:0 1 auto;min-height:0}
+.conflict-panel[hidden]{display:none}
+.conflict-head{display:flex;align-items:center;justify-content:space-between;gap:10px;color:var(--muted);font:12px/1.5 var(--pixel);letter-spacing:.06em}
+.conflict-head b{color:var(--fg);font-weight:400}
+.conflict-list{display:grid;gap:6px;max-height:132px;overflow:auto}
+.conflict-item{display:grid;grid-template-columns:minmax(0,84px) minmax(0,1fr);gap:10px;align-items:baseline;font:12px/1.5 var(--pixel)}
+.conflict-item span{color:var(--muted)}
+.conflict-item b{min-width:0;font-weight:400;color:var(--fg-soft);overflow-wrap:anywhere}
+.save-input{width:100%;min-height:44px;border:1px solid var(--line-strong);background:var(--bg-deep);color:var(--fg);padding:10px 12px;font:13px/1.6 var(--pixel);outline:none;overflow-wrap:anywhere;white-space:pre-wrap;resize:none}
+.save-input:focus{border-color:var(--accent);outline:1px solid var(--accent-soft);outline-offset:2px}
+.save-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+.save-grid .wide{grid-column:1/-1}
+.save-label{display:block;color:var(--muted);font:12px/1.5 var(--pixel);margin-bottom:5px}
+.preset-row{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.preset{min-height:30px;max-width:100%;padding:7px 9px;border:1px solid var(--line);background:transparent;color:var(--fg-soft);font:11px/1.5 var(--pixel);white-space:normal;overflow-wrap:anywhere;text-align:left}
+.preset:hover,.preset.active{background:var(--accent);border-color:var(--accent);color:var(--bg)}
+@media (max-width:620px){
+  .modal{padding:8px}
+  .modal-card{width:100%;max-height:calc(100vh - 16px);max-height:calc(100dvh - 16px);padding:14px;gap:10px}
+  .modal-card .summary-row{grid-template-columns:minmax(0,88px) minmax(0,1fr);gap:8px}
+  .modal-card .btn-row{flex-wrap:wrap}
+  .modal-card .btn-row .btn{flex:1 1 100%}
+  .conflict-item{grid-template-columns:minmax(0,72px) minmax(0,1fr);gap:8px;font-size:11px}
+}
 </style>
 </head>
 <body>
@@ -224,6 +252,7 @@ footer{margin-top:auto;padding-top:20px;border-top:1px solid var(--line-strong);
         <button type="button" data-tier="advanced" aria-pressed="false">ADVANCED</button>
       </div>
       <a class="btn" href="allocation-master-table.html" target="_blank" rel="opener">ALLOCATION RECOMMENDER</a>
+      <button class="btn" id="langBtn" type="button" aria-pressed="false" title="切换界面语言">EN</button>
       <div class="file-menu">
         <button class="btn" id="fileMenuBtn" type="button" aria-expanded="false">FILE</button>
         <div class="file-pop" id="filePop" hidden>
@@ -249,9 +278,9 @@ footer{margin-top:auto;padding-top:20px;border-top:1px solid var(--line-strong);
   <section class="hero">
     <div>
       <h1>UNICODE VIDEO CONFIG</h1>
-      <p>Select code points, set video fields, edit collector and compositor values, then export <code>video-config.json</code>. Run <code>npm run render:config</code> from the project root.</p>
+      <p data-i18n-html="heroIntro">Select code points, set video fields, edit collector and compositor values, then export <code>video-config.json</code>. Run <code>npm run render:config</code> from the project root.</p>
     </div>
-    <div class="hero-note"><b>FIELD RULES</b>TOOL and VERSION are locked. All video copy is editable.</div>
+    <div class="hero-note" data-i18n-html="heroRules"><b>FIELD RULES</b>TOOL and VERSION are locked. All video copy is editable.</div>
   </section>
 
   <div class="layout">
@@ -490,15 +519,23 @@ THANKS | THANKS FOR WATCHING</textarea>
             <div class="summary-row"><span>SEGMENT</span><b id="renderSegment">-</b></div>
             <div class="summary-row"><span>CODE POINT</span><b id="renderCodePoint">-</b></div>
             <div class="summary-row"><span>ACTION</span><b id="renderAction">-</b></div>
+            <div class="summary-row"><span>TASK ID</span><b id="renderTaskId">-</b></div>
+            <div class="summary-row"><span>PROCESS</span><b id="renderPid">-</b></div>
+            <div class="summary-row"><span>WORKERS</span><b id="renderWorkers">-</b></div>
+            <div class="summary-row"><span>LOG FILE</span><b id="renderLogPath">-</b></div>
           </div>
           <div class="summary wide" id="outputSummary">
+            <div class="summary-row"><span>OUTPUT MANIFEST</span><b id="outputManifestState">-</b></div>
             <div class="summary-row"><span>INTRO VIDEO</span><b id="outputIntro">-</b></div>
             <div class="summary-row"><span>OUTRO VIDEO</span><b id="outputOutro">-</b></div>
             <div class="summary-row"><span>MAIN VIDEO / NO INTRO + OUTRO</span><b id="outputMain">-</b></div>
             <div class="summary-row"><span>FINAL VIDEO / WITH INTRO + OUTRO</span><b id="outputFinal">-</b></div>
             <div class="summary-row"><span>PARTS</span><b id="outputParts">-</b></div>
           </div>
-          <button class="btn quiet wide" id="openFinalBtn" type="button" style="margin-top:10px">OPEN FINAL VIDEO</button>
+          <div class="btn-row wide" style="margin-top:10px">
+            <button class="btn quiet" id="copyFinalBtn" type="button">COPY FINAL PATH</button>
+            <button class="btn" id="openFinalBtn" type="button">OPEN FINAL FOLDER</button>
+          </div>
           <div class="summary wide" id="concurrencySummary">
             <div class="summary-row"><span>COMPUTE MODE</span><b id="computeModeSummary">SMART / AUTO</b></div>
             <div class="summary-row"><span>ALLOCATION</span><b id="computeReason">-</b></div>
@@ -606,6 +643,52 @@ THANKS | THANKS FOR WATCHING</textarea>
 </div>
 </div>
 
+<div class="modal" id="finalOpenModal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="finalOpenTitle">
+  <div class="modal-card">
+    <h3 id="finalOpenTitle">CONFIRM FINAL VIDEO</h3>
+    <p id="finalOpenWarning">Confirm the full path below before revealing the file.</p>
+    <div class="summary">
+      <div class="summary-row"><span>SOURCE TASK</span><b id="finalOpenTask">-</b></div>
+      <div class="summary-row"><span>GENERATED</span><b id="finalOpenTime">-</b></div>
+      <div class="summary-row"><span>FILE SIZE</span><b id="finalOpenSize">-</b></div>
+    </div>
+    <textarea class="save-input" id="finalOpenPath" rows="2" readonly aria-label="Final video full path"></textarea>
+    <div class="btn-row">
+      <button class="btn" id="finalOpenCancelBtn" type="button">CANCEL</button>
+      <button class="btn" id="finalOpenCopyBtn" type="button">COPY PATH</button>
+      <button class="btn primary" id="finalOpenConfirmBtn" type="button">OPEN FOLDER</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="saveAsModal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="saveAsTitle">
+  <div class="modal-card">
+    <h3 id="saveAsTitle">SAVE LOCATION</h3>
+    <p id="saveAsHint">Choose a directory, edit the file name, then apply.</p>
+    <div class="save-grid">
+      <div class="wide">
+        <span class="save-label" id="saveAsDirLabel">Directory</span>
+        <textarea class="save-input" id="saveAsDir" rows="2" spellcheck="false" aria-label="Output directory"></textarea>
+        <div class="preset-row">
+          <button class="preset" id="saveAsPickDirBtn" type="button">Choose directory...</button>
+        </div>
+      </div>
+      <div class="wide">
+        <span class="save-label" id="saveAsNameLabel">File name</span>
+        <textarea class="save-input" id="saveAsName" rows="1" spellcheck="false" aria-label="Output file name"></textarea>
+      </div>
+      <div class="wide">
+        <span class="save-label" id="saveAsPathLabel">Full path (preview)</span>
+        <textarea class="save-input" id="saveAsPath" rows="2" readonly aria-label="Final video output path"></textarea>
+      </div>
+    </div>
+    <div class="btn-row">
+      <button class="btn" id="saveAsCancelBtn" type="button">Cancel</button>
+      <button class="btn primary" id="saveAsApplyBtn" type="button">Apply path</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal" id="resumeModal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="resumeModalTitle">
   <div class="modal-card">
     <h3 id="resumeModalTitle">OLD RENDER DATA FOUND</h3>
@@ -614,6 +697,11 @@ THANKS | THANKS FOR WATCHING</textarea>
       <div class="summary-row"><span>RECOMMENDATION</span><b id="resumeModalAdvice">-</b></div>
       <div class="summary-row"><span>OLD STATE</span><b id="resumeModalState">-</b></div>
       <div class="summary-row"><span>PROGRESS</span><b id="resumeModalProgress">-</b></div>
+      <div class="summary-row"><span>TASK IDS</span><b id="resumeModalTaskIds">-</b></div>
+    </div>
+    <div class="conflict-panel" id="resumeModalConflictPanel" hidden>
+      <div class="conflict-head"><span>OUTPUT CONFLICTS</span><b id="resumeModalOutputCount">0</b></div>
+      <div class="conflict-list" id="resumeModalOutputs"></div>
     </div>
     <div class="btn-row">
       <button class="btn" id="resumeCancelBtn" type="button">CANCEL</button>
@@ -632,6 +720,632 @@ THANKS | THANKS FOR WATCHING</textarea>
   var FIXED_TOOL_AUTHOR = 'Yushichadao';
   var FIXED_TOOL_REPO = 'GITHUB.COM/Yushichadao/UNICODE-SHOW';
   var $ = function(id){ return document.getElementById(id); };
+
+  var LANG_KEY = 'unicode.video.lang';
+  var lang = localStorage.getItem(LANG_KEY) || 'zh';
+  var I18N = {
+    "VIDEO CONFIG":"视频配置","RANGE / TOOL / RENDER":"范围 / 工具 / 渲染","BASIC":"基础","ADVANCED":"高级",
+    "ALLOCATION RECOMMENDER":"分配推荐器","FILE":"文件","IMPORT":"导入","COPY JSON":"复制 JSON","DOWNLOAD JSON":"下载 JSON",
+    "FEEDBACK":"反馈","READY":"就绪","UNICODE VIDEO CONFIG":"Unicode 视频配置","01 / VIDEO INFO":"01 / 视频信息",
+    "ORIGINAL COPY":"原始文案","FIELD RULES":"字段规则","TITLE":"标题","SUBTITLE":"副标题","TOOL / LOCKED":"工具 / 已锁定",
+    "VERSION / LOCKED":"版本 / 已锁定","RUNTIME / AUTO":"时长 / 自动","AUTHOR / CREDIT":"作者 / 署名","INTRO ALIAS":"片头别名",
+    "OUTRO ALIAS":"片尾别名","SCRIPT":"文字系统","DIRECTION":"方向","02 / OUTPUT + TASK":"02 / 输出与任务",
+    "SAVE LOCATION / ABSOLUTE OR RELATIVE":"保存位置 / 绝对路径或相对路径","BROWSE / SAVE AS":"浏览 / 另存为",
+    "APPLY PATHS TO ALL OUTPUTS":"应用路径到全部输出","TASK NAME":"任务名称","03 / UNICODE RANGE":"03 / Unicode 范围",
+    "RANGES":"区间","RANGE MODE":"范围模式","ALL":"全部","NON-PUA":"非私用区","BLOCKS":"区块","CUSTOM":"自定义",
+    "SEARCH BLOCKS":"搜索区块","Search Unicode block names":"搜索 Unicode 区块名称","NO MATCHING BLOCK":"没有匹配的区块",
+    "04 / COLLECTOR":"04 / 采集器","FPS":"帧率","BATCH FRAMES":"每批帧数","PARTITIONS / 0=AUTO":"分区数 / 0=自动",
+    "CAPTURERS / 0=AUTO":"采集进程 / 0=自动","ENCODERS / 0=AUTO":"编码器 / 0=自动","STAGGER SEC":"错峰秒数",
+    "MEMORY NEED MB":"内存需求 MB","CRF":"CRF 质量值","PRESET":"预设","OUT DIR":"输出目录","MAIN VIDEO / SOURCE NAME":"主视频 / 来源名称",
+    "KEEP FRAMES / ADVANCED ONLY":"保留帧 / 仅高级","05 / INTRO + OUTRO":"05 / 片头与片尾","INTRO FRAMES":"片头帧数",
+    "OUTRO FRAMES":"片尾帧数","INTRO SLIDES":"片头字幕页","OUTRO SLIDES":"片尾字幕页","LABEL | TEXT PER LINE":"标签 | 每行文本",
+    "06 / COMPOSITOR":"06 / 合成器","INTRO VIDEO":"片头视频","OUTRO VIDEO":"片尾视频","MAIN VIDEO / AUTO":"主视频 / 自动",
+    "BGM":"背景音乐","FINAL OUTPUT":"最终输出","MAX HOURS / PART":"每段最长小时数","SPLIT PATTERN (OPTIONAL)":"分段方式（可选）",
+    "NO SPLIT":"不分段","07 / RENDER CONTROL":"07 / 渲染控制","COMPUTE MODE":"计算模式","SMART":"智能","SINGLE":"单路",
+    "MULTI":"多路","EXTREME":"极致","AUTO TUNE":"自动调参","CHECK ENVIRONMENT":"检查环境","RESUME POLICY":"续跑策略",
+    "ASK":"询问","REUSE":"复用","CLEAN":"清理","RESUME ON START":"启动时续跑","GC ON TASK SWITCH":"切换任务时清理",
+    "AUTO FREEZE ON LOW MEMORY":"低内存时自动冻结","START TASK":"启动任务","STOP":"停止","RESUME INTERRUPTED":"续跑中断任务",
+    "FREEZE WORKERS":"冻结工作进程","THAW WORKERS":"解冻工作进程","SEGMENT TO REBUILD":"要重建的分段","REBUILD SEGMENT":"重建分段",
+    "DISCARD TASK":"丢弃任务","CLEAN TEMP":"清理临时文件","REFRESH STATE":"刷新状态","OPEN FINAL VIDEO":"打开最终视频",
+    "STAGE":"阶段","FRAMES":"帧数","SEGMENT":"分段","CODE POINT":"码位","ACTION":"动作","TASK ID":"任务 ID","PROCESS":"进程",
+    "WORKERS":"工作进程","LOG FILE":"日志文件","INTRO VIDEO":"片头视频","OUTRO VIDEO":"片尾视频","MAIN VIDEO / NO INTRO + OUTRO":"主视频 / 无片头片尾",
+    "FINAL VIDEO / WITH INTRO + OUTRO":"最终视频 / 含片头片尾","PARTS":"分段文件","OUTPUT MANIFEST":"输出清单","COMPUTE MODE":"计算模式",
+    "ALLOCATION":"分配","CAPTURERS":"采集进程","COMPOSITOR":"合成器","ALLOCATION PLAN":"分配方案","CPU / MEMORY":"CPU / 内存",
+    "FREE DISK":"可用磁盘","VIDEO ENCODER":"视频编码器","WORKERS / SHARDS":"工作进程 / 分片","ENCODERS / THREADS":"编码器 / 线程",
+    "BATCH / STAGGER / CRF":"批量 / 错峰 / CRF","FROZEN WORKERS":"已冻结进程","RESUME POLICY":"续跑策略","DETECTED ENV":"检测到的环境",
+    "DECISION CHAIN":"决策链","CURRENT ACTUAL":"当前实际","GOVERNOR":"调度器","OPTIONAL":"可选","COPY ENVIRONMENT REPORT":"复制环境报告",
+    "08 / CLI PARITY":"08 / CLI 对照","CLI COMMAND":"CLI 命令","SUBCOMMAND":"子命令","POSITIONAL OUT / ENCODE RECOVERY":"位置参数 / 编码恢复",
+    "PREVIEW COMMAND":"预览命令","COPY COMMAND":"复制命令","RUN CLI":"运行 CLI","NO COMMAND":"暂无命令","CLI COMMAND PREVIEW APPEARS HERE.":"CLI 命令预览显示在这里。",
+    "09 / RAW JSON":"09 / 原始 JSON","DIRECT EDIT":"直接编辑","APPLY JSON":"应用 JSON","RESET FIELDS":"重置字段","REAPPLY SMART COPY":"重新应用智能复制",
+    "DOWNLOAD JSON":"下载 JSON","RUN CHECKLIST":"运行检查清单","REVIEW RUN CHECKLIST":"查看运行检查清单","READY / ALL REQUIRED FIELDS PRESENT":"就绪 / 必填项齐全",
+    "SELECT RANGE + CHECK FRAMES":"选择范围并检查帧数","SET CAPTURE + AUTO TUNE":"设置采集参数并自动调参","SET SAVE LOCATION + APPLY PATHS":"设置保存位置并应用路径",
+    "START / WATCH / STOP":"启动 / 观察 / 停止","PAGE INFO":"页面信息","QUICK HELP":"快速帮助","DESKTOP ONLY / FLAT / NO SHADOW":"仅桌面端 / 扁平 / 无阴影",
+    "VIDEO CONFIG / UNICODE SHOW":"视频配置 / Unicode Show","SCOPE":"范围","TOOL":"工具","VERSION":"版本","TOOL AUTHOR":"工具作者",
+    "DURATION":"时长","FIRST CP":"首码位","LAST CP":"末码位","FRAMES":"帧数","FREE SPACE":"可用空间","PROJECTED PEAK":"预计峰值",
+    "SPACE STATUS":"空间状态","WHERE FILES GO":"文件保存位置","SMART RANGE COPY":"智能范围复制","SMART / AUTO":"智能 / 自动",
+    "SERIAL LOW MEMORY":"单路低内存","SETTING LEVEL":"设置级别","AUTO DETECTING":"自动检测中","CANCEL":"取消",
+    "OLD RENDER DATA FOUND":"发现旧渲染数据","CHOOSE WHETHER TO REUSE OLD SEGMENTS OR DELETE THEM BEFORE STARTING.":"请选择启动前复用旧分段还是删除旧分段。",
+    "RECOMMENDATION":"建议","OLD STATE":"旧状态","PROGRESS":"进度","TASK IDS":"任务 ID","OUTPUT CONFLICTS":"输出冲突",
+    "DELETE OLD PARTS":"删除旧分段","RESUME OLD PARTS":"复用旧分段","OUTPUT NAME CONFLICT":"输出文件名冲突","CONFIRM TASK IDENTITY / OUTPUT CONFLICTS BEFORE START":"启动前请确认任务身份与输出冲突",
+    "STARTING":"启动中","PREFLIGHT":"预检","NO TASK":"暂无任务","NO ACTIVE TASK":"没有活动任务","TASK RUNNING":"任务运行中",
+    "RENDER CONTROL IS NOT AVAILABLE ON THIS PAGE":"此页面无法使用渲染控制","LOCAL RUNTIME REQUIRED":"需要本地运行时","SAVE LOCATION SET":"保存位置已设置",
+    "SAVE DIALOG FAILED":"保存位置设置失败","START FAILED":"启动失败","STOP REQUESTED":"已请求停止","STOP FAILED":"停止失败",
+    "DISCARD TASK":"丢弃任务","TASK DISCARDED / TEMP CLEANED":"任务已丢弃 / 临时文件已清理","DISCAD RD FAILED":"丢弃失败",
+    "TEMP DATA CLEANED":"临时数据已清理","CLEAN FAILED":"清理失败","START CANCELLED / OLD DATA UNCHANGED":"已取消启动 / 旧数据未改动",
+    "OLD OUTPUTS REMOVED /":"已删除旧输出 /","WORKERS QUEUED":"工作进程已排队","READY FOR NEXT ACTION":"可执行下一步操作",
+    "WORKING /":"处理中 /","DONE /":"完成 /","FAILED /":"失败 /","CHECKING":"检查中","IDLE":"空闲","ERROR":"错误","DONE":"完成",
+    "HIGH MEMORY":"高内存","SILENT OUTPUT":"静音输出","AAC AUDIO":"AAC 音频","MUX":"混流","CAPTURE":"采集","BUILD INTRO / OUTRO":"生成片头 / 片尾",
+    "SPLIT OUTPUT":"分割输出","SAVE LOCATION":"保存位置","FINAL VIDEO":"最终视频","OLD TASK":"旧任务","FILES MAY BE STALE":"文件可能已过期",
+    "ENGLISH":"English","中文":"中文",
+    "SAVE LOCATION":"保存位置","Choose a directory, edit the file name, then apply.":"选择目录，修改文件名后应用即可。",
+    "Directory":"目录","Output directory":"输出目录","File name":"文件名","Output file name":"输出文件名",
+    "Full path (preview)":"完整路径（预览）","Final video output path":"最终视频输出路径","Cancel":"取消","Apply path":"应用路径","Enter an output path":"请输入输出路径",
+    "Use current output directory":"使用当前输出目录","Use final video directory":"使用最终视频目录","Project build":"项目 build",
+    "Choose directory...":"选择目录…","System save as...":"系统另存为…","OPENING FOLDER DIALOG":"正在打开目录选择器",
+    "DIRECTORY SELECTION FAILED":"目录选择失败","DIRECTORY SELECTED":"已选择目录","OPENING SAVE DIALOG":"正在打开保存对话框",
+    "CJK Strokes":"CJK 笔画","CJK Radicals Supplement":"CJK 部首补充","CJK Symbols and Punctuation":"CJK 符号和标点",
+    "CJK Unified Ideographs":"CJK 统一表意文字","CJK Unified Ideographs Extension A":"CJK 统一表意文字扩展 A",
+    "CJK Compatibility":"CJK 兼容","CJK Compatibility Ideographs":"CJK 兼容表意文字","Enclosed CJK Letters and Months":"带圈 CJK 字母和月份",
+    "Halfwidth and Fullwidth Forms":"半角与全角形式","Basic Latin":"基本拉丁字母","Latin-1 Supplement":"拉丁字母补充-1",
+    "Latin Extended-A":"拉丁字母扩展-A","Latin Extended-B":"拉丁字母扩展-B","Greek and Coptic":"希腊字母与科普特字母",
+    "Cyrillic":"西里尔字母","Hebrew":"希伯来字母","Arabic":"阿拉伯字母","Devanagari":"天城文","Thai":"泰文",
+    "Hiragana":"平假名","Katakana":"片假名","Bopomofo":"注音符号","Mathematical Operators":"数学运算符",
+    "Miscellaneous Symbols":"杂项符号","Emoticons":"表情符号","Arrows":"箭头","General Punctuation":"常用标点",
+    "Combining Diacritical Marks":"组合变音符号","IPA Extensions":"国际音标扩展","Spacing Modifier Letters":"间距修饰字母",
+    "ASK WHEN OLD SEGMENTS EXIST · CHOOSE REUSE OR CLEAN IN THE DIALOG":"存在旧分段时询问 · 在弹窗中选择复用或清理",
+    "AUTO FROM CPU / RAM / DISK · MANUAL VALUES STILL HONOURED":"根据 CPU / 内存 / 磁盘自动分配 · 手动值仍然有效",
+    "AUTOMATICALLY FOLLOWS COLLECTOR MAIN VIDEO SOURCE NAME":"自动跟随采集器主视频来源名称",
+    "CAPTURERS = PARALLEL BROWSER WORKERS · ENCODERS = PARALLEL ffmpeg JOBS · PARTITIONS = WORK QUEUES · 0 = AUTO FROM CPU/RAM/DISK · NEED MB: 0 = AUTO, -1 = NO WAIT · MANUAL EDITS SWITCH COMPUTE MODE TO CUSTOM":"采集进程 = 并行浏览器工作进程 · 编码器 = 并行 ffmpeg 任务 · 分区 = 工作队列 · 0 = 根据 CPU/内存/磁盘自动 · 内存需求 MB：0 = 自动，-1 = 不等待 · 手动修改会把计算模式切为自定义",
+    "DEFAULT PARAMETERS APPLIED FROM THIS COMPUTER":"已应用本机默认参数","DEVELOPED":"作者","DOCS":"文档","GITHUB":"GitHub",
+    "FORMAT: U+0000-U+10FFFF / AUTO MERGED / SMART INTRO + OUTRO FILLS FROM THESE SEGMENTS":"格式：U+0000-U+10FFFF / 自动合并 / 智能片头片尾会从这些分段填充",
+    "FRAME FILES ARE OFF BY DEFAULT. ENABLE ONLY IF YOU NEED THE RAW PNG/JPG SEQUENCE AFTER ENCODING.":"默认不保留帧文件。只有在编码后确实需要原始 PNG/JPG 序列时才启用。",
+    "LOW DISK SPACE: free space is below the projected peak plus safety margin":"磁盘空间不足：可用空间低于预计峰值加安全余量",
+    "OPEN THIS PAGE WITH npm run start:gui ON LOCALHOST. ONE TASK AT A TIME. COLLECTOR SEGMENTS ARE MERGED INTO THE MAIN VIDEO; FINAL SPLIT ONLY CUTS PARTS. ALL UI TEXT STAYS IN ENGLISH.":"请在本机用 npm run start:gui 打开此页。一次只运行一个任务。采集分段会合并成主视频；最终分割只切分输出文件。界面文案可切换中英文。",
+    "SMART RANGE COPY FILLS THESE FIELDS FROM THE SELECTED CODE POINTS. MANUAL EDITS ARE KEPT UNTIL YOU REAPPLY.":"智能范围复制会根据所选码位填充这些字段。手动修改会保留，直到你重新应用。",
+    "RECOMMENDED: CAPTURERS AUTO · ENCODERS AUTO · PARTITIONS AUTO · BATCH 6000 · SPLIT 9.9H":"推荐：采集进程自动 · 编码器自动 · 分区自动 · 批量 6000 · 分段 9.9 小时",
+    "READY / ALL REQUIRED FIELDS PRESENT":"就绪 / 必填项齐全","FINAL OUTPUT":"最终输出","THIS MACHINE":"本机","NONE":"无","(NONE)":"（无）",
+    "ON":"开启","RANGE":"范围","SEARCH BLOCKS":"搜索区块","RESUME":"续跑","RECOMMENDED":"推荐","ELAPSED":"已用时",
+    "ETA REMAINING":"剩余时间","ENVIRONMENT → CURRENT PLAN":"环境 → 当前方案","OPEN RECOMMENDER":"打开推荐器",
+    "PAGE ONLY":"仅页面","Page only.":"仅页面。","VIDEO SIGNATURE ONLY":"仅用于视频署名","UNICODE 18.0":"Unicode 18.0",
+    "RANGES / ONE PER LINE":"范围 / 每行一个","FULL PIPELINE":"完整流程","RENDER_DONE":"渲染完成","TASK":"任务","DONE":"完成",
+    "LOW":"低","FREE":"可用","PEAK":"峰值","TOTAL":"总计","AVAILABLE":"可用","STAGGER":"错峰","SHARDS":"分片","PARTITIONS":"分区",
+    "BLOCKED":"已阻止","ITEM(S) NEED ATTENTION":"项需要注意","MAIN + INTRO + OUTRO / FPS":"主视频 + 片头 + 片尾 / 帧率",
+    "FULL PIPELINE":"完整流程","FRAME RETENTION ON / CHECK SPACE CAREFULLY":"已开启帧保留 / 请仔细核对空间",
+    "FRAME FILES NOT RETAINED":"不保留帧文件","SPACE ESTIMATE UNAVAILABLE":"空间估算不可用",
+    "PRESET IS EMPTY":"预设为空","BLOCKS MODE HAS NO SELECTED BLOCK":"区块模式未选择区块",
+    "RANGES MODE HAS NO VALID RANGE":"范围模式没有有效范围","NO USABLE CODE POINT RANGE":"没有可用的码位范围",
+    "INTRO SLIDES ARE EMPTY":"片头字幕页为空","OUTRO SLIDES ARE EMPTY":"片尾字幕页为空",
+    "COLLECTOR OUT DIR":"采集输出目录","MAIN VIDEO SOURCE":"主视频来源",
+    "1 WORKER / 1 ENCODER / 1 THREAD · LOWEST LOAD":"1 工作进程 / 1 编码器 / 1 线程 · 最低负载",
+    "BALANCED PARALLEL WORKERS + ENCODERS":"均衡并行工作进程与编码器",
+    "GPU-FIRST / MAX SAFE WORKERS · DISK GUARD STAYS ON":"GPU 优先 / 最多安全工作进程 · 保持磁盘保护",
+    "MANUAL CONCURRENCY VALUES FROM THE CONFIG":"使用配置中的手动并发值",
+    "MANUAL CONCURRENCY VALUES ARE IN USE":"正在使用手动并发值",
+    "CUSTOM CONCURRENCY / MANUAL VALUES IN USE":"自定义并发 / 正在使用手动值",
+    "GLYPH COVERAGE CHECK / WORKERS AND MEMORY RISE ONLY AFTER THIS PASSES":"字形覆盖检查 / 通过此检查后工作进程和内存才会上升",
+    "FULL PIPELINE":"完整流程","FRAME CAPTURE":"逐帧采集","SHARD SUPERVISOR":"分片监督器",
+    "INTRO / OUTRO":"片头 / 片尾","AUDIO + VIDEO MUX":"音视频合成","FINAL SPLIT":"最终分割",
+    "FRAME RECOVERY ENCODER":"帧恢复编码器","QUALITY AUDIT":"质量审计","NOTES FRAME PATCH":"备注帧修补",
+    "CLI CATALOG LOADED":"CLI 命令清单已加载","CLI CATALOG UNAVAILABLE":"CLI 命令清单不可用",
+    "CLI CATALOG":"CLI 命令清单",
+    "OPENING FINAL VIDEO":"正在打开最终视频","ENVIRONMENT REPORT":"环境报告","STORAGE ESTIMATE":"空间估算",
+    "INSPECTING RENDER DATA":"正在检查渲染数据","STARTING TASK":"正在启动任务","RETUNING WORKERS":"正在重新分配工作进程",
+    "UPDATING FREEZE POLICY":"正在更新冻结策略","STOPPING TASK":"正在停止任务","DISCARDING TASK":"正在丢弃任务",
+    "REBUILDING SEGMENT":"正在重建分段","CLEANING TEMP":"正在清理临时文件","BUILDING CLI PREVIEW":"正在生成 CLI 预览",
+    "RUNNING CLI":"正在运行 CLI","FINAL VIDEO OPENED":"最终视频已显示","WORKING":"处理中","FAILED":"失败",
+    "COPY FINAL PATH":"复制最终路径","REVEAL FINAL VIDEO":"在文件夹中显示最终视频",
+    "OPEN FINAL FOLDER":"打开最终视频所在文件夹","OPEN FOLDER":"打开所在文件夹","OPENING OUTPUT FOLDER":"正在打开输出文件夹",
+    "CONFIRM FINAL VIDEO":"确认最终视频","Confirm the full path below before revealing the file.":"请先确认下方的完整路径，再打开所在文件夹。",
+    "SOURCE TASK":"来源任务","GENERATED":"生成时间","FILE SIZE":"文件大小","COPY PATH":"复制路径","REVEAL FILE":"显示文件",
+    "NO CURRENT FINAL VIDEO":"当前没有最终视频","FINAL VIDEO IS FROM OLD TASK":"该最终视频来自旧任务，请确认后再打开",
+    "FINAL VIDEO PATH COPIED":"最终视频路径已复制","FINAL VIDEO FAILED":"打开最终视频失败","FINAL FOLDER OPENED":"已打开最终视频所在文件夹"
+  };
+  var HTML_I18N = {
+    heroIntro: '选择码位、设置视频文案、调整采集与合成参数，然后导出 <code>video-config.json</code>。在项目根目录运行 <code>npm run render:config</code>。',
+    heroRules: '<b>字段规则</b>工具与版本已锁定；其余视频文案均可编辑。'
+  };
+  var BLOCK_ZH = {
+    "Basic Latin": "基本拉丁字母",
+    "Latin-1 Supplement": "拉丁字母补充-1",
+    "Latin Extended-A": "拉丁字母扩展-A",
+    "Latin Extended-B": "拉丁字母扩展-B",
+    "IPA Extensions": "国际音标扩展",
+    "Spacing Modifier Letters": "间隔修饰字母",
+    "Combining Diacritical Marks": "组合变音符号",
+    "Greek and Coptic": "希腊字母与科普特字母",
+    "Cyrillic": "西里尔字母",
+    "Cyrillic Supplement": "西里尔字母补充",
+    "Armenian": "亚美尼亚字母",
+    "Hebrew": "希伯来字母",
+    "Arabic": "阿拉伯字母",
+    "Syriac": "叙利亚字母",
+    "Arabic Supplement": "阿拉伯字母补充",
+    "Thaana": "塔纳字母",
+    "NKo": "恩科文",
+    "Samaritan": "撒马利亚字母",
+    "Mandaic": "曼达字母",
+    "Syriac Supplement": "叙利亚字母补充",
+    "Arabic Extended-B": "阿拉伯字母扩展-B",
+    "Arabic Extended-A": "阿拉伯字母扩展-A",
+    "Devanagari": "天城文",
+    "Bengali": "孟加拉文",
+    "Gurmukhi": "古尔穆奇字母",
+    "Gujarati": "古吉拉特文",
+    "Oriya": "奥里亚文",
+    "Tamil": "泰米尔文",
+    "Telugu": "泰卢固文",
+    "Kannada": "卡纳达文",
+    "Malayalam": "马拉雅拉姆文",
+    "Sinhala": "僧伽罗文",
+    "Thai": "泰文",
+    "Lao": "老挝文",
+    "Tibetan": "藏文",
+    "Myanmar": "缅甸文",
+    "Georgian": "格鲁吉亚字母",
+    "Hangul Jamo": "谚文字母",
+    "Ethiopic": "埃塞俄比亚音节文字",
+    "Ethiopic Supplement": "埃塞俄比亚音节文字补充",
+    "Cherokee": "切罗基字母",
+    "Unified Canadian Aboriginal Syllabics": "统一加拿大原住民音节文字",
+    "Ogham": "欧甘字母",
+    "Runic": "卢恩字母",
+    "Tagalog": "他加禄字母",
+    "Hanunoo": "哈努诺文",
+    "Buhid": "布希德文",
+    "Tagbanwa": "塔格班瓦文",
+    "Khmer": "高棉文",
+    "Mongolian": "蒙古文",
+    "Unified Canadian Aboriginal Syllabics Extended": "统一加拿大原住民音节文字扩展",
+    "Limbu": "林布文",
+    "Tai Le": "泰勒文",
+    "New Tai Lue": "新傣仂文",
+    "Khmer Symbols": "高棉文符号",
+    "Buginese": "布吉文",
+    "Tai Tham": "傣坦文",
+    "Combining Diacritical Marks Extended": "组合变音符号扩展",
+    "Balinese": "巴厘文",
+    "Sundanese": "巽他文",
+    "Batak": "巴塔克文",
+    "Lepcha": "雷布查文",
+    "Ol Chiki": "奥奇基文",
+    "Cyrillic Extended-C": "西里尔字母扩展-C",
+    "Georgian Extended": "格鲁吉亚字母扩展",
+    "Sundanese Supplement": "巽他文补充",
+    "Vedic Extensions": "吠陀符号扩展",
+    "Phonetic Extensions": "语音符号扩展",
+    "Phonetic Extensions Supplement": "语音符号扩展补充",
+    "Combining Diacritical Marks Supplement": "组合变音符号补充",
+    "Latin Extended Additional": "拉丁字母扩展附加",
+    "Greek Extended": "希腊字母扩展",
+    "General Punctuation": "一般标点",
+    "Superscripts and Subscripts": "上标和下标",
+    "Currency Symbols": "货币符号",
+    "Combining Diacritical Marks for Symbols": "符号用组合变音符号",
+    "Letterlike Symbols": "类字母符号",
+    "Number Forms": "数字形式",
+    "Arrows": "箭头",
+    "Mathematical Operators": "数学运算符",
+    "Miscellaneous Technical": "杂项技术符号",
+    "Control Pictures": "控制字符图示",
+    "Optical Character Recognition": "光学字符识别符号",
+    "Enclosed Alphanumerics": "带圈字母数字",
+    "Box Drawing": "制表符",
+    "Block Elements": "方块元素",
+    "Geometric Shapes": "几何图形",
+    "Miscellaneous Symbols": "杂项符号",
+    "Dingbats": "装饰符号",
+    "Miscellaneous Mathematical Symbols-A": "杂项数学符号-A",
+    "Supplemental Arrows-A": "补充箭头-A",
+    "Braille Patterns": "盲文点位",
+    "Supplemental Arrows-B": "补充箭头-B",
+    "Miscellaneous Mathematical Symbols-B": "杂项数学符号-B",
+    "Supplemental Mathematical Operators": "补充数学运算符",
+    "Miscellaneous Symbols and Arrows": "杂项符号与箭头",
+    "Glagolitic": "格拉哥里字母",
+    "Latin Extended-C": "拉丁字母扩展-C",
+    "Coptic": "科普特字母",
+    "Georgian Supplement": "格鲁吉亚字母补充",
+    "Tifinagh": "提非纳字母",
+    "Ethiopic Extended": "埃塞俄比亚音节文字扩展",
+    "Cyrillic Extended-A": "西里尔字母扩展-A",
+    "Supplemental Punctuation": "补充标点",
+    "CJK Radicals Supplement": "CJK 部首补充",
+    "Kangxi Radicals": "康熙部首",
+    "Ideographic Description Characters": "表意文字描述字符",
+    "CJK Symbols and Punctuation": "CJK 符号和标点",
+    "Hiragana": "平假名",
+    "Katakana": "片假名",
+    "Bopomofo": "注音符号",
+    "Hangul Compatibility Jamo": "谚文兼容字母",
+    "Kanbun": "汉文",
+    "Bopomofo Extended": "注音符号扩展",
+    "CJK Strokes": "CJK 笔画",
+    "Katakana Phonetic Extensions": "片假名语音扩展",
+    "Enclosed CJK Letters and Months": "带圈 CJK 字母和月份",
+    "CJK Compatibility": "CJK 兼容",
+    "CJK Unified Ideographs Extension A": "CJK 统一表意文字扩展 A",
+    "Yijing Hexagram Symbols": "易经卦象符号",
+    "CJK Unified Ideographs": "CJK 统一表意文字",
+    "Yi Syllables": "彝文音节",
+    "Yi Radicals": "彝文部首",
+    "Lisu": "傈僳文",
+    "Vai": "瓦伊文",
+    "Cyrillic Extended-B": "西里尔字母扩展-B",
+    "Bamum": "巴姆穆文",
+    "Modifier Tone Letters": "声调修饰字母",
+    "Latin Extended-D": "拉丁字母扩展-D",
+    "Syloti Nagri": "西洛蒂纳格利文",
+    "Common Indic Number Forms": "通用印度数字形式",
+    "Phags-pa": "八思巴文",
+    "Saurashtra": "索拉什特拉文",
+    "Devanagari Extended": "天城文扩展",
+    "Kayah Li": "克耶文",
+    "Rejang": "勒姜文",
+    "Hangul Jamo Extended-A": "谚文字母扩展-A",
+    "Javanese": "爪哇文",
+    "Myanmar Extended-B": "缅甸文扩展-B",
+    "Cham": "占文",
+    "Myanmar Extended-A": "缅甸文扩展-A",
+    "Tai Viet": "傣越文",
+    "Meetei Mayek Extensions": "梅泰文扩展",
+    "Ethiopic Extended-A": "埃塞俄比亚音节文字扩展-A",
+    "Latin Extended-E": "拉丁字母扩展-E",
+    "Cherokee Supplement": "切罗基字母补充",
+    "Meetei Mayek": "梅泰文",
+    "Hangul Syllables": "谚文音节",
+    "Hangul Jamo Extended-B": "谚文字母扩展-B",
+    "High Surrogates": "高代理项",
+    "High Private Use Surrogates": "高专用区代理项",
+    "Low Surrogates": "低代理项",
+    "Private Use Area": "私人使用区",
+    "CJK Compatibility Ideographs": "CJK 兼容表意文字",
+    "Alphabetic Presentation Forms": "字母呈现形式",
+    "Arabic Presentation Forms-A": "阿拉伯字母呈现形式-A",
+    "Variation Selectors": "变体选择符",
+    "Vertical Forms": "竖排形式",
+    "Combining Half Marks": "组合半标",
+    "CJK Compatibility Forms": "CJK 兼容形式",
+    "Small Form Variants": "小型形式变体",
+    "Arabic Presentation Forms-B": "阿拉伯字母呈现形式-B",
+    "Halfwidth and Fullwidth Forms": "半角和全角形式",
+    "Specials": "特殊符号",
+    "Linear B Syllabary": "线形文字 B 音节文字",
+    "Linear B Ideograms": "线形文字 B 表意文字",
+    "Aegean Numbers": "爱琴数字",
+    "Ancient Greek Numbers": "古希腊数字",
+    "Ancient Symbols": "古代符号",
+    "Phaistos Disc": "费斯托斯圆盘符号",
+    "Lycian": "吕基亚文",
+    "Carian": "卡里亚文",
+    "Coptic Epact Numbers": "科普特闰余数字",
+    "Old Italic": "古意大利字母",
+    "Gothic": "哥特字母",
+    "Old Permic": "古彼尔姆字母",
+    "Ugaritic": "乌加里特字母",
+    "Old Persian": "古波斯文",
+    "Deseret": "德塞雷特字母",
+    "Shavian": "肖氏字母",
+    "Osmanya": "奥斯曼亚字母",
+    "Osage": "奥塞奇字母",
+    "Elbasan": "埃尔巴桑文",
+    "Caucasian Albanian": "高加索阿尔巴尼亚文",
+    "Vithkuqi": "维特库奇文",
+    "Todhri": "托德里文",
+    "Linear A": "线形文字 A",
+    "Latin Extended-F": "拉丁字母扩展-F",
+    "Cypriot Syllabary": "塞浦路斯音节文字",
+    "Imperial Aramaic": "帝国阿拉米字母",
+    "Palmyrene": "帕尔米拉字母",
+    "Nabataean": "纳巴泰字母",
+    "Hatran": "哈特拉字母",
+    "Phoenician": "腓尼基字母",
+    "Lydian": "吕底亚文",
+    "Meroitic Hieroglyphs": "麦罗埃圣书体",
+    "Meroitic Cursive": "麦罗埃草书体",
+    "Kharoshthi": "佉卢文",
+    "Old South Arabian": "古南阿拉伯字母",
+    "Old North Arabian": "古北阿拉伯字母",
+    "Manichaean": "摩尼字母",
+    "Avestan": "阿维斯陀文",
+    "Inscriptional Parthian": "碑铭帕提亚文",
+    "Inscriptional Pahlavi": "碑铭巴列维文",
+    "Psalter Pahlavi": "诗篇巴列维文",
+    "Old Turkic": "古突厥文",
+    "Old Hungarian": "古匈牙利字母",
+    "Hanifi Rohingya": "哈尼菲罗兴亚文",
+    "Garay": "加赖文",
+    "Rumi Numeral Symbols": "鲁米数字",
+    "Yezidi": "雅兹迪文",
+    "Arabic Extended-C": "阿拉伯字母扩展-C",
+    "Old Sogdian": "古粟特文",
+    "Sogdian": "粟特文",
+    "Old Uyghur": "古维吾尔文",
+    "Chorasmian": "花拉子模文",
+    "Elymaic": "埃兰文",
+    "Brahmi": "婆罗米文",
+    "Kaithi": "凯提文",
+    "Sora Sompeng": "索拉松彭文",
+    "Chakma": "查克马文",
+    "Mahajani": "马哈贾尼文",
+    "Sharada": "夏拉达文",
+    "Sinhala Archaic Numbers": "僧伽罗古数字",
+    "Khojki": "霍吉基文",
+    "Multani": "木尔坦文",
+    "Khudawadi": "胡达瓦迪文",
+    "Grantha": "格兰塔文",
+    "Tulu-Tigalari": "图卢-提加拉里文",
+    "Newa": "内瓦文",
+    "Tirhuta": "蒂尔胡塔文",
+    "Siddham": "悉昙文",
+    "Modi": "莫迪文",
+    "Mongolian Supplement": "蒙古文补充",
+    "Takri": "塔克里文",
+    "Myanmar Extended-C": "缅甸文扩展-C",
+    "Ahom": "阿洪文",
+    "Dogra": "多格拉文",
+    "Warang Citi": "瓦朗奇蒂文",
+    "Dives Akuru": "迪维斯阿库鲁文",
+    "Nandinagari": "南迪纳加里文",
+    "Zanabazar Square": "扎纳巴扎尔方形文",
+    "Soyombo": "索永布文",
+    "Unified Canadian Aboriginal Syllabics Extended-A": "统一加拿大原住民音节文字扩展-A",
+    "Pau Cin Hau": "包钦豪文",
+    "Devanagari Extended-A": "天城文扩展-A",
+    "Sharada Supplement": "夏拉达文补充",
+    "Sunuwar": "苏努瓦尔文",
+    "Bhaiksuki": "拜克舒基文",
+    "Marchen": "玛钦文",
+    "Masaram Gondi": "马萨拉姆贡迪文",
+    "Gunjala Gondi": "贡贾拉贡迪文",
+    "Tolong Siki": "托隆西基文",
+    "Bengali Supplement": "孟加拉文补充",
+    "Makasar": "望加锡文",
+    "Kawi": "卡维文",
+    "Lisu Supplement": "傈僳文补充",
+    "Tamil Supplement": "泰米尔文补充",
+    "Cuneiform": "楔形文字",
+    "Cuneiform Numbers and Punctuation": "楔形文字数字和标点",
+    "Early Dynastic Cuneiform": "早王朝楔形文字",
+    "Archaic Cuneiform Numerals": "古体楔形文字数字",
+    "Cypro-Minoan": "塞浦路斯-米诺斯音节文字",
+    "Egyptian Hieroglyphs": "埃及圣书体",
+    "Egyptian Hieroglyph Format Controls": "埃及圣书体格式控制符",
+    "Egyptian Hieroglyphs Extended-A": "埃及圣书体扩展-A",
+    "Anatolian Hieroglyphs": "安纳托利亚圣书体",
+    "Gurung Khema": "古隆凯马文",
+    "Bamum Supplement": "巴姆穆文补充",
+    "Mro": "默禄文",
+    "Tangsa": "坦萨文",
+    "Bassa Vah": "巴萨瓦文",
+    "Pahawh Hmong": "帕哈苗文",
+    "Kirat Rai": "基拉特莱文",
+    "Medefaidrin": "梅德法伊德林文",
+    "Beria Erfe": "贝里亚·埃尔菲文",
+    "Miao": "柏格理苗文",
+    "Ideographic Symbols and Punctuation": "表意符号和标点",
+    "Tangut": "西夏文",
+    "Tangut Components": "西夏文部首",
+    "Khitan Small Script": "契丹小字",
+    "Tangut Supplement": "西夏文补充",
+    "Tangut Components Supplement": "西夏文部首补充",
+    "Jurchen": "女真文",
+    "Jurchen Radicals": "女真文部首",
+    "Kana Extended-B": "假名扩展-B",
+    "Kana Supplement": "假名补充",
+    "Kana Extended-A": "假名扩展-A",
+    "Small Kana Extension": "小型假名扩展",
+    "Nushu": "女书",
+    "Duployan": "杜普洛速记文",
+    "Shorthand Format Controls": "速记格式控制符",
+    "Symbols for Legacy Computing Supplement": "遗留计算符号补充",
+    "Miscellaneous Symbols Supplement": "杂项符号补充",
+    "Znamenny Musical Notation": "兹纳缅尼记谱法",
+    "Byzantine Musical Symbols": "拜占庭音乐符号",
+    "Musical Symbols": "音乐符号",
+    "Ancient Greek Musical Notation": "古希腊音乐记谱法",
+    "Musical Symbols Supplement": "音乐符号补充",
+    "Kaktovik Numerals": "卡克托维克数字",
+    "Mayan Numerals": "玛雅数字",
+    "Tai Xuan Jing Symbols": "太玄经符号",
+    "Counting Rod Numerals": "算筹数字",
+    "Mathematical Alphanumeric Symbols": "数学字母数字符号",
+    "Sutton SignWriting": "萨顿手语书写符号",
+    "Miscellaneous Symbols and Arrows Extended": "杂项符号与箭头扩展",
+    "Latin Extended-G": "拉丁字母扩展-G",
+    "Glagolitic Supplement": "格拉哥里字母补充",
+    "Cyrillic Extended-D": "西里尔字母扩展-D",
+    "Nyiakeng Puachue Hmong": "创世纪苗文",
+    "Toto": "托托文",
+    "Wancho": "万乔文",
+    "Nag Mundari": "纳格蒙达里文",
+    "Ol Onal": "奥尔奥纳尔文",
+    "Ethiopic Extended-B": "埃塞俄比亚音节文字扩展-B",
+    "Mende Kikakui": "门德基卡奎文",
+    "Adlam": "阿德拉姆字母",
+    "Indic Siyaq Numbers": "印度西亚克数字",
+    "Ottoman Siyaq Numbers": "奥斯曼西亚克数字",
+    "Arabic Mathematical Alphabetic Symbols": "阿拉伯数学字母符号",
+    "Mahjong Tiles": "麻将牌",
+    "Domino Tiles": "多米诺骨牌",
+    "Playing Cards": "扑克牌",
+    "Enclosed Alphanumeric Supplement": "带圈字母数字补充",
+    "Enclosed Ideographic Supplement": "带圈表意文字补充",
+    "Miscellaneous Symbols and Pictographs": "杂项符号与象形文字",
+    "Emoticons": "表情符号",
+    "Ornamental Dingbats": "装饰性符号",
+    "Transport and Map Symbols": "交通与地图符号",
+    "Alchemical Symbols": "炼金术符号",
+    "Geometric Shapes Extended": "几何图形扩展",
+    "Supplemental Arrows-C": "补充箭头-C",
+    "Supplemental Symbols and Pictographs": "补充符号与象形文字",
+    "Chess Symbols": "国际象棋符号",
+    "Symbols and Pictographs Extended-A": "符号与象形文字扩展-A",
+    "Symbols for Legacy Computing": "遗留计算符号",
+    "CJK Unified Ideographs Extension B": "CJK 统一表意文字扩展 B",
+    "CJK Unified Ideographs Extension C": "CJK 统一表意文字扩展 C",
+    "CJK Unified Ideographs Extension D": "CJK 统一表意文字扩展 D",
+    "CJK Unified Ideographs Extension E": "CJK 统一表意文字扩展 E",
+    "CJK Unified Ideographs Extension F": "CJK 统一表意文字扩展 F",
+    "CJK Unified Ideographs Extension I": "CJK 统一表意文字扩展 I",
+    "CJK Compatibility Ideographs Supplement": "CJK 兼容表意文字补充",
+    "CJK Unified Ideographs Extension G": "CJK 统一表意文字扩展 G",
+    "CJK Unified Ideographs Extension H": "CJK 统一表意文字扩展 H",
+    "CJK Unified Ideographs Extension J": "CJK 统一表意文字扩展 J",
+    "Seal": "小篆",
+    "Tags": "标签",
+    "Variation Selectors Supplement": "变体选择符补充",
+    "Supplementary Private Use Area-A": "补充私人使用区-A",
+    "Supplementary Private Use Area-B": "补充私人使用区-B"
+  };
+  var I18N_SKIP = {
+    feedbackText:1,renderBadge:1,renderLabel:1,renderStage:1,renderFrames:1,renderSegment:1,renderCodePoint:1,
+    renderAction:1,renderTaskId:1,renderPid:1,renderWorkers:1,renderLogPath:1,renderElapsed:1,renderEta:1,
+    outputIntro:1,outputOutro:1,outputMain:1,outputFinal:1,outputParts:1,outputManifestState:1,
+    computeModeSummary:1,computeReason:1,concurrencyCapturers:1,concurrencyCompositor:1,
+    allocCpuRam:1,allocDisk:1,allocEncoder:1,allocWorkers:1,allocEncoding:1,allocBatch:1,allocFrozen:1,allocResume:1,
+    envDetected:1,envDecision:1,envCurrent:1,envGovernor:1,envOptional:1,envReportText:1,
+    spaceFree:1,spaceNeeded:1,spaceStatus:1,renderState:1,renderLog:1,cliCommandLabel:1,cliPreviewText:1,
+    saveAsPath:1,langBtn:1,blockList:1,blockSearch:1,
+    finalOpenTask:1,finalOpenTime:1,finalOpenSize:1,finalOpenPath:1
+  };
+  var TERM_REPLACEMENTS = [
+    [/\(NONE\)/g,'（无）'],[/\bCODE POINTS\b/g,'码位'],[/\bFRAMES\b/g,'帧'],[/\bFRAME\b/g,'帧'],
+    [/\bSEGMENTS\b/g,'分段'],[/\bSEGMENT\b/g,'分段'],[/\bSEG\b/g,'段'],[/\bWORKERS\b/g,'工作进程'],[/\bWORKER\b/g,'工作进程'],
+    [/\bENCODERS\b/g,'编码器'],[/\bENCODER\b/g,'编码器'],[/\bTHREADS\b/g,'线程'],[/\bTHREAD\b/g,'线程'],
+    [/\bCAPTURERS\b/g,'采集进程'],[/\bSHARDS\b/g,'分片'],[/\bPARTITIONS\b/g,'分区'],[/\bSTAGGER\b/g,'错峰'],
+    [/\bPEAK\b/g,'峰值'],[/\bAVAILABLE\b/g,'可用'],[/\bFREE\b/g,'可用'],[/\bTOTAL\b/g,'总计'],[/\bLOW\b/g,'低'],
+    [/\bTASK\b/g,'任务'],[/\bDONE\b/g,'完成'],[/\bNONE\b/g,'无'],[/\bON\b/g,'开启'],[/\bRUNTIME\b/g,'时长'],
+    [/\bPRESET\b/g,'预设'],[/\bMANUAL\b/g,'手动'],[/\bONE FRAME PER CODE POINT\b/g,'每个码位一帧'],
+    [/\bRECOMMENDER\b/g,'推荐器'],[/\bVALUES\b/g,'值'],[/\bCORES\b/g,'核心'],[/\bMB RAM\b/g,'MB 内存'],
+    [/\bPARALLEL\b/g,'并行'],[/\bSERIAL\b/g,'串行'],[/\bREADY AFTER PREFLIGHT\b/g,'预检通过后就绪'],
+    [/\bQUEUED\b/g,'已排队'],    [/\bFILES MAY BE STALE\b/g,'文件可能已过期'],[/\bOLD TASK\b/g,'旧任务'],
+    [/\bAVAILABLE CPU\b/g,'可用 CPU'],[/\bLOGICAL\b/g,'逻辑'],[/\bQUOTA\b/g,'配额'],
+    [/\bFROZEN\b/g,'已冻结'],[/\bBY\b/g,'来源'],[/\bOFF\b/g,'关闭'],[/\bOPTIONAL\b/g,'可选'],
+    [/\bOPTIONAL PROBE NOT INSTALLED\b/g,'未安装可选探测组件'],
+    [/\bENVIRONMENT REPORT UNAVAILABLE\b/g,'环境报告不可用'],
+    [/\bENVIRONMENT REPORT COPIED\b/g,'环境报告已复制'],[/\bCOPY FAILED\b/g,'复制失败'],
+    [/\bSPACE STATUS\b/g,'空间状态'],[/\bMB RAM\b/g,'MB 内存'],
+    [/\bSETTING LEVEL\b/g,'设置级别'],[/\bENVIRONMENT OK\b/g,'环境检查通过'],
+    [/\bGLYPH COVERAGE CHECK\b/g,'字形覆盖检查'],[/\bWORKERS AND MEMORY RISE ONLY AFTER THIS PASSES\b/g,'通过此检查后工作进程和内存才会上升'],
+    [/\bOLD OUTPUTS REMOVED\b/g,'已删除旧输出'],[/\bFILE\(S\)\b/g,'个文件'],[/\bREADY AFTER PREFLIGHT\b/g,'预检通过后就绪'],
+    [/\bENCODERS QUEUED\b/g,'编码器已排队'],[/\bWORKERS QUEUED\b/g,'工作进程已排队'],
+    [/\bBLOCKED\b/g,'已阻止'],[/\bITEM\(S\) NEED ATTENTION\b/g,'项需要注意'],
+    [/\bWORKING\b/g,'处理中'],[/\bFAILED\b/g,'失败'],[/\bREADY\b/g,'就绪'],
+    [/\bCLI\b/g,'CLI'],[/\bOPENING\b/g,'正在打开'],[/\bBUILDING\b/g,'正在生成'],[/\bRUNNING\b/g,'正在运行'],
+    [/\bFINAL VIDEO OPENED\b/g,'最终视频已显示'],[/\bFINAL FOLDER OPENED\b/g,'已打开最终视频所在文件夹'],[/\bSAVE LOCATION SET\b/g,'保存位置已设置'],
+    [/\bFINAL VIDEO PATH COPIED\b/g,'最终视频路径已复制'],[/\bDIRECTORY SELECTED\b/g,'已选择目录'],
+    [/\bENVIRONMENT OK\b/g,'环境检查通过'],[/\bOLD OUTPUTS REMOVED\b/g,'已删除旧输出'],
+    [/\bPREFLIGHT STARTED\b/g,'预检已启动'],[/\bNO ACTIVE TASK\b/g,'没有活动任务'],
+    [/\bWORKERS THAWED BY USER\b/g,'工作进程已由用户解冻'],[/\bWORKERS FROZEN BY USER\b/g,'工作进程已由用户冻结'],
+    [/\bFREEZE POLICY UPDATED\b/g,'冻结策略已更新'],[/\bTHAWED\b/g,'已解冻'],[/\bUSER\b/g,'用户'],
+    [/\bALLOCATION APPLIED\b/g,'分配已应用'],[/\bALLOCATION APPLY FAILED\b/g,'分配应用失败'],
+    [/\bBLOCK FILTER\b/g,'区块筛选'],[/\bALL BLOCKS SELECTED\b/g,'已选择全部区块'],[/\bALL BLOCKS CLEARED\b/g,'已清空全部区块'],[/\bBLOCK\b/g,'区块'],[/\bRANGE\b/g,'范围'],
+    [/\bBASIC BLOCKS SELECTED\b/g,'已选择基础区块'],[/\bRANGE MODE\b/g,'范围模式'],[/\bSELECTED\b/g,'已选择'],[/\bCLEARED\b/g,'已清除'],
+    [/\bCUSTOM CONCURRENCY\b/g,'自定义并发'],[/\bMANUAL VALUES IN USE\b/g,'正在使用手动值'],
+    [/\bINVALID JSON\b/g,'JSON 无效'],[/\bEXPORTED\b/g,'已导出'],[/\bJSON COPIED\b/g,'JSON 已复制'],
+    [/\bCLIPBOARD UNAVAILABLE\b/g,'剪贴板不可用'],[/\bCOPY MANUALLY\b/g,'请手动复制'],
+    [/\bOUTPUT PATHS APPLIED\b/g,'输出路径已应用'],[/\bENVIRONMENT REPORT COPIED\b/g,'环境报告已复制'],
+    [/\bRENDER API UNAVAILABLE\b/g,'渲染接口不可用'],[/\bUSE npm run render:gui\b/g,'请使用 npm run render:gui'],
+    [/\bVALIDATING CONFIG AND ENVIRONMENT\b/g,'正在校验配置和环境'],
+    [/\bCONFIRM TASK IDENTITY\b/g,'请确认任务身份'],[/\bOUTPUT CONFLICTS BEFORE START\b/g,'启动前请确认输出冲突'],
+    [/\bNEXT SEGMENTS AND BATCHES USE THE NEW BUDGET\b/g,'后续分段和批次将使用新预算'],
+    [/\bSTOP REQUESTED\b/g,'已请求停止'],[/\bTASK DISCARDED\b/g,'任务已丢弃'],[/\bTEMP CLEANED\b/g,'临时文件已清理'],
+    [/\bENTER SEGMENT NAME FIRST\b/g,'请先输入分段名称'],[/\bSEGMENT INVALIDATED\b/g,'分段已标记为重建'],
+    [/\bTEMP DATA CLEANED\b/g,'临时数据已清理'],[/\bAUTO TUNE APPLIED\b/g,'自动调参已应用'],[/\bAUTO TUNE FAILED\b/g,'自动调参失败'],
+    [/\bENVIRONMENT PREFLIGHT\b/g,'环境预检'],[/\bUNSUPPORTED ENVIRONMENT\b/g,'环境不受支持'],[/\bCONFIG ONLY\b/g,'仅配置模式'],
+    [/\bENVIRONMENT CHECK FAILED\b/g,'环境检查失败'],
+    [/\bCLI CATALOG LOADED\b/g,'CLI 命令清单已加载'],[/\bCLI CATALOG UNAVAILABLE\b/g,'CLI 命令清单不可用'],
+    [/\bCLI COMMAND PREVIEWED\b/g,'CLI 命令已预览'],[/\bCLI PREVIEW FAILED\b/g,'CLI 预览失败'],
+    [/\bNO COMMAND TO COPY\b/g,'没有可复制的命令'],[/\bCLI COMMAND COPIED\b/g,'CLI 命令已复制'],
+    [/\bCLI STARTED\b/g,'CLI 已启动'],[/\bCLI RUN FAILED\b/g,'CLI 运行失败'],
+    [/\bSTART CANCELLED\b/g,'已取消启动'],[/\bOLD DATA UNCHANGED\b/g,'旧数据未改动'],
+    [/\bRESUME POLICY\b/g,'续跑策略'],[/\bREFRESHING RENDER STATE\b/g,'正在刷新渲染状态'],
+    [/\bSTATE REFRESH FAILED\b/g,'状态刷新失败'],[/\bRENDER STATE REFRESHED\b/g,'渲染状态已刷新'],[/\bunknown error\b/g,'未知错误'],
+    [/\bCLI COMMAND\b/g,'CLI 命令'],[/\bCONFIG UPDATED\b/g,'配置已更新'],[/\bEXPORT OR START TO APPLY\b/g,'请导出或启动以应用'],
+    [/\bSMART RANGE COPY\b/g,'智能范围复制'],[/\bSMART COPY REAPPLIED\b/g,'智能复制已重新应用'],[/\bMANUAL OVERRIDES CLEARED\b/g,'手动覆盖已清除'],
+    [/\bSMART MODE APPLIED\b/g,'智能模式已应用'],[/\bSINGLE MODE APPLIED\b/g,'单路模式已应用'],[/\bMULTI MODE APPLIED\b/g,'多路模式已应用'],
+    [/\bSPLIT OUTPUT DISABLED\b/g,'已禁用最终分割'],[/\bAPPLIED TO FIELDS\b/g,'已应用到字段'],
+    [/\bFIELDS RESET FROM CURRENT JSON\b/g,'字段已从当前 JSON 重置'],[/\bCHOOSING JSON FILE\b/g,'正在选择 JSON 文件'],
+    [/\bIMPORT FAILED\b/g,'导入失败'],[/\bIMPORTED\b/g,'已导入']
+  ];
+  function zhBlockName(name){
+    return lang === 'zh' && BLOCK_ZH[name] ? BLOCK_ZH[name] : name;
+  }
+  function trText(text){
+    var value = String(text == null ? '' : text);
+    if (lang !== 'zh') return value;
+    if (I18N[value]) return I18N[value];
+    var out = value;
+    TERM_REPLACEMENTS.forEach(function(pair){ out = out.replace(pair[0], pair[1]); });
+    return out;
+  }
+  function displayBlockName(name){
+    return lang === 'zh' ? zhBlockName(name) : name;
+  }
+  function applyLanguage(){
+    document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
+    $('langBtn').textContent = lang === 'zh' ? 'EN' : '中文';
+    $('langBtn').title = lang === 'zh' ? 'Switch to English' : '切换到中文';
+    $('langBtn').setAttribute('aria-pressed', lang === 'zh' ? 'true' : 'false');
+    Array.prototype.forEach.call(document.querySelectorAll('body *'), function(el){
+      if (el.id && I18N_SKIP[el.id]) return;
+      if (el.hasAttribute && el.hasAttribute('data-no-i18n')) return;
+      if (el.children.length) return;
+      var raw = el.getAttribute('data-en');
+      if (raw === null) {
+        raw = el.textContent.trim();
+        if (!I18N[raw]) return;
+        el.setAttribute('data-en', raw);
+      }
+      el.textContent = lang === 'zh' ? (I18N[raw] || raw) : raw;
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-i18n-html]'), function(el){
+      var key = el.getAttribute('data-i18n-html');
+      var raw = el.getAttribute('data-en-html');
+      if (raw === null) { raw = el.innerHTML; el.setAttribute('data-en-html', raw); }
+      el.innerHTML = lang === 'zh' ? (HTML_I18N[key] || raw) : raw;
+    });
+    ['placeholder','title','aria-label'].forEach(function(attr){
+      Array.prototype.forEach.call(document.querySelectorAll('[' + attr + ']'), function(el){
+        if (el.id && I18N_SKIP[el.id]) return;
+        if (el.hasAttribute && el.hasAttribute('data-no-i18n')) return;
+        var key = 'data-en-' + attr;
+        var raw = el.getAttribute(key);
+        if (raw === null) {
+          raw = el.getAttribute(attr) || '';
+          if (!I18N[raw]) return;
+          el.setAttribute(key, raw);
+        }
+        el.setAttribute(attr, lang === 'zh' ? (I18N[raw] || raw) : raw);
+      });
+    });
+  }
+  function refreshCliLabels(){
+    var sel = $('cliCommand');
+    if (!sel) return;
+    Array.prototype.forEach.call(sel.options, function(option){
+      var entry = cliCatalog[option.value] || {};
+      option.textContent = trText(entry.label || option.value.toUpperCase()) + ' · ' + option.value.toUpperCase();
+    });
+    var active = cliCatalog[sel.value] || {};
+    $('cliCommandLabel').textContent = trText(active.label || 'NO COMMAND');
+    renderCliFields();
+  }
+  function setLanguage(next){
+    lang = next === 'en' ? 'en' : 'zh';
+    localStorage.setItem(LANG_KEY, lang);
+    if ($('blockList')) renderBlockList($('blockSearch') ? $('blockSearch').value : '');
+    applyLanguage();
+    if ($('validationList')) validationRows(validateConfig());
+    applyAllocation();
+    if (allocationPlan) applyPlanInfo(allocationPlan);
+    if (environmentReportData) applyEnvironmentReport(environmentReportData);
+    refreshCliLabels();
+    if (stateTimer) pollState();
+    loadEnvironment();
+    loadStorageEstimate();
+    loadEnvironmentReport();
+  }
   var UCDATA = (window.UCDATA || {});
   var S = UCDATA.S || [];
   var B = UCDATA.B || [];
@@ -713,6 +1427,39 @@ THANKS | THANKS FOR WATCHING</textarea>
     }
     return out;
   }
+  var assignedRangeCache = null;
+  function assignedRanges(){
+    if (assignedRangeCache) return assignedRangeCache;
+    var cps = (UCDATA.D || []).map(function(row){ return row[0]; }).sort(function(a,b){ return a - b; });
+    var list = [];
+    var start = null;
+    var previous = null;
+    for (var i=0;i<cps.length;i++){
+      var cp = cps[i];
+      if (start === null){ start = cp; previous = cp; continue; }
+      if (cp === previous + 1){ previous = cp; continue; }
+      list.push({ start:start, end:previous });
+      start = cp;
+      previous = cp;
+    }
+    if (start !== null) list.push({ start:start, end:previous });
+    assignedRangeCache = mergeRanges(list);
+    return assignedRangeCache;
+  }
+  function intersectRanges(left, right){
+    var out = [];
+    var i = 0;
+    var j = 0;
+    while (i < left.length && j < right.length){
+      var a = left[i];
+      var b = right[j];
+      var start = Math.max(a.start, b.start);
+      var end = Math.min(a.end, b.end);
+      if (start <= end) out.push({ start:start, end:end });
+      if (a.end < b.end) i++; else j++;
+    }
+    return mergeRanges(out);
+  }
   function countRanges(list){
     var total = 0;
     for (var i=0;i<list.length;i++) total += list[i].end - list[i].start + 1;
@@ -727,13 +1474,16 @@ THANKS | THANKS FOR WATCHING</textarea>
     ];
   }
   function currentRanges(){
-    if (mode === 'all') return [{start:0,end:MAX}];
-    if (mode === 'nonPua') return nonPuaRanges();
-    if (mode === 'blocks') {
-      return mergeRanges(blocks.filter(function(b){ return selectedBlocks.has(b.name); }).map(function(b){ return {start:b.first,end:b.last}; }));
+    var list;
+    if (mode === 'all') list = [{start:0,end:MAX}];
+    else if (mode === 'nonPua') list = nonPuaRanges();
+    else if (mode === 'blocks') {
+      list = mergeRanges(blocks.filter(function(b){ return selectedBlocks.has(b.name); }).map(function(b){ return {start:b.first,end:b.last}; }));
+    } else {
+      var lines = $('ranges').value.split(/\r?\n/);
+      list = mergeRanges(lines.map(parseRangeLine));
     }
-    var lines = $('ranges').value.split(/\r?\n/);
-    return mergeRanges(lines.map(parseRangeLine));
+    return intersectRanges(list, assignedRanges());
   }
   function duration(frames, fps){
     var sec = Math.max(0, Math.floor(frames / Math.max(1, fps)));
@@ -1060,20 +1810,20 @@ THANKS | THANKS FOR WATCHING</textarea>
     if (!panel || !list || !badge) return;
     var blocked = result.problems.length > 0;
     panel.setAttribute('data-state', blocked ? 'blocked' : 'ready');
-    panel.textContent = blocked
+    panel.textContent = trText(blocked
       ? 'BLOCKED / ' + result.problems.length + ' ITEM(S) NEED ATTENTION'
-      : 'READY / ALL REQUIRED FIELDS PRESENT';
-    badge.textContent = blocked ? 'BLOCKED' : 'READY';
+      : 'READY / ALL REQUIRED FIELDS PRESENT');
+    badge.textContent = trText(blocked ? 'BLOCKED' : 'READY');
     if (!blocked) clearInvalid(null);
     var pairs = blocked
-      ? result.problems.map(function(text){ return ['!', text]; })
+      ? result.problems.map(function(text){ return ['!', trText(text)]; })
       : [
-          ['RANGE', countRanges(currentRanges()).toLocaleString('en-US') + ' FRAMES / ' + mode.toUpperCase()],
+          ['RANGE', trText(countRanges(currentRanges()).toLocaleString('en-US') + ' FRAMES / ' + mode.toUpperCase())],
           ['SAVE LOCATION', val('outRoot')],
           ['FINAL OUTPUT', val('finalOutput')]
         ];
     list.innerHTML = pairs.map(function(pair){
-      return '<div class="summary-row"><span>' + safeValidationText(pair[0]) + '</span><b>' + safeValidationText(pair[1]) + '</b></div>';
+      return '<div class="summary-row"><span>' + safeValidationText(trText(pair[0])) + '</span><b>' + safeValidationText(pair[1]) + '</b></div>';
     }).join('');
   }
   function clearInvalid(fields){
@@ -1113,7 +1863,7 @@ THANKS | THANKS FOR WATCHING</textarea>
     if (!bar) return;
     bar.setAttribute('data-kind', kind || '');
     bar.setAttribute('aria-busy', busy ? 'true' : 'false');
-    $('feedbackText').textContent = clockText() + '  ' + (message || 'READY');
+    $('feedbackText').textContent = clockText() + '  ' + trText(message || 'READY');
   }
   function saveLocalIdentity(){
     try {
@@ -1138,7 +1888,7 @@ THANKS | THANKS FOR WATCHING</textarea>
   }
   function setStatus(message, kind){
     var el = $('status');
-    el.textContent = message || '';
+    el.textContent = trText(message || '');
     el.className = 'status' + (kind ? ' ' + kind : '');
     setFeedback(message || 'READY', kind);
   }
@@ -1173,11 +1923,11 @@ THANKS | THANKS FOR WATCHING</textarea>
       videoEncoder:codec,
       auto:false
     });
-    $('computeReason').textContent = 'RECOMMENDER / ' + label + ' VALUES';
+    $('computeReason').textContent = trText('RECOMMENDER / ' + label + ' VALUES');
     $('allocEncoder').textContent = codec.toUpperCase();
-    $('allocWorkers').textContent = num('parallel',0) + ' WORKERS / ' + num('shards',0) + ' SHARDS';
+    $('allocWorkers').textContent = trText(num('parallel',0) + ' WORKERS / ' + num('shards',0) + ' SHARDS');
     $('allocEncoding').textContent = num('encoderConcurrent',0) + ' ENCODERS / CUSTOM';
-    $('allocBatch').textContent = num('batch',0) + ' FRAMES / ' + num('staggerSec',0) + 's STAGGER / CRF ' + num('crf',18);
+    $('allocBatch').textContent = trText(num('batch',0) + ' FRAMES / ' + num('staggerSec',0) + 's STAGGER / CRF ' + num('crf',18));
     refresh();
     setStatus('ALLOCATION APPLIED / ' + label + ' / W' + num('parallel',0) + ' S' + num('shards',0) + ' E' + num('encoderConcurrent',0) + ' / ' + codec.toUpperCase(), 'good');
   }
@@ -1251,12 +2001,15 @@ THANKS | THANKS FOR WATCHING</textarea>
     var scrollTop = host.scrollTop;
     var list = blocks.filter(function(b){
       if (!q) return true;
-      return b.name.toUpperCase().indexOf(q) >= 0 || b.first.toString(16).toUpperCase().indexOf(q.replace(/^U\+/,'')) >= 0;
+      return b.name.toUpperCase().indexOf(q) >= 0 || displayBlockName(b.name).toUpperCase().indexOf(q) >= 0 ||
+        b.first.toString(16).toUpperCase().indexOf(q.replace(/^U\+/,'')) >= 0;
     });
-    if (!list.length) { host.innerHTML = '<div class="empty">NO MATCHING BLOCK</div>'; return; }
+    if (!list.length) { host.innerHTML = '<div class="empty">' + trText('NO MATCHING BLOCK') + '</div>'; return; }
     host.innerHTML = list.map(function(b){
-      return '<div class="block-item" role="checkbox" tabindex="0" aria-checked="' + (selectedBlocks.has(b.name) ? 'true' : 'false') + '" data-name="' + b.name.replace(/"/g,'&quot;') + '">' +
-        '<span class="block-box"></span><span class="block-name">' + b.name + '</span><span class="block-range">' + hex(b.first) + '-' + hex(b.last) + '</span></div>';
+      var original = String(b.name).replace(/"/g,'&quot;');
+      var shown = String(displayBlockName(b.name)).replace(/"/g,'&quot;');
+      return '<div class="block-item" role="checkbox" tabindex="0" data-no-i18n="true" aria-checked="' + (selectedBlocks.has(b.name) ? 'true' : 'false') + '" data-name="' + original + '" title="' + original + '">' +
+        '<span class="block-box"></span><span class="block-name">' + shown + '</span><span class="block-range">' + hex(b.first) + '-' + hex(b.last) + '</span></div>';
     }).join('');
     host.scrollTop = scrollTop;
   }
@@ -1282,9 +2035,9 @@ THANKS | THANKS FOR WATCHING</textarea>
     Array.prototype.forEach.call($('computeModeRow').querySelectorAll('button'), function(btn){
       btn.setAttribute('aria-pressed', btn.dataset.mode === computeMode ? 'true' : 'false');
     });
-    $('computeModeHint').textContent = COMPUTE_HINTS[computeMode];
-    $('computeModeSummary').textContent = computeMode.toUpperCase() + ' / ' +
-      (computeMode === 'custom' ? 'MANUAL' : 'AUTO');
+    $('computeModeHint').textContent = trText(COMPUTE_HINTS[computeMode]);
+    $('computeModeSummary').textContent = trText(computeMode.toUpperCase() + ' / ' +
+      (computeMode === 'custom' ? 'MANUAL' : 'AUTO'));
     applyAllocation();
   }
   function paintResumePolicy(next){
@@ -1295,15 +2048,49 @@ THANKS | THANKS FOR WATCHING</textarea>
     $('resumePolicyHint').textContent = RESUME_HINTS[resumePolicy];
     applyAllocation();
   }
+  function shortConflictPath(value){
+    var parts = String(value || '').split(/[\\/]+/).filter(Boolean);
+    return parts.length > 3 ? '...\\' + parts.slice(-3).join('\\') : parts.join('\\');
+  }
   function showResumeModal(info){
     pendingStartInfo = info || {};
+    var collisions = pendingStartInfo.outputCollisions || [];
+    var taskDiffers = !!(pendingStartInfo.hasState && !pendingStartInfo.taskMatches);
+    $('resumeModalTitle').textContent = collisions.length ? 'OUTPUT NAME CONFLICT' : 'OLD RENDER DATA FOUND';
     $('resumeModalText').textContent = pendingStartInfo.reason || 'CHOOSE WHETHER TO REUSE OLD SEGMENTS OR DELETE THEM BEFORE STARTING.';
     $('resumeModalAdvice').textContent = String(pendingStartInfo.recommendation || 'none').toUpperCase() + ' / ' +
-      (pendingStartInfo.taskMatches ? 'TASK MATCHES' : 'TASK DIFFERS');
+      (taskDiffers ? 'TASK DIFFERS' : 'TASK MATCHES');
     $('resumeModalState').textContent = String(pendingStartInfo.status || 'idle').toUpperCase() +
       (pendingStartInfo.staleSegments ? ' · ' + pendingStartInfo.staleSegments + ' STALE' : '');
     $('resumeModalProgress').textContent = (pendingStartInfo.doneSegments || 0) + ' SEGMENT(S) / ' +
       (pendingStartInfo.framesDone || 0) + ' FRAME(S) / ' + (pendingStartInfo.segments || 0) + ' SEGMENT FILE(S)';
+    $('resumeModalTaskIds').textContent = 'NEW ' + (pendingStartInfo.taskId || '-') +
+      ' / OLD ' + (pendingStartInfo.savedTaskId || 'none');
+    var outputList = $('resumeModalOutputs');
+    outputList.textContent = '';
+    $('resumeModalConflictPanel').hidden = !collisions.length;
+    $('resumeModalOutputCount').textContent = collisions.length;
+    collisions.forEach(function(item){
+      var row = document.createElement('div');
+      row.className = 'conflict-item';
+      var label = document.createElement('span');
+      label.textContent = String(item.label || '').replace(/ VIDEO$/, '');
+      label.title = item.label;
+      var path = document.createElement('b');
+      path.textContent = shortConflictPath(item.path);
+      path.title = item.path;
+      row.appendChild(label);
+      row.appendChild(path);
+      outputList.appendChild(row);
+    });
+    $('resumeCleanBtn').textContent = collisions.length ? 'DELETE + OUTPUTS' : 'DELETE OLD PARTS';
+    $('resumeCleanBtn').title = collisions.length
+      ? 'DELETE OLD PARTS AND ALL LISTED OUTPUT FILES'
+      : 'DELETE OLD PARTS';
+    $('resumeKeepBtn').textContent = collisions.length ? 'REUSE/OVERWRITE' : 'RESUME OLD PARTS';
+    $('resumeKeepBtn').title = taskDiffers
+      ? 'FORCE REUSE OLD PARTS AND OVERWRITE LISTED OUTPUTS'
+      : (collisions.length ? 'REUSE OLD PARTS AND OVERWRITE LISTED OUTPUTS' : 'RESUME OLD PARTS');
     $('resumeModal').setAttribute('aria-hidden', 'false');
   }
   function hideResumeModal(){
@@ -1313,7 +2100,7 @@ THANKS | THANKS FOR WATCHING</textarea>
   function markCustomMode(){
     if (applyingPlan || computeMode === 'custom') return;
     paintComputeMode('custom');
-    $('computeReason').textContent = 'MANUAL CONCURRENCY VALUES ARE IN USE';
+    $('computeReason').textContent = trText('MANUAL CONCURRENCY VALUES ARE IN USE');
     refresh();
     setStatus('CUSTOM CONCURRENCY / MANUAL VALUES IN USE', 'good');
     if (renderRunning) scheduleRetune();
@@ -1326,8 +2113,8 @@ THANKS | THANKS FOR WATCHING</textarea>
     var merger = plan.merger || {};
     var label = compute.label || computeMode.toUpperCase();
     var source = String(compute.source || 'auto').toUpperCase();
-    $('computeModeSummary').textContent = label + ' / ' + source;
-    $('computeReason').textContent = (compute.reasons || []).join(' · ') || '-';
+    $('computeModeSummary').textContent = trText(label + ' / ' + source);
+    $('computeReason').textContent = trText((compute.reasons || []).join(' · ') || '-');
     applyConcurrency({
       capturers:(plan.capturer || {}).capturers || (plan.capturer || {}).parallel,
       encoderConcurrent:merger.concurrent,
@@ -1468,35 +2255,115 @@ THANKS | THANKS FOR WATCHING</textarea>
     var parts = String(item.path).split(/[\\/]/);
     return (parts[parts.length - 1] || item.path) + ' / ' + formatBytes(item.bytes);
   }
-  async function pickOutputFile(){
-    try {
-      var data = await renderApi('/api/output/pick', { current:val('finalOutput') || joinOut('build/unicode-final.mp4') });
-      if (data.cancelled) { setStatus('OUTPUT SELECTION CANCELLED'); return; }
-      if (!data.path) throw new Error('no path returned');
-      setParam('outRoot', data.dir);
-      customFinalOutput = data.path;
-      applyOutputPaths();
-      setStatus('SAVE LOCATION SET / ' + data.path, 'good');
-    } catch (e) { setStatus('SAVE DIALOG FAILED: ' + e.message, 'bad'); }
+  function splitSavePath(value){
+    var parts = String(value || '').replace(/\\/g, '/').split('/').filter(Boolean);
+    var name = parts.pop() || 'unicode-final.mp4';
+    return { dir:parts.join('/') || 'build', name:name };
   }
-  async function openFinalVideo(){
-    try {
-      var finalPath = $('outputFinal').getAttribute('data-path') || collectConfig().compositor.output;
-      if (!finalPath) throw new Error('no final video path');
-      await renderApi('/api/output/open', { path:finalPath });
-      setStatus('FINAL VIDEO OPENED / ' + finalPath, 'good');
-    } catch (e) { setStatus('OPEN FINAL VIDEO FAILED: ' + e.message, 'bad'); }
+  function autoResizeSaveFields(){
+    ['saveAsDir','saveAsName','saveAsPath'].forEach(function(id){
+      var el = $(id);
+      if (!el) return;
+      el.style.height = 'auto';
+      el.style.height = (el.scrollHeight + 2) + 'px';
+    });
   }
+  function updateSavePreview(){
+    var dir = String($('saveAsDir').value || '').trim().replace(/\\/g, '/').replace(/\/+$/, '');
+    var name = String($('saveAsName').value || '').trim();
+    $('saveAsPath').value = dir ? dir + '/' + name : name;
+    autoResizeSaveFields();
+  }
+  function openSaveAsModal(){
+    var current = splitSavePath(val('finalOutput') || joinOut('build/unicode-final.mp4'));
+    $('saveAsModal').setAttribute('aria-hidden', 'false');
+    $('saveAsDir').value = current.dir;
+    $('saveAsName').value = current.name;
+    updateSavePreview();
+    window.requestAnimationFrame(autoResizeSaveFields);
+    $('saveAsName').focus();
+  }
+  function closeSaveAsModal(){
+    $('saveAsModal').setAttribute('aria-hidden', 'true');
+  }
+  function applySaveAsPath(){
+    updateSavePreview();
+    var selected = String($('saveAsPath').value || '').trim();
+    if (!selected || !String($('saveAsName').value || '').trim()) {
+      setStatus(trText('Enter an output path'), 'bad');
+      return;
+    }
+    var dir = String($('saveAsDir').value || '').trim().replace(/\\/g, '/').replace(/\/+$/, '') || 'build';
+    setParam('outRoot', dir);
+    customFinalOutput = selected;
+    applyOutputPaths();
+    closeSaveAsModal();
+    setStatus(trText('SAVE LOCATION SET') + ' / ' + selected, 'good');
+  }
+  async function nativePickDirectory(){
+    try {
+      var data = await renderApi('/api/output/pick-dir', { current:$('saveAsDir').value || val('outRoot') || 'build' });
+      if (data.cancelled) return;
+      $('saveAsDir').value = data.path;
+      updateSavePreview();
+      setStatus(trText('DIRECTORY SELECTED') + ' / ' + data.path, 'good');
+    } catch (e) { setStatus(trText('DIRECTORY SELECTION FAILED') + ': ' + e.message, 'bad'); }
+  }
+  function pickOutputFile(){ openSaveAsModal(); }
+  function showFinalOpenModal(){
+    var node = $('outputFinal');
+    var finalPath = node.getAttribute('data-path') || '';
+    if (!finalPath) { setStatus(trText('NO CURRENT FINAL VIDEO'), 'bad'); return; }
+    var stale = node.getAttribute('data-stale') === '1';
+    var pathEl = $('finalOpenPath');
+    $('finalOpenModal').setAttribute('aria-hidden', 'false');
+    pathEl.value = finalPath;
+    window.requestAnimationFrame(function(){
+      pathEl.style.height = 'auto';
+      pathEl.style.height = (pathEl.scrollHeight + 2) + 'px';
+    });
+    $('finalOpenWarning').textContent = trText(stale
+      ? 'FINAL VIDEO IS FROM OLD TASK'
+      : 'Confirm the full path below before revealing the file.');
+    $('finalOpenWarning').style.color = stale ? 'var(--accent)' : '';
+    $('finalOpenTask').textContent = node.getAttribute('data-task') || '-';
+    $('finalOpenTime').textContent = node.getAttribute('data-generated') || '-';
+    $('finalOpenSize').textContent = node.getAttribute('data-size') ? formatBytes(Number(node.getAttribute('data-size'))) : '-';
+  }
+  function closeFinalOpenModal(){ $('finalOpenModal').setAttribute('aria-hidden', 'true'); }
+  async function copyFinalPath(){
+    var finalPath = $('finalOpenPath').value || $('outputFinal').getAttribute('data-path') || '';
+    if (!finalPath) { setStatus(trText('NO CURRENT FINAL VIDEO'), 'bad'); return; }
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) await navigator.clipboard.writeText(finalPath);
+      else {
+        var ta = document.createElement('textarea');
+        ta.value = finalPath; ta.setAttribute('readonly',''); ta.style.position = 'fixed'; ta.style.opacity = '0';
+        document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta);
+      }
+      setStatus(trText('FINAL VIDEO PATH COPIED') + ' / ' + finalPath, 'good');
+    } catch (e) { setStatus(trText('FINAL VIDEO FAILED') + ': ' + e.message, 'bad'); }
+  }
+  async function revealFinalVideo(){
+    var finalPath = $('finalOpenPath').value;
+    try {
+      await renderApi('/api/output/open', { path:finalPath, folder:true });
+      closeFinalOpenModal();
+      setStatus('FINAL FOLDER OPENED / ' + finalPath, 'good');
+    } catch (e) { setStatus(trText('FINAL VIDEO FAILED') + ': ' + e.message, 'bad'); }
+  }
+  function openFinalVideo(){ showFinalOpenModal(); }
   function setRenderStatus(text, kind, quiet){
     var el = $('renderState');
-    el.textContent = text || '';
+    el.textContent = trText(text || '');
     el.className = 'status' + (kind ? ' ' + kind : '');
     if (!quiet) setFeedback(text || 'READY', kind);
   }
   var apiBusy = 0;
   var API_LABELS = {
     '/api/output/pick':'OPENING SAVE DIALOG',
-    '/api/output/open':'OPENING FINAL VIDEO',
+    '/api/output/pick-dir':'OPENING FOLDER DIALOG',
+    '/api/output/open':'OPENING OUTPUT FOLDER',
     '/api/render/plan':'AUTO TUNE',
     '/api/render/environment':'ENVIRONMENT REPORT',
     '/api/storage/estimate':'STORAGE ESTIMATE',
@@ -1551,7 +2418,7 @@ THANKS | THANKS FOR WATCHING</textarea>
     allocationStorage = data;
     $('spaceFree').textContent = gbText(data.freeGB) + ' / ' + gbText(data.totalGB);
     $('spaceNeeded').textContent = gbText(data.requiredGB) + ' PEAK (FRAMES ' + gbText(data.frameGB) + ' / VIDEO ' + gbText(data.videoGB) + ')';
-    $('spaceStatus').textContent = data.warning || (data.keepFrames ? 'FRAME RETENTION ON / CHECK SPACE CAREFULLY' : 'FRAME FILES NOT RETAINED');
+    $('spaceStatus').textContent = trText(data.warning || (data.keepFrames ? 'FRAME RETENTION ON / CHECK SPACE CAREFULLY' : 'FRAME FILES NOT RETAINED'));
     $('spaceStatus').className = data.warning ? 'bad' : '';
     applyAllocation();
   }
@@ -1577,23 +2444,23 @@ THANKS | THANKS FOR WATCHING</textarea>
     var capturer = plan.capturer || {};
     var merger = plan.merger || {};
     var compute = plan.compute || {};
-    $('allocCpuRam').textContent = env.cpus
+    $('allocCpuRam').textContent = trText(env.cpus
       ? env.cpus + ' CORES / ' + Math.round((Number(env.totalMB) || 0) / 1024) + ' GB TOTAL / ' +
         Math.round((Number(env.freeMB) || 0) / 1024) + ' GB FREE'
-      : '-';
-    $('allocDisk').textContent = storage.freeGB == null ? '-' :
-      storage.freeGB + ' GB FREE / ' + storage.requiredGB + ' GB PEAK' + (storage.warning ? ' / LOW' : '');
-    $('allocEncoder').textContent = String(merger.mode || budget.videoEncoder || 'libx264').toUpperCase() +
-      (env.encoders && env.encoders.qsv ? ' / QSV AVAILABLE' : '');
-    $('allocWorkers').textContent = (capturer.capturers || budget.capturers || '-') + ' WORKERS / ' +
-      (capturer.shards || budget.shards || '-') + ' SHARDS';
-    $('allocEncoding').textContent = (merger.concurrent || budget.encoderConcurrent || '-') + ' ENCODERS / ' +
-      (merger.threads || budget.threads || '-') + ' THREADS';
-    $('allocBatch').textContent = (capturer.batch || budget.batch || '-') + ' FRAMES / ' +
-      (capturer.staggerSec || budget.staggerSec || 0) + 's STAGGER / CRF ' + (merger.crf || budget.crf || '-');
-    $('allocFrozen').textContent = frozenWorkers.length ? frozenWorkers.join(', ') : 'NONE';
-    $('allocResume').textContent = String(compute.label || computeMode.toUpperCase()) + ' / ' +
-      String(resumePolicy).toUpperCase();
+      : '-');
+    $('allocDisk').textContent = trText(storage.freeGB == null ? '-' :
+      storage.freeGB + ' GB FREE / ' + storage.requiredGB + ' GB PEAK' + (storage.warning ? ' / LOW' : ''));
+    $('allocEncoder').textContent = trText(String(merger.mode || budget.videoEncoder || 'libx264').toUpperCase() +
+      (env.encoders && env.encoders.qsv ? ' / QSV AVAILABLE' : ''));
+    $('allocWorkers').textContent = trText((capturer.capturers || budget.capturers || '-') + ' WORKERS / ' +
+      (capturer.shards || budget.shards || '-') + ' SHARDS');
+    $('allocEncoding').textContent = trText((merger.concurrent || budget.encoderConcurrent || '-') + ' ENCODERS / ' +
+      (merger.threads || budget.threads || '-') + ' THREADS');
+    $('allocBatch').textContent = trText((capturer.batch || budget.batch || '-') + ' FRAMES / ' +
+      (capturer.staggerSec || budget.staggerSec || 0) + 's STAGGER / CRF ' + (merger.crf || budget.crf || '-'));
+    $('allocFrozen').textContent = trText(frozenWorkers.length ? frozenWorkers.join(', ') : 'NONE');
+    $('allocResume').textContent = trText(String(compute.label || computeMode.toUpperCase()) + ' / ' +
+      String(resumePolicy).toUpperCase());
   }
   function applyEnvironmentReport(report){
     if (!report) return;
@@ -1601,19 +2468,19 @@ THANKS | THANKS FOR WATCHING</textarea>
     var d = report.detected || {};
     var dec = report.decision || {};
     var cur = report.current || {};
-    $('envDetected').textContent = d.cpuLogical + ' LOGICAL / ' + d.cpuAvailable + ' AVAILABLE CPU (' + d.cpuSource + ')' +
-      (d.cpuQuota ? ' / QUOTA ' + d.cpuQuota : '') + ' · ' + Math.round((Number(d.totalMB) || 0) / 1024) + ' GB RAM (' + d.memorySource + ')';
-    $('envDecision').textContent = String(dec.tier || '-').toUpperCase() + ' / ' + String(dec.mode || '-').toUpperCase() +
+    $('envDetected').textContent = trText(d.cpuLogical + ' LOGICAL / ' + d.cpuAvailable + ' AVAILABLE CPU (' + d.cpuSource + ')' +
+      (d.cpuQuota ? ' / QUOTA ' + d.cpuQuota : '') + ' · ' + Math.round((Number(d.totalMB) || 0) / 1024) + ' GB RAM (' + d.memorySource + ')');
+    $('envDecision').textContent = trText(String(dec.tier || '-').toUpperCase() + ' / ' + String(dec.mode || '-').toUpperCase() +
       ' · ' + (dec.capturers || '-') + ' WORKERS / ' + (dec.encoderConcurrent || '-') + ' ENCODERS / ' + (dec.threads || '-') + ' THREADS' +
-      ' · ' + String(dec.videoEncoder || 'libx264').toUpperCase();
-    $('envCurrent').textContent = (cur.capturers || '-') + ' WORKERS / ' + (cur.encoderConcurrent || '-') + ' ENCODERS / ' +
+      ' · ' + String(dec.videoEncoder || 'libx264').toUpperCase());
+    $('envCurrent').textContent = trText((cur.capturers || '-') + ' WORKERS / ' + (cur.encoderConcurrent || '-') + ' ENCODERS / ' +
       (cur.threads || '-') + ' THREADS' + (cur.frozen ? ' / FROZEN' : '') +
-      (cur.requestedBy ? ' / BY ' + String(cur.requestedBy).toUpperCase() : '');
-    $('envGovernor').textContent = (cur.governorEnabled ? 'ON' : 'OFF') + (cur.governorReason ? ' · ' + cur.governorReason : '');
+      (cur.requestedBy ? ' / BY ' + String(cur.requestedBy).toUpperCase() : ''));
+    $('envGovernor').textContent = trText((cur.governorEnabled ? 'ON' : 'OFF') + (cur.governorReason ? ' · ' + cur.governorReason : ''));
     var o = d.optional || null;
-    $('envOptional').textContent = o
+    $('envOptional').textContent = trText(o
       ? [o.os, o.cpuModel, o.physicalCores ? o.physicalCores + 'C' : null].filter(Boolean).join(' / ')
-      : 'OPTIONAL PROBE NOT INSTALLED';
+      : 'OPTIONAL PROBE NOT INSTALLED');
     $('envReportText').textContent = report.text || '-';
   }
   async function loadEnvironmentReport(){
@@ -1642,7 +2509,7 @@ THANKS | THANKS FOR WATCHING</textarea>
       var data = await renderApi('/api/storage/estimate', { config:cfg, outRoot:cfg.paths.outputRoot }, { quiet:true });
       applyStorage(data);
     } catch (e) {
-      $('spaceStatus').textContent = 'SPACE ESTIMATE UNAVAILABLE: ' + e.message;
+      $('spaceStatus').textContent = trText('SPACE ESTIMATE UNAVAILABLE: ' + e.message);
       $('spaceStatus').className = 'bad';
     }
   }
@@ -1670,41 +2537,67 @@ THANKS | THANKS FOR WATCHING</textarea>
         var stage = String(s.stage || status || '-').toUpperCase();
         var cp = Number(s.currentCodePoint);
         var cpText = Number.isFinite(cp) && cp >= 0 ? 'U+' + ('0000' + cp.toString(16).toUpperCase()).slice(-4) : '-';
+        var plan = s.plan || {};
+        var capturerPlan = plan.capturer || {};
+        var merger = plan.merger || {};
+        var compute = plan.compute || {};
+        var capturers = Number(capturerPlan.capturers || capturerPlan.parallel || s.running || data.currentPid) || 0;
+        var encoders = Number(merger.concurrent) || 0;
         $('renderFill').style.width = pct.toFixed(2) + '%';
-        $('renderLabel').textContent = stage + '  ' + pct.toFixed(1) + '%  ' + done + ' / ' + total + ' SEG';
-        $('renderBadge').textContent = status.toUpperCase();
+        $('renderLabel').textContent = trText(stage + '  ' + pct.toFixed(1) + '%  ' + done + ' / ' + total + ' SEG');
+        $('renderBadge').textContent = trText(status.toUpperCase());
         $('renderStage').textContent = stage;
-        $('renderFrames').textContent = framesTotal > 0 ? framesDone + ' / ' + framesTotal : '-';
+        $('renderFrames').textContent = framesTotal > 0 ? framesDone + ' / ' + framesTotal
+          : (status === 'preflight' || status === 'starting' || status === 'running' ? '0 / ' + (total ? '?' : '-') : '-');
         $('renderSegment').textContent = s.currentSegment || '-';
         $('renderCodePoint').textContent = cpText;
         $('renderAction').textContent = s.message || (data.running ? 'TASK RUNNING' : 'NO ACTIVE TASK');
+        $('renderTaskId').textContent = s.taskId || '-';
+        var processName = /Windows/i.test(navigator.userAgent) ? 'node.exe' : 'node';
+        var processId = Number(data.currentPid || s.pid || data.lockPid) || 0;
+        $('renderPid').textContent = processId
+          ? processName + ' PID ' + processId + (data.running ? ' / RUNNING' : ' / ENDED')
+          : '-';
+        $('renderWorkers').textContent = trText(capturers
+          ? capturers + ' CAPTURERS / ' + encoders + ' ENCODERS' + (compute.label ? ' / ' + compute.label : '')
+          : '-');
+        $('renderLogPath').textContent = s.logPath || '-';
         setRenderStatus(s.message || (data.running ? 'TASK RUNNING' : 'NO ACTIVE TASK'), status === 'error' ? 'bad' : 'good', true);
         applyEta(data.eta);
-        if (data.running || status === 'running') {
-          var plan = s.plan || {};
-          var merger = plan.merger || {};
-          var compute = plan.compute || {};
+        if (compute.label || data.running || status === 'running') {
           if (compute.label) {
-            $('computeModeSummary').textContent = compute.label + ' / ' + String(compute.source || 'auto').toUpperCase();
-            $('computeReason').textContent = (compute.reasons || []).join(' · ') || '-';
+            $('computeModeSummary').textContent = trText(compute.label + ' / ' + String(compute.source || 'auto').toUpperCase());
+            $('computeReason').textContent = trText((compute.reasons || []).join(' · ') || '-');
           }
           applyConcurrency({
-            capturers:s.capturers || s.running || data.currentPid,
-            parallel:s.running,
-            encoderConcurrent:merger.concurrent,
+            capturers:capturers,
+            parallel:s.running || status === 'running',
+            encoderConcurrent:encoders,
             videoEncoder:merger.mode,
             auto:false
           });
         }
-        var outputs = (data.manifest && data.manifest.outputs) || {};
+        var manifest = data.manifest || {};
+        var outputs = manifest.outputs || {};
+        $('outputManifestState').textContent = trText(manifest.taskId
+          ? (manifest.stale ? 'OLD TASK ' + manifest.taskId + ' / FILES MAY BE STALE' : 'TASK ' + manifest.taskId)
+          : '-');
+        $('outputManifestState').title = manifest.generatedAt || '';
         var parts = outputs.parts;
         var finalNode = $('outputFinal');
+        var finalItem = outputs.final || null;
         $('outputIntro').textContent = outputText(outputs.intro);
         $('outputOutro').textContent = outputText(outputs.outro);
         $('outputMain').textContent = outputText(outputs.collector);
-        finalNode.textContent = outputText(outputs.final);
-        finalNode.setAttribute('data-path', outputs.final && outputs.final.path ? outputs.final.path : '');
-        $('outputParts').textContent = Array.isArray(parts) ? parts.length + ' PART' + (parts.length === 1 ? '' : 'S') : outputText(parts);
+        finalNode.textContent = outputText(finalItem);
+        finalNode.setAttribute('data-path', finalItem && finalItem.path ? finalItem.path : '');
+        finalNode.setAttribute('data-task', manifest.taskId || '');
+        finalNode.setAttribute('data-stale', manifest.stale ? '1' : '0');
+        finalNode.setAttribute('data-generated', manifest.generatedAt || '');
+        finalNode.setAttribute('data-size', finalItem && finalItem.bytes ? String(finalItem.bytes) : '');
+        $('copyFinalBtn').disabled = !(finalItem && finalItem.path);
+        $('openFinalBtn').disabled = !(finalItem && finalItem.path);
+        $('outputParts').textContent = Array.isArray(parts) ? trText(parts.length + ' PART' + (parts.length === 1 ? '' : 'S')) : outputText(parts);
         $('renderLog').textContent = data.log || '(no log yet)';
         return { ok:true, data:data };
       })
@@ -1715,11 +2608,41 @@ THANKS | THANKS FOR WATCHING</textarea>
   }
   async function launchStart(body){
     var data = await renderApi('/api/render/start', body);
-    setRenderStatus('TASK STARTED pid=' + data.pid + ' id=' + data.taskId, 'good');
+    var plan = data.plan || {};
+    var capturerPlan = plan.capturer || {};
+    var merger = plan.merger || {};
+    var capturers = Number(capturerPlan.capturers || capturerPlan.parallel) || 0;
+    var encoders = Number(merger.concurrent) || 0;
+    $('renderStage').textContent = 'PREFLIGHT';
+    $('renderFrames').textContent = '0 / ' + (data.framesTotal || '?');
+    $('renderTaskId').textContent = data.taskId || '-';
+    $('renderPid').textContent = (/Windows/i.test(navigator.userAgent) ? 'node.exe' : 'node') +
+      ' PID ' + data.pid + ' / RUNNING';
+    $('renderWorkers').textContent = trText(capturers
+      ? capturers + ' CAPTURERS / ' + encoders + ' ENCODERS READY AFTER PREFLIGHT'
+      : '-');
+    $('renderAction').textContent = trText('GLYPH COVERAGE CHECK / WORKERS AND MEMORY RISE ONLY AFTER THIS PASSES');
+    setRenderStatus('PREFLIGHT STARTED pid=' + data.pid + ' id=' + data.taskId +
+      ' / ' + capturers + ' WORKERS / ' + encoders + ' ENCODERS QUEUED', 'good');
+    if (data.removedOutputs && data.removedOutputs.length) {
+      setRenderStatus('OLD OUTPUTS REMOVED / ' + data.removedOutputs.length + ' FILE(S) / ' +
+        capturers + ' WORKERS QUEUED', 'good');
+    }
     pollState();
+  }
+  function showStartingState(){
+    $('renderBadge').textContent = trText('STARTING');
+    $('renderStage').textContent = trText('STARTING');
+    $('renderLabel').textContent = 'STARTING  0.0%  0 / 0 SEG';
+    $('renderFrames').textContent = '0 / ?';
+    $('renderAction').textContent = 'VALIDATING CONFIG / ENVIRONMENT / BUILDING PARALLEL PLAN';
+    setRenderStatus('STARTING / VALIDATING CONFIG AND ENVIRONMENT', 'good');
   }
   async function startRender(){
     if (blockIfInvalid('START')) return;
+    var previousDisabled = $('startBtn').disabled;
+    $('startBtn').disabled = true;
+    showStartingState();
     try {
       var cfg = collectConfig();
       var body = {
@@ -1730,25 +2653,28 @@ THANKS | THANKS FOR WATCHING</textarea>
         resumePolicy:cfg.runtime.resumePolicy,
         gcOnSwitch:cfg.runtime.gcOnSwitch
       };
-      if (cfg.runtime.resumePolicy === 'ask') {
-        var info = await renderApi('/api/render/inspect', { config:cfg, outRoot:cfg.paths.outputRoot });
-        if (info.needsChoice) {
-          pendingStartBody = body;
-          showResumeModal(info);
-          setRenderStatus('OLD RENDER DATA FOUND / CHOOSE REUSE OR CLEAN', 'bad');
-          return;
-        }
+      var info = await renderApi('/api/render/inspect', { config:cfg, outRoot:cfg.paths.outputRoot });
+      if (info.needsChoice || info.outputCollisionCount || (info.hasState && !info.taskMatches)) {
+        pendingStartBody = body;
+        showResumeModal(info);
+        setRenderStatus('CONFIRM TASK IDENTITY / OUTPUT CONFLICTS BEFORE START', 'bad');
+        return;
       }
       await launchStart(body);
     } catch (e) { setRenderStatus('START FAILED: ' + e.message, 'bad'); }
+    finally { $('startBtn').disabled = previousDisabled; }
   }
   async function resolveResumeChoice(choice){
     if (!pendingStartBody) return;
+    var forceReuse = choice === 'reuse' && !!(pendingStartInfo && pendingStartInfo.hasState && !pendingStartInfo.taskMatches);
     var body = Object.assign({}, pendingStartBody, {
-      resumePolicy:choice,
-      resume:choice !== 'clean'
+      resumePolicy:choice === 'clean' ? 'clean' : 'resume',
+      resume:choice !== 'clean',
+      gcOnSwitch:choice === 'clean' || !forceReuse,
+      cleanOutputs:choice === 'clean'
     });
     hideResumeModal();
+    showStartingState();
     try {
       await launchStart(body);
     } catch (e) { setRenderStatus('START FAILED: ' + e.message, 'bad'); }
@@ -1915,7 +2841,7 @@ THANKS | THANKS FOR WATCHING</textarea>
   }
   function renderCliFields(){
     var entry = cliCatalog[$('cliCommand').value] || {};
-    $('cliCommandLabel').textContent = entry.label || 'NO COMMAND';
+    $('cliCommandLabel').textContent = trText(entry.label || 'NO COMMAND');
     var subs = $('cliSubcommand');
     subs.innerHTML = '';
     if (entry.subcommands) {
@@ -1982,7 +2908,7 @@ THANKS | THANKS FOR WATCHING</textarea>
       sel.innerHTML = '';
       Object.keys(cliCatalog).forEach(function(name){
         var option = document.createElement('option');
-        option.value = name; option.textContent = name.toUpperCase();
+        option.value = name; option.textContent = trText(cliCatalog[name].label || name.toUpperCase()) + ' · ' + name.toUpperCase();
         sel.appendChild(option);
       });
       renderCliFields();
@@ -2022,8 +2948,24 @@ THANKS | THANKS FOR WATCHING</textarea>
   }
 
   $('applyPathsBtn').addEventListener('click', applyOutputPaths);
+  $('langBtn').addEventListener('click', function(){ setLanguage(lang === 'zh' ? 'en' : 'zh'); });
   $('outRootPick').addEventListener('click', pickOutputFile);
+  $('saveAsApplyBtn').addEventListener('click', applySaveAsPath);
+  $('saveAsCancelBtn').addEventListener('click', closeSaveAsModal);
+  $('saveAsPickDirBtn').addEventListener('click', nativePickDirectory);
+  $('saveAsDir').addEventListener('input', updateSavePreview);
+  $('saveAsName').addEventListener('input', updateSavePreview);
+  ['saveAsDir','saveAsName','saveAsPath'].forEach(function(id){
+    $(id).addEventListener('keydown', function(e){
+      if (e.key === 'Enter') applySaveAsPath();
+      if (e.key === 'Escape') closeSaveAsModal();
+    });
+  });
   $('openFinalBtn').addEventListener('click', openFinalVideo);
+  $('copyFinalBtn').addEventListener('click', copyFinalPath);
+  $('finalOpenCancelBtn').addEventListener('click', closeFinalOpenModal);
+  $('finalOpenCopyBtn').addEventListener('click', copyFinalPath);
+  $('finalOpenConfirmBtn').addEventListener('click', revealFinalVideo);
   $('outRoot').addEventListener('change', function(){ customFinalOutput = ''; applyOutputPaths(); });
   $('startBtn').addEventListener('click', startRender);
   $('resumeBtn').addEventListener('click', startRender);
@@ -2236,6 +3178,7 @@ THANKS | THANKS FOR WATCHING</textarea>
     setMode('all');
     setTier('basic');
     renderBlockList('');
+    applyLanguage();
     pollState();
     loadEnvironment();
     loadStorageEstimate();
@@ -2252,6 +3195,7 @@ THANKS | THANKS FOR WATCHING</textarea>
     storageTimer = window.setInterval(loadStorageEstimate, 5000);
   }
 
+  applyLanguage();
   if (!isLocalGuiOrigin()) {
     showLocalOnlyNotice(window.location.protocol === 'file:' ? 'FILE MODE' : 'PUBLIC STATIC COPY');
   } else {

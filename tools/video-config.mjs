@@ -317,6 +317,25 @@ function unicodeData() {
   return dataCache;
 }
 
+let assignedRangeCache = null;
+function assignedRanges() {
+  if (assignedRangeCache) return assignedRangeCache;
+  const codePoints = unicodeData().D.map((row) => row[0]).sort((a, b) => a - b);
+  const ranges = [];
+  let start = null;
+  let previous = null;
+  for (const cp of codePoints) {
+    if (start === null) { start = cp; previous = cp; continue; }
+    if (cp === previous + 1) { previous = cp; continue; }
+    ranges.push({ start, end: previous });
+    start = cp;
+    previous = cp;
+  }
+  if (start !== null) ranges.push({ start, end: previous });
+  assignedRangeCache = mergeRanges(ranges);
+  return assignedRangeCache;
+}
+
 export function linkCollectorOutput(config) {
   const mainVideo = config?.collector?.output;
   if (mainVideo && config?.compositor) config.compositor.video = mainVideo;
@@ -453,8 +472,8 @@ export function resolveRanges(config) {
   } else {
     throw new Error('unknown selection.mode: ' + mode);
   }
-  const merged = mergeRanges(list);
-  if (!merged.length) throw new Error('selection resolved to no code points');
+  const merged = intersectRanges(mergeRanges(list), assignedRanges());
+  if (!merged.length) throw new Error('selection resolved to no assigned code points');
   return merged;
 }
 

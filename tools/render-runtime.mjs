@@ -167,14 +167,17 @@ export function initState(outRoot, config, argv = [], extra = {}) {
     totalSegments: Number(extra.totalSegments) || 0,
     doneSegments: 0,
     framesDone: 0,
-    framesTotal: 0,
+    framesTotal: Number(extra.framesTotal) || 0,
+    capturers: Number(extra.capturers) || 0,
+    compositors: Number(extra.compositors) || 0,
     currentSegment: '',
     currentCodePoint: 0,
     alive: [],
     running: 0,
     freeMB: Math.round(os.freemem() / 1048576),
     pid: extra.pid || null,
-    message: '',
+    message: extra.message || '',
+    plan: extra.plan || null,
     logPath: extra.logPath || path.join(outRoot, 'render.log')
   };
   return writeState(outRoot, state);
@@ -250,10 +253,49 @@ export function segmentNames(outRoot) {
   return [...names].sort();
 }
 
+export function outputCollisions(outRoot, config) {
+  const root = path.resolve(outRoot);
+  const seen = new Set();
+  const result = [];
+  const candidates = [
+    { key: 'final', label: 'FINAL VIDEO', value: config?.compositor?.output },
+    { key: 'main', label: 'MAIN VIDEO', value: config?.compositor?.video },
+    { key: 'intro', label: 'INTRO VIDEO', value: config?.compositor?.intro },
+    { key: 'outro', label: 'OUTRO VIDEO', value: config?.compositor?.outro },
+    { key: 'collector', label: 'COLLECTOR OUTPUT', value: config?.collector?.output }
+  ];
+  for (const candidate of candidates) {
+    const file = resolveOutput(config, ['--out-root', root], candidate.value);
+    if (!file || seen.has(file)) continue;
+    seen.add(file);
+    try {
+      const stat = fs.statSync(file);
+      if (!stat.isFile()) continue;
+      result.push({ key: candidate.key, label: candidate.label, path: file, bytes: stat.size });
+    } catch { /* output does not exist yet */ }
+  }
+  return result;
+}
+
+export function removeOutputCollisions(outRoot, config) {
+  const root = path.resolve(outRoot);
+  const removed = [];
+  for (const item of outputCollisions(outRoot, config)) {
+    const file = path.resolve(item.path);
+    if (file !== root && !file.startsWith(root + path.sep)) continue;
+    try {
+      fs.unlinkSync(file);
+      removed.push(item);
+    } catch { /* another process may own the file */ }
+  }
+  return removed;
+}
+
 export function resumeDecision(outRoot, config) {
   const state = readState(outRoot);
   const stale = readStaleSegments(outRoot);
   const segments = segmentNames(outRoot);
+  const collisions = outputCollisions(outRoot, config);
   const id = taskId(config, ['--out-root', outRoot]);
   const done = Number(state?.doneSegments) || 0;
   const framesDone = Number(state?.framesDone) || 0;
@@ -261,14 +303,17 @@ export function resumeDecision(outRoot, config) {
   const hasPartial = !!state && state.status !== 'done' &&
     (done > 0 || framesDone > 0 || segments.length > 0);
   const hasDone = state?.status === 'done';
+  const warnings = [];
+  if (state && !taskMatches) warnings.push('TASK ID DIFFERS / SAVED=' + (state.taskId || 'none') + ' NEW=' + id);
+  if (collisions.length) warnings.push(collisions.length + ' OUTPUT FILE(S) ALREADY EXIST');
   let recommendation = 'none';
   let reason = 'NO OLD RENDER DATA';
-  if (stale.length) {
+  if (warnings.length) {
+    recommendation = 'clean';
+    reason = warnings.join(' / ') + ' / CONFIRM BEFORE START';
+  } else if (stale.length) {
     recommendation = 'clean';
     reason = stale.length + ' SEGMENT(S) MARKED STALE / REBUILD THEM';
-  } else if (state && !taskMatches) {
-    recommendation = 'clean';
-    reason = 'SAVED TASK DOES NOT MATCH THIS CONFIG';
   } else if (hasDone) {
     recommendation = 'clean';
     reason = 'PREVIOUS TASK IS COMPLETE / CLEAN FOR A FRESH RUN';
@@ -288,7 +333,9 @@ export function resumeDecision(outRoot, config) {
     doneSegments: done,
     framesDone,
     segments: segments.length,
-    staleSegments: stale.length
+    staleSegments: stale.length,
+    outputCollisions: collisions,
+    outputCollisionCount: collisions.length
   };
 }
 
