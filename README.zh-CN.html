@@ -1,0 +1,361 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<title>Unicode 18.0 全码位一览 · 中文使用说明</title>
+<style>
+@font-face{font-family:"PressStart2P";src:url(PressStart2P.woff2) format("woff2");font-display:block}
+:root{
+  --range-h:188;
+  --bg:hsl(var(--range-h) 38% 92%);
+  --bg-deep:hsl(var(--range-h) 30% 84%);
+  --fg:hsl(var(--range-h) 46% 18%);
+  --fg-soft:hsl(var(--range-h) 38% 26%);
+  --muted:hsl(var(--range-h) 28% 38% / .92);
+  --dim:hsl(var(--range-h) 24% 48% / .88);
+  --line:hsl(var(--range-h) 24% 44% / .30);
+  --line-strong:hsl(var(--range-h) 30% 34% / .62);
+  --grid:hsl(var(--range-h) 24% 44% / .09);
+  --accent:hsl(var(--range-h) 50% 34%);
+  --accent-soft:hsl(var(--range-h) 44% 64% / .30);
+  --panel:hsl(var(--range-h) 30% 88% / .94);
+  --good:hsl(var(--range-h) 46% 28%);
+  --pixel:"PressStart2P","Microsoft YaHei","PingFang SC",monospace;
+  --cn:"Microsoft YaHei","PingFang SC","Noto Sans CJK SC","Source Han Sans SC",sans-serif;
+}
+*{box-sizing:border-box;border-radius:0;scrollbar-width:none}
+*::-webkit-scrollbar{display:none}
+html,body{margin:0;min-height:100%;background:var(--bg-deep);color:var(--fg)}
+body{
+  font-family:var(--cn);
+  font-size:16px;
+  line-height:1.9;
+  -webkit-font-smoothing:antialiased;
+}
+::selection{background:var(--accent);color:var(--bg)}
+a{color:var(--accent);text-decoration:none;border-bottom:1px solid var(--line-strong);word-break:break-word}
+a:hover{color:var(--fg);border-color:var(--fg)}
+.stage{
+  min-height:100vh;
+  background-color:var(--bg);
+  background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);
+  background-size:120px 120px;
+}
+.app-header{position:sticky;top:0;z-index:10;border-bottom:1px solid var(--line-strong);background:var(--bg)}
+.topbar-inner,.shell{width:calc(100% - 72px);max-width:1560px;margin:0 auto}
+.topbar-inner{padding:16px 0;display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap}
+.brand{display:flex;align-items:baseline;gap:14px;min-width:0;flex-wrap:wrap}
+.brand strong{font:17px/1.5 var(--pixel);letter-spacing:.10em;white-space:nowrap}
+.brand span{font:13px/1.5 var(--pixel);letter-spacing:.06em;color:var(--muted);white-space:nowrap}
+.top-actions{display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end}
+.btn{
+  min-height:38px;padding:8px 12px;display:inline-flex;align-items:center;justify-content:center;
+  border:1px solid var(--line);background:transparent;color:var(--fg-soft);
+  font:12px/1.4 var(--pixel);letter-spacing:.05em;text-transform:uppercase;
+  cursor:pointer;white-space:nowrap
+}
+.btn:hover{background:var(--accent-soft);color:var(--fg)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--bg)}
+.btn.primary:hover{background:var(--fg);border-color:var(--fg);color:var(--bg)}
+.hero{padding:54px 0 34px;display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:24px;align-items:stretch}
+.hero h1{margin:0 0 16px;font:34px/1.6 var(--cn);font-weight:800;letter-spacing:.02em}
+.hero p{margin:0;max-width:900px;color:var(--fg-soft);font-size:17px}
+.hero .eyebrow,.card-head h2,.card-head span,.label,.toc-title,dt,th,.step-no,.note-title,.kbd-label{
+  font-family:var(--pixel);letter-spacing:.10em;text-transform:uppercase
+}
+.eyebrow{display:block;margin-bottom:14px;color:var(--accent);font-size:12px}
+.hero-note{border:1px solid var(--line-strong);outline:1px solid var(--accent-soft);outline-offset:2px;padding:18px 20px;background:var(--panel);color:var(--muted)}
+.hero-note b{display:block;margin-bottom:10px;color:var(--accent);font:12px/1.6 var(--pixel);letter-spacing:.12em}
+.hero-note p{margin:0;font-size:15px;line-height:1.8}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:24px;align-items:start;padding-bottom:72px}
+.stack{display:grid;gap:24px;min-width:0}
+.card{min-width:0;background:var(--panel);border:1px solid var(--line-strong);outline:1px solid var(--accent-soft);outline-offset:2px}
+.card-head{padding:13px 18px;border-bottom:1px solid var(--line-strong);display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.card-head h2{margin:0;font-size:13px;color:var(--fg)}
+.card-head span{font-size:11px;color:var(--muted)}
+.card-body{padding:22px}
+.card-body h3{margin:24px 0 10px;font-size:17px;line-height:1.6;color:var(--fg)}
+.card-body h3:first-child{margin-top:0}
+.card-body p{margin:0 0 12px;color:var(--fg-soft)}
+.card-body ul,.card-body ol{margin:0 0 14px;padding-left:22px;color:var(--fg-soft)}
+.card-body li{margin:6px 0}
+.card-body strong{color:var(--fg)}
+code,.code{
+  font-family:var(--pixel);font-size:12px;line-height:1.8;color:var(--fg)
+}
+code{padding:1px 5px;background:var(--accent-soft);border:1px solid var(--line)}
+pre.code{
+  margin:10px 0 16px;padding:14px 16px;border:1px solid var(--line);background:var(--bg-deep);
+  white-space:pre-wrap;overflow-wrap:anywhere
+}
+.code-row{position:relative}
+.code-row .btn{position:absolute;right:8px;top:8px;min-height:30px;padding:4px 8px;font-size:10px}
+.steps{display:grid;gap:12px;margin-top:6px}
+.step{display:grid;grid-template-columns:56px minmax(0,1fr);gap:14px;border-top:1px solid var(--line);padding-top:14px}
+.step:first-child{border-top:0;padding-top:0}
+.step-no{color:var(--accent);font-size:11px;padding-top:4px}
+.step h4{margin:0 0 5px;font-size:16px;color:var(--fg)}
+.step p{margin:0}
+.note{border-left:3px solid var(--line-strong);background:var(--bg-deep);padding:12px 14px;margin:14px 0;color:var(--fg-soft)}
+.note.good{border-left-color:var(--good)}
+.note.warn{border-left-color:var(--accent)}
+.note-title{display:block;margin-bottom:5px;font-size:10px;color:var(--muted)}
+.summary{border:1px solid var(--line);background:transparent;padding:15px 17px;display:grid;gap:10px}
+.summary-row{display:grid;grid-template-columns:minmax(0,190px) minmax(0,1fr);gap:14px;align-items:start;padding-bottom:9px;border-bottom:1px solid var(--line)}
+.summary-row:last-child{padding-bottom:0;border-bottom:0}
+.summary-row span{font-size:13px;color:var(--muted);line-height:1.7;word-break:break-word}
+.summary-row b{font-weight:600;font-size:14px;line-height:1.7;color:var(--fg-soft);overflow-wrap:anywhere}
+.table-wrap{border:1px solid var(--line);overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px;color:var(--fg-soft)}
+th,td{padding:11px 13px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{font-size:10px;color:var(--muted);background:var(--bg-deep)}
+tr:last-child td{border-bottom:0}
+.side{position:sticky;top:92px;display:grid;gap:18px;min-width:0}
+.toc,.mini{border:1px solid var(--line-strong);background:var(--panel)}
+.toc-title{padding:12px 14px;border-bottom:1px solid var(--line-strong);font-size:11px;color:var(--muted)}
+.toc a{display:block;padding:10px 14px;border:0;border-bottom:1px solid var(--line);color:var(--fg-soft);font-size:14px}
+.toc a:last-child{border-bottom:0}
+.toc a:hover{background:var(--accent-soft);color:var(--fg)}
+.mini-body{padding:14px;display:grid;gap:10px}
+.mini-row{display:grid;grid-template-columns:92px minmax(0,1fr);gap:10px;font-size:13px}
+.mini-row span{color:var(--muted)}
+.mini-row b{font-weight:600;color:var(--fg-soft);overflow-wrap:anywhere}
+footer{border-top:1px solid var(--line-strong);padding:18px 0 26px;color:var(--muted);font-size:13px;display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap}
+@media(max-width:1100px){
+  .hero{grid-template-columns:minmax(0,1fr)}
+  .layout{grid-template-columns:minmax(0,1fr)}
+  .side{position:static;grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:760px){
+  .topbar-inner,.shell{width:calc(100% - 32px)}
+  .top-actions{justify-content:flex-start}
+  .hero{padding:34px 0 24px}
+  .hero h1{font-size:26px}
+  .card-body{padding:17px}
+  .summary-row,.mini-row{grid-template-columns:minmax(0,1fr);gap:4px}
+  .step{grid-template-columns:42px minmax(0,1fr);gap:10px}
+  .side{grid-template-columns:minmax(0,1fr)}
+  .code-row .btn{position:static;margin-top:8px}
+}
+</style>
+</head>
+<body>
+<div class="stage">
+  <header class="app-header">
+    <div class="topbar-inner">
+      <div class="brand">
+        <strong>UNICODE SHOW · 中文说明</strong>
+        <span>18.0 / FULL CODE POINTS</span>
+      </div>
+      <nav class="top-actions" aria-label="页面导航">
+        <a class="btn" href="index.html">打开看板</a>
+        <a class="btn" href="video-config.html">视频配置工具</a>
+        <a class="btn" href="allocation-master-table.html">算力推荐表</a>
+        <a class="btn primary" href="README.md">查看 Markdown 原文</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="shell">
+    <section class="hero">
+      <div>
+        <span class="eyebrow">LOCAL GUIDE / ZH-CN</span>
+        <h1>从打开看板到完成成片</h1>
+        <p>这份说明与本地网页使用同一套视觉语言。它面向没有读过源码的人：先装环境，再看码位，最后生成并检查视频。所有命令都从项目根目录执行；路径中的“保存位置”以你本机实际选择为准。</p>
+      </div>
+      <aside class="hero-note">
+        <b>BEFORE YOU START</b>
+        <p>公开网站上的配置页只是静态说明，不能启动渲染任务。真正的本地工具由 Node 服务提供，地址是 <code>http://localhost:8787/video-config.html</code>。</p>
+      </aside>
+    </section>
+
+    <div class="layout">
+      <div class="stack">
+        <section class="card" id="start">
+          <div class="card-head"><h2>01 / 环境准备</h2><span>PREREQUISITES</span></div>
+          <div class="card-body">
+            <p>需要具备 Node.js 20+、Python 3.10+、ffmpeg/ffprobe 和 Playwright Chromium。只有需要原始 Code Charts 字形时，才必须准备完整的 <code>CodeCharts.pdf</code>。</p>
+            <div class="code-row">
+              <pre class="code">npm run setup
+npm run doctor</pre>
+              <button class="btn" type="button" data-copy="npm run setup&#10;npm run doctor">复制</button>
+            </div>
+            <p><code>setup</code> 会安装依赖、Chromium、Python 依赖，并尝试安装 ffmpeg/ffprobe。<code>doctor</code> 只检查不修改，缺少组件时会打印对应安装命令。</p>
+            <div class="note good">
+              <span class="note-title">INSTALL DONE</span>
+              两个命令都没有报错后，再启动本地服务。不要直接用 <code>file://</code> 打开配置页渲染视频。
+            </div>
+          </div>
+        </section>
+
+        <section class="card" id="viewer">
+          <div class="card-head"><h2>02 / 本地看板</h2><span>VIEWER</span></div>
+          <div class="card-body">
+            <div class="code-row">
+              <pre class="code">npm start
+# 看板     http://127.0.0.1:8000/
+# 视频工具 http://127.0.0.1:8787/video-config.html</pre>
+              <button class="btn" type="button" data-copy="npm start">复制</button>
+            </div>
+            <p>只想启动其中一项时，使用 <code>npm run start:viewer</code> 或 <code>npm run start:gui</code>。看板打开后默认暂停，按 PLAY 或空格开始播放。</p>
+            <div class="summary">
+              <div class="summary-row"><span>码位范围</span><b>U+0000 至 U+10FFFF，共 17 个平面、1,114,112 个码位</b></div>
+              <div class="summary-row"><span>可用筛选</span><b>搜索、跳转、按区块、文字系统、加入版本、通用类别筛选</b></div>
+              <div class="summary-row"><span>信息面板</span><b>字形、名称、UTF-8/16/32 编码、属性、来源、部首与区字段信息</b></div>
+              <div class="summary-row"><span>加载方式</span><b>线上页面按当前码位加载字形分片并缓存；本地完整数据可离线查看</b></div>
+            </div>
+            <div class="note">
+              <span class="note-title">NORMAL BEHAVIOR</span>
+              U+0000 等控制字符没有可显示的 PDF 字形，看到“PDF DATA UNAVAILABLE”属于正常现象；换到 U+4E00 应能看到对应的 Code Charts 字形。
+            </div>
+          </div>
+        </section>
+
+        <section class="card" id="video">
+          <div class="card-head"><h2>03 / 视频制作工具</h2><span>RENDER GUI</span></div>
+          <div class="card-body">
+            <p>配置页分为 <code>BASIC</code> 和 <code>ADVANCED</code> 两级。基础层只包含安全、必要的项目；高级层才显示采集、片头片尾、合成、CLI 与原始 JSON。</p>
+            <div class="steps">
+              <div class="step"><span class="step-no">01</span><div><h4>选择保存位置</h4><p>在“SAVE LOCATION”填写绝对路径或项目内相对路径，点击“APPLY PATHS TO ALL OUTPUTS”。所有后续输出都基于这个根目录解析。</p></div></div>
+              <div class="step"><span class="step-no">02</span><div><h4>选择码位范围</h4><p>可以选全部、非 PUA、区块或直接填写十六进制范围。首次打开会按当前电脑给出默认参数，也可以点“AUTO TUNE”重新计算。</p></div></div>
+              <div class="step"><span class="step-no">03</span><div><h4>检查环境</h4><p>点击“CHECK ENVIRONMENT”，确认 CPU、内存、磁盘、ffmpeg、ffprobe 和 Chromium 都满足要求。内存低于 4096 MB、CPU 少于 2 核或浏览器/编码器缺失时，任务会被拒绝启动。</p></div></div>
+              <div class="step"><span class="step-no">04</span><div><h4>启动并观察</h4><p>点击“START TASK”。页面顶部反馈条显示动作，状态卡显示阶段、帧数、耗时、预计剩余时间和日志。同一时间只允许一个渲染任务。</p></div></div>
+              <div class="step"><span class="step-no">05</span><div><h4>打开成片</h4><p>完成后点击“OPEN FINAL VIDEO”。它会打开系统文件管理器并选中 manifest 记录的最终 MP4，不再依赖 Explorer 的退出码判断成功与否。</p></div></div>
+            </div>
+            <div class="note warn">
+              <span class="note-title">OUTPUT PATHS</span>
+              “保存位置”是根目录，按钮会按仓库习惯继续建立子路径：主视频在 <code>&lt;保存位置&gt;/unicode-full.mp4</code>，最终视频在 <code>&lt;保存位置&gt;/build/unicode-final.mp4</code>，分片与它同级。若保存位置填的是仓库里的 <code>build</code>，最终文件就会在 <code>build/build/unicode-final.mp4</code>；这不是重复生成，按“OPEN FINAL VIDEO”即可定位。
+            </div>
+          </div>
+        </section>
+
+        <section class="card" id="progress">
+          <div class="card-head"><h2>04 / 进度与异常处理</h2><span>PROGRESS / RECOVERY</span></div>
+          <div class="card-body">
+            <div class="summary">
+              <div class="summary-row"><span>FEEDBACK</span><b>顶部窄条显示最近的按钮动作与失败原因；红色表示失败，绿色表示完成。</b></div>
+              <div class="summary-row"><span>STAGE / FRAMES</span><b>显示当前阶段和已完成帧数；整段完成后会进入合成、片头片尾、最终输出和分片。</b></div>
+              <div class="summary-row"><span>ELAPSED / ETA</span><b>已用时间与预计剩余时间，估计值会随采集速度变化。</b></div>
+              <div class="summary-row"><span>LOG</span><b>渲染日志与 CLI 日志保存在保存位置，页面内也显示尾部内容。</b></div>
+            </div>
+            <h3>中断后怎么做</h3>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>现象</th><th>处理方式</th></tr></thead>
+                <tbody>
+                  <tr><td>状态显示 interrupted，进程已消失</td><td>确认没有残留锁后，用“RESUME INTERRUPTED”续跑；已有分片会被复用。</td></tr>
+                  <tr><td>任务卡住或参数需要重来</td><td>点“STOP”，再点“DISCARD TASK”。这会清掉临时分片与帧，但不会删除已导出的视频。</td></tr>
+                  <tr><td>磁盘空间告警</td><td>先停止任务，换更大的保存位置，或关闭“KEEP FRAMES / ADVANCED ONLY”。</td></tr>
+                  <tr><td>打开视频报路径不存在</td><td>以 PAGE INFO 中 FINAL VIDEO 显示的完整路径为准；保存位置改变后旧路径不会自动迁移。</td></tr>
+                  <tr><td>只有静态页提示 LOCAL RUNTIME REQUIRED</td><td>从项目根目录运行 <code>npm run setup</code> 和 <code>npm run start:gui</code>，再访问 localhost 地址。</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <section class="card" id="quality">
+          <div class="card-head"><h2>05 / 质量检验与修复</h2><span>QUALITY GATE</span></div>
+          <div class="card-body">
+            <p>完整渲染前可以先做三项检查：字形覆盖、成片中心画面和项目自测。全部通过后再交付视频。</p>
+            <div class="code-row">
+              <pre class="code">npm test
+npm run check:glyphs -- --config video-config.unicode18-new.json
+npm run audit:video -- --config video-config.unicode18-new.json --video build/unicode18-new-final.mp4</pre>
+              <button class="btn" type="button" data-copy="npm test&#10;npm run check:glyphs -- --config video-config.unicode18-new.json&#10;npm run audit:video -- --config video-config.unicode18-new.json --video build/unicode18-new-final.mp4">复制</button>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>检查项</th><th>怎么判断</th></tr></thead>
+                <tbody>
+                  <tr><td>字形覆盖</td><td><code>check:glyphs</code> 退出码为 0；渲染任务本身也会在采集前自动检查，缺少字形会直接失败。</td></tr>
+                  <tr><td>画面内容</td><td><code>audit:video</code> 会抽查中心区域是否为空；失败时列出有问题的码位。</td></tr>
+                  <tr><td>合成一致性</td><td>MUX 会探测片头、主片、片尾和最终输出的帧数与尺寸，不一致即报错。</td></tr>
+                  <tr><td>产物溯源</td><td>保存位置的 <code>manifest.json</code> 记录配置哈希、选择范围、渲染计划和文件大小，可区分同名 MP4。</td></tr>
+                  <tr><td>文件有效性</td><td>可用 <code>ffprobe -v error -show_entries format=duration,size -of json 文件.mp4</code> 确认时长与大小。</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <h3>常见失败</h3>
+            <ul>
+              <li><strong>FONT ERROR / SYSTEM FONT USAGE BLOCKED</strong>：多因 Code Charts PDF 缺失或截断。重新运行 <code>npm run fonts</code>，脚本会校验 PDF 的大小与 SHA-256。</li>
+              <li><strong>build finished but these files are missing</strong>：字体构建结束后缺少必要字形文件，现在会明确报错，不再假装成功。补全 PDF 后重跑完整字形构建。</li>
+              <li><strong>RENDER_DONE 但画面为空</strong>：运行 <code>audit:video</code> 定位码位，再用 <code>notesfix:full</code> 或 <code>notesfix:18</code> 只修补受影响帧，不必整段重渲。</li>
+              <li><strong>OPEN FINAL VIDEO FAILED</strong>：旧版本把 Windows Explorer 的正常退出码 1 当成失败。更新本仓库后重试；若仍失败，按 manifest 中的完整路径手动打开。</li>
+            </ul>
+          </div>
+        </section>
+
+        <section class="card" id="layout">
+          <div class="card-head"><h2>06 / 文件位置</h2><span>FILE MAP</span></div>
+          <div class="card-body">
+            <div class="summary">
+              <div class="summary-row"><span>.render-state.json</span><b>当前任务状态，保存在选择的位置根目录。</b></div>
+              <div class="summary-row"><span>.render-task.lock</span><b>单任务锁；锁里的进程仍在运行时不能启动第二个任务。</b></div>
+              <div class="summary-row"><span>manifest.json</span><b>每次完成渲染后的产物清单，含最终视频真实路径。</b></div>
+              <div class="summary-row"><span>render.log</span><b>渲染日志；CLI 命令另存为 cli-&lt;command&gt;.log。</b></div>
+              <div class="summary-row"><span>unicode-full.mp4</span><b>采集器拼接出的主片，不含片头片尾。</b></div>
+              <div class="summary-row"><span>unicode-final.mp4</span><b>片头、主片、片尾合成后的最终成片。</b></div>
+            </div>
+            <p>仓库内另有两份可直接使用的配置：<code>video-config.full-atlas.json</code> 生成完整 1,114,112 帧并分片；<code>video-config.unicode18-new.json</code> 生成 Unicode 18.0 新增字符。运行方式是 <code>node tools/render-video.mjs --config &lt;配置文件&gt;</code>。</p>
+          </div>
+        </section>
+      </div>
+
+      <aside class="side">
+        <nav class="toc" aria-label="目录">
+          <div class="toc-title">CONTENTS</div>
+          <a href="#start">01 / 环境准备</a>
+          <a href="#viewer">02 / 本地看板</a>
+          <a href="#video">03 / 视频制作工具</a>
+          <a href="#progress">04 / 进度与异常处理</a>
+          <a href="#quality">05 / 质量检验与修复</a>
+          <a href="#layout">06 / 文件位置</a>
+        </nav>
+        <section class="mini">
+          <div class="toc-title">QUICK LINKS</div>
+          <div class="mini-body">
+            <div class="mini-row"><span>看板</span><b><a href="index.html">index.html</a></b></div>
+            <div class="mini-row"><span>配置工具</span><b><a href="video-config.html">video-config.html</a></b></div>
+            <div class="mini-row"><span>算力表</span><b><a href="allocation-master-table.html">allocation-master-table.html</a></b></div>
+            <div class="mini-row"><span>原文</span><b><a href="README.md">README.md</a></b></div>
+            <div class="mini-row"><span>线上</span><b><a href="https://cub3d-editor.cn/unicode-show/" target="_blank" rel="noreferrer">cub3d-editor.cn</a></b></div>
+          </div>
+        </section>
+        <section class="mini">
+          <div class="toc-title">SAFE ORDER</div>
+          <div class="mini-body">
+            <div class="mini-row"><span>1</span><b>setup + doctor</b></div>
+            <div class="mini-row"><span>2</span><b>本地看板试看</b></div>
+            <div class="mini-row"><span>3</span><b>配置页检查环境</b></div>
+            <div class="mini-row"><span>4</span><b>启动 + 观察日志</b></div>
+            <div class="mini-row"><span>5</span><b>质量检查 + 打开成片</b></div>
+          </div>
+        </section>
+      </aside>
+    </div>
+
+    <footer>
+      <span>UNICODE 18.0 / REFERENCE ONLY</span>
+      <span>作者 Yushichadao · 中文排版与本地配置页一致</span>
+    </footer>
+  </main>
+</div>
+<script>
+document.querySelectorAll('[data-copy]').forEach(function(button){
+  button.addEventListener('click', function(){
+    var text = button.getAttribute('data-copy') || '';
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(text).then(function(){
+        var old = button.textContent;
+        button.textContent = '已复制';
+        setTimeout(function(){ button.textContent = old; }, 1200);
+      });
+    }
+  });
+});
+</script>
+</body>
+</html>

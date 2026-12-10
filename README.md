@@ -18,6 +18,8 @@
 
 B站置顶跳转表：[BILIBILI-TIMESTAMPS.md](BILIBILI-TIMESTAMPS.md)（17 平面短版 + 完整 430 段，供视频观众跳回仓库）
 
+本地中文图文说明：[README.zh-CN.html](README.zh-CN.html)（与视频配置页同款排版，含启动、渲染、进度、异常处理和质量检查）
+
 ## Quick start (English)
 
 The interface is intentionally English-only. This section is enough for a new user to run the viewer and the video tools without Chinese documentation.

@@ -467,8 +467,8 @@ check(guiHtml.includes('id="invalidateSegment"') && guiHtml.includes('id="invali
 check(guiHtml.includes('id="cliCommand"') && guiHtml.includes('id="cliPreviewBtn"') &&
   guiHtml.includes('id="cliRunBtn"') && guiHtml.includes('id="cliFields"'),
   'video-config.html: CLI parity panel missing');
-check(guiHtml.includes('QUICK HELP') && guiHtml.includes('README.md / ZH'),
-  'video-config.html: English help card / original DOCS button missing');
+check(guiHtml.includes('QUICK HELP') && guiHtml.includes('README.zh-CN.html / 中文说明'),
+  'video-config.html: English help card / Chinese DOCS button missing');
 check(guiHtml.includes('id="tierRow"') && guiHtml.includes('data-tier-only="advanced"') &&
   guiHtml.includes('UNSUPPORTED ENVIRONMENT'), 'video-config.html: basic/advanced tiers or hardware guard missing');
 check(guiHtml.includes('id="spaceFree"') && guiHtml.includes('id="spaceNeeded"') &&
@@ -484,6 +484,10 @@ check(guiHtml.includes('id="checklistCard"') && guiHtml.includes('id="validation
 const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
 check(readme.includes('## Quick start (English)') && readme.includes('### GUI / CLI reference (English)'),
   'README.md: English onboarding docs missing');
+const zhGuidePath = path.join(ROOT, 'README.zh-CN.html');
+check(fs.existsSync(zhGuidePath) && guiHtml.includes('href="README.zh-CN.html"') &&
+  fs.readFileSync(zhGuidePath, 'utf8').includes('03 / 视频制作工具'),
+  'README.zh-CN.html: styled Chinese guide or GUI docs link missing');
 const packageJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 check(packageJson.scripts.gui === 'node tools/render-gui.mjs' && packageJson.scripts['check:env'] &&
   packageJson.scripts['check:glyphs'] === 'node tools/quality-audit.mjs glyphs' &&
@@ -511,8 +515,9 @@ check(/\/api\/render\/state/.test(guiServerJs) && /\/api\/render\/discard/.test(
   /MIN_TOTAL_MB/.test(guiServerJs) && /guardEnvironment/.test(guiServerJs) &&
   /\/api\/render\/invalidate-segment/.test(guiServerJs) && /quality-audit/.test(guiServerJs) &&
   /\/api\/render\/inspect/.test(guiServerJs) && /\/api\/render\/retune/.test(guiServerJs) &&
-  /\/api\/render\/freeze/.test(guiServerJs) && /skip-glyph-check/.test(guiServerJs),
-  'render-gui.mjs: single-task, resume, retune, freeze or hardware guard APIs missing');
+  /\/api\/render\/freeze/.test(guiServerJs) && /skip-glyph-check/.test(guiServerJs) &&
+  /spawnDetached\('explorer\.exe'/.test(guiServerJs) && !/execFileAsync\('explorer\.exe'/.test(guiServerJs),
+  'render-gui.mjs: single-task, resume, retune, freeze, hardware guard or video reveal APIs missing');
 const runtimeJs = fs.readFileSync(path.join(ROOT, 'tools/render-runtime.mjs'), 'utf8');
 check(/acquireTaskLock/.test(runtimeJs) && /buildRenderPlan/.test(runtimeJs) && /killProcessTree/.test(runtimeJs) &&
   /invalidateSegment/.test(runtimeJs) && /readStaleSegments/.test(runtimeJs) &&

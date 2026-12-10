@@ -308,13 +308,37 @@ async function pickOutputFile(body = {}) {
   }
 }
 
+function spawnDetached(command, args, options = {}) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(command, args, { stdio: 'ignore', detached: true, windowsHide: true, ...options });
+    let settled = false;
+    child.once('error', (error) => {
+      if (settled) return;
+      settled = true;
+      reject(error);
+    });
+    child.once('spawn', () => {
+      if (settled) return;
+      settled = true;
+      child.unref();
+      resolve();
+    });
+  });
+}
+
 async function openOutputPath(body = {}) {
   const target = path.resolve(String(body.path || '').trim());
   if (!target) throw new Error('no path supplied');
   if (!/\.(mp4|m4v|mov|mkv|webm)$/i.test(target)) throw new Error('only video files can be opened');
   if (!fs.existsSync(target) || !fs.statSync(target).isFile()) throw new Error('video file not found: ' + target);
   if (process.platform === 'win32') {
-    await execFileAsync('explorer.exe', ['/select,' + target], { windowsHide: true, timeout: 10000 });
+    try {
+      // explorer.exe exits with status 1 after a successful /select launch, so
+      // treat a successful spawn as the completion signal instead of its exit code.
+      await spawnDetached('explorer.exe', ['/select,' + target]);
+    } catch (error) {
+      throw new Error('failed to reveal video in file manager: ' + (error?.message || error));
+    }
   } else if (process.platform === 'darwin') {
     await execFileAsync('open', ['-R', target], { timeout: 10000 });
   } else {
