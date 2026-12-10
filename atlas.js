@@ -217,12 +217,25 @@
     });
   });
 
+  versionList.forEach((version, versionIndex) => {
+    const key = ageKey(version);
+    collections.push({
+      id: 'cs' + key,
+      group: 'CHARACTER SETS',
+      label: 'UNICODE ' + version,
+      match: (r) => {
+        const rank = versionRank.get(ageKey(strings[r[5]] || ''));
+        return rank != null && rank <= versionIndex;
+      }
+    });
+  });
+
   versionList.forEach((version) => {
     const key = ageKey(version);
     collections.push({
       id: 'v' + key,
       group: 'AGE',
-      label: 'UNICODE ' + version,
+      label: 'ADDED IN ' + version,
       match: (r) => ageKey(strings[r[5]]) === key
     });
   });
@@ -251,7 +264,7 @@
     if (script) chronoMeta(scriptMeta, script, row);
     chronoMeta(blockMeta, String(row[3]), row);
   });
-  const groupRank = ['GLYPH LIBRARY', 'AGE', 'SCRIPTS', 'PLANES', 'GENERAL CATEGORY', 'BLOCKS'];
+  const groupRank = ['GLYPH LIBRARY', 'CHARACTER SETS', 'AGE', 'SCRIPTS', 'PLANES', 'GENERAL CATEGORY', 'BLOCKS'];
   collections.forEach((item, index) => { item.orderIndex = index; });
   collections.sort((a, b) => {
     const groupA = groupRank.indexOf(a.group);
@@ -295,7 +308,14 @@
     const script = strings[row[4]] || '';
     if (scriptIndex[script] != null) bumpCollection('script' + scriptIndex[script], category);
     const version = strings[row[5]] || '';
-    if (version) bumpCollection('v' + ageKey(version), category);
+    if (version) {
+      const key = ageKey(version);
+      bumpCollection('v' + key, category);
+      const rank = versionRank.get(key);
+      if (rank != null) {
+        for (let i = rank; i < versionKeys.length; i++) bumpCollection('cs' + versionKeys[i], category);
+      }
+    }
     bumpCollection('b' + row[3], category);
   });
 

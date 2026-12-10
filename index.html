@@ -6,7 +6,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <link rel="icon" href="data:,">
 <title>UNICODE 18.0 / FULL CHARACTER ATLAS</title>
-<link rel="stylesheet" href="atlas.css?v=245">
+<link rel="stylesheet" href="atlas.css?v=247">
 </head>
 <body>
 <div class="loading" id="loading">
@@ -100,7 +100,7 @@
     <div class="about-grid">
       <div><span>BROWSE</span><b>PLAY / STEP / JUMP ACROSS EVERY CODE POINT</b></div>
       <div><span>SEARCH</span><b>CODE POINT / NAME / CHARACTER</b></div>
-      <div><span>FILTER</span><b>PLANE / BLOCK / SCRIPT / AGE / CATEGORY</b></div>
+      <div><span>FILTER</span><b>CHARACTER SET / PLANE / BLOCK / SCRIPT / AGE / CATEGORY</b></div>
       <div><span>INSPECT</span><b>UTF-8 / UTF-16 / UTF-32 / PROPERTIES</b></div>
       <div><span>GLYPHS</span><b>CODECHARTS PDF / RADICALS / UNIHAN</b></div>
       <div><span>DATA</span><b>UCD 18.0 / 353 BLOCKS + 77 VIRTUAL</b></div>
@@ -119,17 +119,17 @@
 <script>
 (function () {
   if (!('serviceWorker' in navigator)) return;
-  navigator.serviceWorker.register('sw.js?v=245').then(function () {
+  navigator.serviceWorker.register('sw.js?v=247').then(function () {
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {});
   }).catch(function () {});
 })();
 </script>
-<script src="chart-glyphs.js?v=245"></script>
-<script src="chart-glyphs-loader.js?v=245"></script>
+<script src="chart-glyphs.js?v=247"></script>
+<script src="chart-glyphs-loader.js?v=247"></script>
 <script src="unicode-data.js?v=171"></script>
 <script src="radical-data.js?v=171"></script>
-<script src="chart-index.js?v=245"></script>
-<script src="chart-notes.js?v=245"></script>
-<script src="atlas.js?v=245"></script>
+<script src="chart-index.js?v=247"></script>
+<script src="chart-notes.js?v=247"></script>
+<script src="atlas.js?v=247"></script>
 </body>
 </html>
